@@ -23,6 +23,7 @@ import type {
   ParcelSelection,
   ParcelTarget,
 } from "@/lib/parcels";
+import type { BusStop } from "@/lib/transit";
 
 const HOME: [[number, number], [number, number]] = [
   [-56.38, -34.94],
@@ -41,6 +42,8 @@ type Props = {
   singleLayer?: Layer;
   selected: string | null;
   onSelect: (id: string) => void;
+  selectedStop?: BusStop;
+  onStop: (id: string) => void;
   outlines: boolean;
   parcels: ParcelManifest | null;
   parcelEnabled: boolean;
@@ -122,10 +125,13 @@ function NeighborhoodLayers({
   singleLayer,
   selected,
   onSelect,
+  selectedStop,
+  onStop,
   outlines,
 }: Props) {
   const { map, mapLib, isLoaded } = useMap();
   const onSelectRef = useRef(onSelect);
+  const onStopRef = useRef(onStop);
   const [hover, setHover] = useState<string | null>(null);
   const [contextHover, setContextHover] = useState<{
     title: string;
@@ -134,7 +140,8 @@ function NeighborhoodLayers({
   const [ready, setReady] = useState(false);
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    onStopRef.current = onStop;
+  }, [onSelect, onStop]);
 
   useEffect(() => {
     if (!map || !isLoaded) return;
@@ -221,6 +228,18 @@ function NeighborhoodLayers({
         "circle-opacity": 0.85,
       },
     });
+    map.addLayer({
+      id: "bus-stop-selection",
+      type: "circle",
+      source: "context-points",
+      filter: ["==", ["get", "stopId"], ""],
+      paint: {
+        "circle-radius": 8,
+        "circle-color": ["get", "color"],
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 2,
+      },
+    });
     const click = (
       event: Parameters<Parameters<typeof map.on<"click">>[1]>[0],
     ) => {
@@ -228,6 +247,12 @@ function NeighborhoodLayers({
         layers: ["context-markers"],
       })[0];
       if (context) {
+        if (typeof context.properties.stopId === "string") {
+          setContextHover(null);
+          setHover(null);
+          onStopRef.current(context.properties.stopId);
+          return;
+        }
         setContextHover({
           title: String(context.properties.title),
           detail: String(context.properties.detail),
@@ -283,6 +308,7 @@ function NeighborhoodLayers({
       map.off("click", click);
       map.off("mousemove", move);
       for (const id of [
+        "bus-stop-selection",
         "context-markers",
         "neighborhood-names",
         "selection",
@@ -350,6 +376,24 @@ function NeighborhoodLayers({
     if (ready && map?.getSource("context-points"))
       (map.getSource("context-points") as GeoJSONSource).setData(overlays);
   }, [map, ready, overlays]);
+
+  useEffect(() => {
+    if (!ready || !map?.getLayer("bus-stop-selection")) return;
+    map.setFilter("bus-stop-selection", [
+      "==",
+      ["get", "stopId"],
+      selectedStop?.properties.stopId ?? "",
+    ]);
+    if (!selectedStop) return;
+    const [lng, lat] = selectedStop.geometry.coordinates;
+    map.easeTo({
+      center: [lng, lat],
+      zoom: Math.max(map.getZoom(), 15),
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 500,
+    });
+  }, [map, ready, selectedStop]);
 
   const hovered = areas.find((area) => area.id === hover);
   const hoveredCount = singleLayer ? hovered?.counts[singleLayer.id] : null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Loader2, Search, X } from "lucide-react";
 import { normalizeName, type Area } from "@/lib/data";
 import {
@@ -9,17 +9,22 @@ import {
   type ParcelManifest,
   type ParcelTarget,
 } from "@/lib/parcels";
+import type { BusStop } from "@/lib/transit";
 
 export default function MapSearch({
   areas,
   parcels,
+  stops,
   onArea,
   onParcel,
+  onStop,
 }: {
   areas: Area[];
   parcels: ParcelManifest | null;
+  stops?: BusStop[];
   onArea: (id: string) => void;
   onParcel: (target: ParcelTarget) => void;
+  onStop: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -27,10 +32,37 @@ export default function MapSearch({
   const [error, setError] = useState("");
   const sequence = useRef(0);
   const padron = parcelNumber(query);
+  const search = normalizeName(query);
+  const stopSearch = search.replace(/^PARADA /, "");
+  const stopWords = stopSearch.split(" ");
   const matches = areas
-    .filter((area) => normalizeName(area.name).includes(normalizeName(query)))
+    .filter((area) => normalizeName(area.name).includes(search))
     .sort((a, b) => a.name.localeCompare(b.name));
+  const stopIndex = useMemo(
+    () =>
+      stops?.map(({ properties }) => ({
+        id: properties.stopId,
+        title: properties.title,
+        searchable: normalizeName(properties.title),
+      })) ?? [],
+    [stops],
+  );
+  const stopMatches = /^\d+$/.test(stopSearch)
+    ? stopIndex.filter((stop) => stop.id === stopSearch)
+    : stopSearch.length >= 3
+      ? stopIndex
+          .filter((stop) =>
+            stopWords.every((word) => stop.searchable.includes(word)),
+          )
+          .slice(0, 8)
+      : [];
   const cache = useRef(new Map<string, ParcelLookup>());
+
+  function chooseStop(id: string) {
+    onStop(id);
+    setOpen(false);
+    setQuery("");
+  }
 
   async function findParcel() {
     if (!padron || !parcels) return;
@@ -98,15 +130,21 @@ export default function MapSearch({
             onArea(matches[0].id);
             setQuery("");
             setOpen(false);
-          }
+          } else if (stopMatches[0]) chooseStop(stopMatches[0].id);
         }}
       >
         <Search size={18} aria-hidden="true" />
         <input
-          aria-label="Buscar barrio o número de padrón"
+          aria-label={
+            stops
+              ? "Buscar barrio, parada o número de padrón"
+              : "Buscar barrio o número de padrón"
+          }
           aria-controls={open ? "place-results" : undefined}
           autoComplete="off"
-          placeholder="Barrio o número de padrón"
+          placeholder={
+            stops ? "Barrio, parada o padrón" : "Barrio o número de padrón"
+          }
           value={query}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
@@ -140,9 +178,11 @@ export default function MapSearch({
       </form>
       {open && (
         <div className="place-results" id="place-results">
-          <span className="result-caption">
-            {padron ? "MONTEVIDEO · PARCELAS CATASTRALES" : "BARRIOS"}
-          </span>
+          {(padron || matches.length > 0) && (
+            <span className="result-caption">
+              {padron ? "MONTEVIDEO · PARCELAS CATASTRALES" : "BARRIOS"}
+            </span>
+          )}
           {padron ? (
             <button
               className="place-result"
@@ -172,10 +212,28 @@ export default function MapSearch({
               </button>
             ))
           )}
-          {!padron && !matches.length && (
+          {stopMatches.length > 0 && (
+            <>
+              <span className="result-caption">PARADAS DE ÓMNIBUS</span>
+              {stopMatches.map((stop) => (
+                <button
+                  className="place-result"
+                  key={stop.id}
+                  onClick={() => chooseStop(stop.id)}
+                >
+                  <span>
+                    {stop.title} · {stop.id}
+                  </span>
+                  <ArrowUpRight size={16} />
+                </button>
+              ))}
+            </>
+          )}
+          {!padron && !matches.length && !stopMatches.length && (
             <p>
-              No encontramos ese barrio. Probá con otro nombre o número de
-              padrón.
+              {stops
+                ? "No encontramos ese lugar. Probá con el nombre de la calle o el número de parada."
+                : "No encontramos ese barrio. Probá con otro nombre o número de padrón."}
             </p>
           )}
           {error && <p role="status">{error}</p>}

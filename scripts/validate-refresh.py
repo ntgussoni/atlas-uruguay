@@ -27,10 +27,11 @@ def compare(previous_path, previous_facts_path):
         raise ValueError("El conjunto de fuentes cambió")
 
     overlays = {item["id"]: item for item in current["overlays"]}
-    if set(overlays) != {item["id"] for item in previous["overlays"]}:
+    previous_overlays = {item["id"]: item for item in previous["overlays"]}
+    if not previous_overlays.keys() <= overlays.keys():
         raise ValueError("Faltan capas de contexto")
-    for old in previous["overlays"]:
-        new = overlays[old["id"]]
+    for ident, new in overlays.items():
+        old = previous_overlays.get(ident, new)
         features = load(ROOT / f"{new['id']}.geojson")["features"]
         if len(features) != new["count"] or len(features) < old["count"] * 0.65:
             raise ValueError(f"Caída inesperada en {new['id']}")

@@ -15,6 +15,7 @@ import {
   type Settings,
 } from "@/lib/data";
 import type { ParcelManifest } from "@/lib/parcels";
+import { busStopsOverlayId } from "@/lib/transit";
 import Modal from "./modal";
 
 type Props = {
@@ -23,12 +24,15 @@ type Props = {
   areas: Area[];
   overlayIds: string[];
   overlayError: string;
+  busLines: string[];
+  busLine: string;
   status: "all" | "open";
   outlines: boolean;
   parcels: ParcelManifest | null;
   parcelEnabled: boolean;
   onSetting: (id: string, value: Partial<Settings[string]>) => void;
   onOverlay: (id: string) => void;
+  onBusLine: (line: string) => void;
   onStatus: (value: "all" | "open") => void;
   onOutlines: () => void;
   onParcels: () => void;
@@ -209,14 +213,41 @@ export default function LayerPanel(props: Props) {
           />
           <div className="panel-rule" />
           {dataset.overlays?.map((overlay) => (
-            <Toggle
-              key={overlay.id}
-              label={overlay.label}
-              detail={`${formatCount(overlay.count)} puntos · ${overlay.observedAt}`}
-              color={overlay.color}
-              checked={overlayIds.includes(overlay.id)}
-              onClick={() => props.onOverlay(overlay.id)}
-            />
+            <div key={overlay.id}>
+              <Toggle
+                label={overlay.label}
+                detail={
+                  overlay.id === busStopsOverlayId
+                    ? `${formatCount(overlay.count)} paradas de la red urbana STM`
+                    : `${formatCount(overlay.count)} puntos · ${overlay.observedAt}`
+                }
+                color={overlay.color}
+                checked={overlayIds.includes(overlay.id)}
+                onClick={() => props.onOverlay(overlay.id)}
+              />
+              {overlay.id === busStopsOverlayId &&
+                overlayIds.includes(overlay.id) && (
+                  <label className="panel-bus-filter">
+                    <span>Filtrar paradas por línea</span>
+                    <select
+                      value={props.busLine}
+                      disabled={!props.busLines.length}
+                      onChange={(event) => props.onBusLine(event.target.value)}
+                    >
+                      <option value="">
+                        {props.busLines.length
+                          ? "Todas las líneas"
+                          : "Líneas pendientes de carga"}
+                      </option>
+                      {props.busLines.map((line) => (
+                        <option value={line} key={line}>
+                          {line}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+            </div>
           ))}
           {props.overlayError && (
             <p role="alert" className="form-error">

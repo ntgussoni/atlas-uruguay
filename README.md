@@ -86,6 +86,7 @@ The map also offers dated context markers, independent of the historical period 
 - **9,705 route/position collection records**, using the latest downloaded source snapshot (11 December 2026 08:00). The value is days since a recorded collection; 3+ days is colored orange for exploration, not asserted to violate a collection schedule. It is not a map of individual truck movements.
 - **835 dry recycling reception points**, without verified opening hours or public-access guarantees.
 - **16 rainfall stations**, latest validated observation per station; values are not summed or interpolated and are not flood warnings.
+- **4,923 urban STM bus stops linked to 142 lines** in the initial snapshot. Enable them under **Capas → Lugares y límites**, filter by line, or search for a stop by street name or code. Each stop lists the lines in the official inventory and links to Cómo Ir for arrivals and schedules.
 
 Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every overlay's actual source timestamp or fetch date is visible in the sidebar and source dialog. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
 
@@ -95,6 +96,7 @@ Additional source URLs:
 - Collection snapshot: https://ckan-data.montevideo.gub.uy/vistas/levantes-contenedores?format=csv
 - Dry recycling: https://datos-abiertos.montevideo.gub.uy/contenedores_reciclables.zip
 - Rain stations: https://ckan-data.montevideo.gub.uy/vistas/pluviometros_dia_actual?format=csv
+- Bus stops and line membership: [Intendencia's open transit catalogue](https://ckan.montevideo.gub.uy/dataset/transporte-colectivo-paradas-puntos-de-control-y-recorridos-de-omnibus). `scripts/ingest-transit.py` joins the official WFS inventory `imm:v_uptu_ubic_paradas_con_horarios_fid` with `imm:v_uptu_paradas` using `cod_ubic_parada` and deduplicates line labels per stop. The displayed date is the WFS query date. The weekly refresh validates coverage before publishing the point file.
 
 These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
 

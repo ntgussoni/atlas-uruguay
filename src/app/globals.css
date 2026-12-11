@@ -469,6 +469,30 @@ select {
   font-size: 12px;
   line-height: 1.55;
 }
+.transit-lines {
+  margin-top: 16px;
+}
+.transit-lines h3 {
+  color: #536454;
+  font-size: 12px;
+  font-weight: 600;
+}
+.transit-lines ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.transit-lines li {
+  border-radius: 5px;
+  background: #eeeafb;
+  color: #493683;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 3px 8px;
+}
 .selection-counts {
   display: flex;
   flex-direction: column;
@@ -1305,6 +1329,24 @@ select {
   line-height: 1.6;
   color: #647756;
 }
+.panel-bus-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, max-content);
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 8px;
+  padding: 0 10px 0 30px;
+  color: #536454;
+  font-size: 12px;
+}
+.panel-bus-filter select {
+  max-width: 100%;
+  min-height: 35px;
+  padding: 4px 8px;
+  background: #fff;
+  border: 1px solid #dfe7dd;
+  border-radius: 6px;
+}
 .switch {
   width: 30px;
   height: 18px;
@@ -1677,7 +1719,7 @@ select {
   .selection-score span {
     font-size: 10px;
   }
-  .selection-card:not(.parcel-card) h2 {
+  .selection-card:not(.parcel-card, .transit-card) h2 {
     max-width: 64%;
     font-size: 17px;
   }

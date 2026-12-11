@@ -21,6 +21,7 @@ def main():
     source_args = ["--offline"] if args.offline else []
     run("ingest.py", *source_args)
     run("ingest-context.py", *source_args)
+    run("ingest-transit.py", *source_args)
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
     run("build-facts.py")

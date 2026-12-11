@@ -44,6 +44,7 @@ import MapSearch from "./map-search";
 import { localizeDataset, localizeContext } from "@/lib/spanish";
 import { censusSources } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
+import { busStopsOverlayId, isBusStop, transitPlannerUrl } from "@/lib/transit";
 import type {
   ParcelManifest,
   ParcelSelection,
@@ -95,6 +96,8 @@ export default function Atlas() {
     features: [],
   });
   const [overlayError, setOverlayError] = useState("");
+  const [stopId, setStopId] = useState<string | null>(null);
+  const [busLine, setBusLine] = useState("");
   const [status, setStatus] = useState<"all" | "open">("all");
   const [parcels, setParcels] = useState<ParcelManifest | null>(null);
   const [parcelEnabled, setParcelEnabled] = useState(false);
@@ -160,15 +163,27 @@ export default function Atlas() {
           /^(all|0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : "all",
         );
         const area = params.get("area");
-        if (geometry.features.some((feature) => feature.properties.id === area))
+        const stop = params.get("parada");
+        const overlays = (params.get("overlays") ?? "")
+          .split(",")
+          .filter((id) => data.overlays?.some((overlay) => overlay.id === id));
+        if (
+          stop &&
+          /^\d{1,8}$/.test(stop) &&
+          data.overlays?.some((item) => item.id === busStopsOverlayId)
+        ) {
+          setStopId(stop);
+          if (!overlays.includes(busStopsOverlayId))
+            overlays.push(busStopsOverlayId);
+        } else if (
+          geometry.features.some((feature) => feature.properties.id === area)
+        ) {
           setSelected(area);
-        setOverlayIds(
-          (params.get("overlays") ?? "")
-            .split(",")
-            .filter((id) =>
-              data.overlays?.some((overlay) => overlay.id === id),
-            ),
-        );
+        }
+        setOverlayIds(overlays);
+        const line = params.get("linea");
+        if (line && line.length <= 16 && overlays.includes(busStopsOverlayId))
+          setBusLine(line);
         setParcelEnabled(params.get("padrones") === "1");
         setStatus(params.get("status") === "open" ? "open" : "all");
         setSettings(initial);
@@ -196,6 +211,9 @@ export default function Atlas() {
     );
     if (selected) params.set("area", selected);
     if (overlayIds.length) params.set("overlays", overlayIds.join(","));
+    if (stopId) params.set("parada", stopId);
+    if (busLine && overlayIds.includes(busStopsOverlayId))
+      params.set("linea", busLine);
     if (parcelEnabled) params.set("padrones", "1");
     window.history.replaceState(null, "", `?${params}`);
   }, [
@@ -206,6 +224,8 @@ export default function Atlas() {
     selected,
     status,
     overlayIds,
+    stopId,
+    busLine,
     parcelEnabled,
   ]);
 
@@ -265,6 +285,41 @@ export default function Atlas() {
     [dataset, geo, settings, periods, status],
   );
   const current = areas.find((area) => area.id === selected);
+  const busStopsEnabled = overlayIds.includes(busStopsOverlayId);
+  const busStopsSource = dataset?.overlays?.find(
+    (overlay) => overlay.id === busStopsOverlayId,
+  );
+  const busStops = useMemo(
+    () => overlayData.features.filter(isBusStop),
+    [overlayData],
+  );
+  const busLines = useMemo(
+    () =>
+      [...new Set(busStops.flatMap((stop) => stop.properties.lines))].sort(
+        (a, b) => a.localeCompare(b, "es-UY", { numeric: true }),
+      ),
+    [busStops],
+  );
+  const activeBusLine = busLines.includes(busLine) ? busLine : "";
+  const visibleOverlays = useMemo(
+    () => ({
+      ...overlayData,
+      features: overlayData.features.filter(
+        (point) =>
+          !isBusStop(point) ||
+          (busStopsEnabled &&
+            (!activeBusLine || point.properties.lines.includes(activeBusLine))),
+      ),
+    }),
+    [activeBusLine, busStopsEnabled, overlayData],
+  );
+  const visibleStops = useMemo(
+    () => visibleOverlays.features.filter(isBusStop),
+    [visibleOverlays],
+  );
+  const selectedStop = visibleStops.find(
+    (stop) => stop.properties.stopId === stopId,
+  );
   const singleLayer = activeLayers.length === 1 ? activeLayers[0] : undefined;
   const singleCount = singleLayer
     ? (current?.counts[singleLayer.id] ?? null)
@@ -297,13 +352,36 @@ export default function Atlas() {
   const period = periodLabel(periods, year);
 
   function chooseArea(id: string) {
+    setStopId(null);
     setSelectedParcel(null);
     setSelected(id);
     setSidebar(false);
   }
   function chooseParcel(parcel: ParcelSelection) {
+    setStopId(null);
     setSelected(null);
     setSelectedParcel(parcel);
+  }
+  function chooseStop(id: string) {
+    setSelected(null);
+    setSelectedParcel(null);
+    setParcelTarget(null);
+    setStopId(id);
+    setSidebar(false);
+  }
+  function toggleOverlay(id: string) {
+    if (id === busStopsOverlayId && busStopsEnabled) {
+      setStopId(null);
+      setBusLine("");
+    }
+    setOverlayIds((ids) =>
+      ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id],
+    );
+  }
+  function filterBusLine(line: string) {
+    setBusLine(line);
+    if (line && selectedStop && !selectedStop.properties.lines.includes(line))
+      setStopId(null);
   }
   function findParcel(target: ParcelTarget) {
     setParcelEnabled(true);
@@ -332,6 +410,7 @@ export default function Atlas() {
     setMonth(point.month);
     setStatus("all");
     setSelected(areaId);
+    setStopId(null);
     setSelectedParcel(null);
     setParcelTarget(null);
     setDialog(null);
@@ -445,8 +524,10 @@ export default function Atlas() {
           <MapSearch
             areas={areas}
             parcels={parcels}
+            stops={busStopsEnabled ? visibleStops : undefined}
             onArea={chooseArea}
             onParcel={findParcel}
+            onStop={chooseStop}
           />
         )}
         <nav className="map-header-actions" aria-label="Acciones del mapa">
@@ -495,13 +576,15 @@ export default function Atlas() {
         <main className="map-workspace">
           <h1 className="sr-only">Explorá los datos abiertos de Montevideo</h1>
           <GeoMap
-            overlays={overlayData}
+            overlays={visibleOverlays}
             geo={geo}
             areas={areas}
             colorReports={activeLayers.length > 0}
             singleLayer={singleLayer}
             selected={selected}
             onSelect={chooseArea}
+            selectedStop={selectedStop}
+            onStop={chooseStop}
             outlines={outlines}
             parcels={parcels}
             parcelEnabled={parcelEnabled}
@@ -523,13 +606,68 @@ export default function Atlas() {
               </span>
             </button>
             <span className="view-caption">
-              {activeLayers.length === 1
-                ? activeLayers[0].label
-                : activeLayers.length
-                  ? `${activeLayers.length} capas combinadas`
-                  : "Explorá el mapa"}
+              {busStopsEnabled
+                ? activeBusLine
+                  ? `Paradas · línea ${activeBusLine}`
+                  : "Paradas de ómnibus"
+                : activeLayers.length === 1
+                  ? activeLayers[0].label
+                  : activeLayers.length
+                    ? `${activeLayers.length} capas combinadas`
+                    : "Explorá el mapa"}
             </span>
           </div>
+          {selectedStop && (
+            <section
+              className="selection-card transit-card"
+              aria-label="Parada seleccionada"
+              aria-live="polite"
+            >
+              <div className="selection-heading">
+                <span>PARADA STM · {selectedStop.properties.stopId}</span>
+                <button
+                  aria-label="Cerrar detalle de la parada"
+                  onClick={() => setStopId(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <h2>{selectedStop.properties.title}</h2>
+              {busStopsSource && (
+                <p className="selection-period">
+                  Inventario consultado el{" "}
+                  {new Date(
+                    `${busStopsSource.observedAt}T12:00:00Z`,
+                  ).toLocaleDateString("es-UY", {
+                    dateStyle: "medium",
+                    timeZone: "America/Montevideo",
+                  })}
+                </p>
+              )}
+              {selectedStop.properties.lines.length ? (
+                <div className="transit-lines">
+                  <h3>Líneas en esta parada</h3>
+                  <ul>
+                    {selectedStop.properties.lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p className="selection-note">
+                  Sin líneas vinculadas en la fuente.
+                </p>
+              )}
+              <a
+                className="selection-source"
+                href={transitPlannerUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink size={14} /> Horarios y llegadas en Cómo Ir
+              </a>
+            </section>
+          )}
           {overlayError && (
             <div className="map-notice" role="alert">
               {overlayError}
@@ -743,43 +881,49 @@ export default function Atlas() {
               </button>
             )}
             <div className="compact-period">
-              <label>
-                <span className="sr-only">Año</span>
-                <select
-                  value={year}
-                  onChange={(event) => {
-                    setYear(event.target.value);
-                    setMonth("all");
-                  }}
-                >
-                  {years.map((value) => (
-                    <option key={value}>{value}</option>
-                  ))}
-                </select>
-                <ChevronDown size={12} />
-              </label>
-              <label>
-                <span className="sr-only">Mes</span>
-                <select
-                  value={month}
-                  onChange={(event) => setMonth(event.target.value)}
-                >
-                  <option value="all">Meses disponibles</option>
-                  {MONTHS.map((label, index) => {
-                    const value = String(index + 1).padStart(2, "0");
-                    return (
-                      <option
-                        key={value}
-                        value={value}
-                        disabled={!allYearPeriods.includes(`${year}-${value}`)}
-                      >
-                        {label}
-                      </option>
-                    );
-                  })}
-                </select>
-                <ChevronDown size={12} />
-              </label>
+              {(!busStopsEnabled || activeLayers.length > 0) && (
+                <>
+                  <label>
+                    <span className="sr-only">Año</span>
+                    <select
+                      value={year}
+                      onChange={(event) => {
+                        setYear(event.target.value);
+                        setMonth("all");
+                      }}
+                    >
+                      {years.map((value) => (
+                        <option key={value}>{value}</option>
+                      ))}
+                    </select>
+                    <ChevronDown size={12} />
+                  </label>
+                  <label>
+                    <span className="sr-only">Mes</span>
+                    <select
+                      value={month}
+                      onChange={(event) => setMonth(event.target.value)}
+                    >
+                      <option value="all">Meses disponibles</option>
+                      {MONTHS.map((label, index) => {
+                        const value = String(index + 1).padStart(2, "0");
+                        return (
+                          <option
+                            key={value}
+                            value={value}
+                            disabled={
+                              !allYearPeriods.includes(`${year}-${value}`)
+                            }
+                          >
+                            {label}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <ChevronDown size={12} />
+                  </label>
+                </>
+              )}
               <button
                 className="history-launcher"
                 onClick={() => openDialog("history")}
@@ -798,18 +942,15 @@ export default function Atlas() {
               areas={areas}
               overlayIds={overlayIds}
               overlayError={overlayError}
+              busLines={busLines}
+              busLine={activeBusLine}
               status={status}
               outlines={outlines}
               parcels={parcels}
               parcelEnabled={parcelEnabled}
               onSetting={updateSetting}
-              onOverlay={(id) =>
-                setOverlayIds((ids) =>
-                  ids.includes(id)
-                    ? ids.filter((value) => value !== id)
-                    : [...ids, id],
-                )
-              }
+              onOverlay={toggleOverlay}
+              onBusLine={filterBusLine}
               onStatus={setStatus}
               onOutlines={() => setOutlines(!outlines)}
               onParcels={() => {
@@ -914,7 +1055,11 @@ export default function Atlas() {
               <p>{overlay.description}</p>
               <dl>
                 <div>
-                  <dt>Fecha de los datos</dt>
+                  <dt>
+                    {overlay.id === busStopsOverlayId
+                      ? "Fecha de consulta"
+                      : "Fecha de los datos"}
+                  </dt>
                   <dd>{overlay.observedAt}</dd>
                 </div>
                 <div>
