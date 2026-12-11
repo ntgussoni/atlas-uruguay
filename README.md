@@ -2,6 +2,8 @@
 
 A Next.js application for exploring several public datasets on one Montevideo neighborhood heatmap. Built for deployment on Vercel. No database, paid AI API, account system, or server-side map API key is required.
 
+[Explore the live map](https://atlas-uruguay.vercel.app) · [Public source repository](https://github.com/ntgussoni/atlas-uruguay)
+
 ## Run locally
 
 Requires Node.js 22 (see `.nvmrc`).
@@ -32,7 +34,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 3. Use the detected Next.js framework, Node.js 22, and the default build settings. No environment variables are needed.
 4. Deploy. The static data snapshot is bundled with the deployment; it does not fetch million-row CSVs during requests or builds.
 
-With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment. No Vercel account has been linked or project deployed by this scaffold.
+The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. No environment variables or paid add-ons were configured. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
 
 The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. The independent neighborhood list remains available without WebGL. Web fonts are loaded by CSS with system fallbacks.
 
