@@ -75,6 +75,16 @@ const period = (month: string) =>
   `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
 const correlation = (rho: number | null) =>
   rho === null ? "No calculable" : decimal.format(rho);
+const signedCorrelation = (rho: number) =>
+  `${rho >= 0.005 ? "+" : ""}${correlation(rho)}`;
+
+function describeStrength(rho: number) {
+  const magnitude = Math.abs(rho);
+  if (magnitude < 0.2) return "Casi sin tendencia";
+  const strength =
+    magnitude < 0.5 ? "Leve" : magnitude < 0.8 ? "Moderada" : "Marcada";
+  return `${strength} · ${rho > 0 ? "mismo sentido" : "sentido opuesto"}`;
+}
 
 export default function Facts() {
   const [data, setData] = useState<Release | null>(null);
@@ -192,6 +202,11 @@ export default function Facts() {
                 </p>
               </div>
             </section>
+            <p className="facts-scale-key">
+              El coeficiente va de <strong>−1 a +1</strong>. Cerca de +1, los
+              valores tienden a ordenarse en el mismo sentido. Cerca de −1, en
+              sentido opuesto. Cerca de 0, hay poca tendencia en ambos sentidos.
+            </p>
             <div className="facts-list">
               {data.comparisons.map((item) => (
                 <FactCard
@@ -210,6 +225,12 @@ export default function Facts() {
                 orden de los valores tiende a coincidir. Las asociaciones son
                 descriptivas y pueden deberse a factores comunes. Los reclamos
                 miden uso del canal de reporte, además de problemas observados.
+              </p>
+              <p>
+                Para orientar la lectura, Atlas describe la tendencia por el
+                valor absoluto del coeficiente. Por debajo de 0,20 se muestra
+                «casi sin tendencia», de 0,20 a menos de 0,50 «leve», de 0,50 a
+                menos de 0,80 «moderada» y desde 0,80 «marcada».
               </p>
               <p>
                 En el tiempo usamos hasta 36 meses con cobertura en ambas
@@ -306,14 +327,25 @@ function FactCard({
   const unit = geographic
     ? "registros por 1.000 hab."
     : "cambio interanual de registros";
-  const outcome =
+  const firstLabel = first.label.toLocaleLowerCase("es-UY");
+  const secondLabel = second.label.toLocaleLowerCase("es-UY");
+  const subject = geographic ? "Los barrios" : "Los meses";
+  const higher = geographic
+    ? "una tasa más alta"
+    : "un cambio interanual más alto";
+  const lower = geographic
+    ? "una tasa más baja"
+    : "un cambio interanual más bajo";
+  const measure = geographic ? "tasa" : "cambio interanual";
+  const metricPreposition = geographic ? "de" : "en";
+  const reading =
     rho === null
-      ? "Datos insuficientes o sin variación"
+      ? "El cálculo requiere suficientes observaciones y que ambos indicadores varíen."
       : Math.abs(rho) < 0.2
-        ? "Asociación cercana a cero"
-        : rho > 0
-          ? "Asociación positiva"
-          : "Asociación negativa";
+        ? `Al ordenar ${subject.toLowerCase()} de menor a mayor ${measure} ${metricPreposition} ${firstLabel}, hay poca tendencia a que los valores de ${secondLabel} suban o bajen.`
+        : `${subject} con ${higher} ${metricPreposition} ${firstLabel} tendieron a tener ${rho > 0 ? `también ${higher}` : lower} ${metricPreposition} ${secondLabel}.`;
+  const example = geographic ? item.cross.counts[0] : series.counts.at(-1)!;
+  const examplePoint = geographic ? observations[0] : observations.at(-1)!;
   const sourceIds = [...new Set(item.layers.map((item) => item.source))];
 
   function downloadCsv() {
@@ -377,29 +409,79 @@ function FactCard({
           </p>
         </div>
         <div className="fact-result">
-          <span>{outcome}</span>
-          <strong>{correlation(rho)}</strong>
-          <small>
-            Spearman {geographic ? "· tasas" : "· cambios mensuales"}
-          </small>
+          {rho === null ? (
+            <span>Sin coeficiente</span>
+          ) : (
+            <>
+              <div className="fact-score">
+                <strong>{signedCorrelation(rho)}</strong>
+                <span>{describeStrength(rho)}</span>
+              </div>
+              <div className="fact-scale" aria-hidden="true">
+                <div className="fact-scale-track">
+                  <i style={{ left: `${((rho + 1) / 2) * 100}%` }} />
+                </div>
+                <div className="fact-scale-values">
+                  <span>−1</span>
+                  <span>0</span>
+                  <span>+1</span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
+      <p className="fact-reading">{reading}</p>
       {geographic && (
         <p className="fact-sensitivity">
-          Con los totales por barrio:{" "}
+          Si comparamos los totales de registros por barrio, el coeficiente es{" "}
           <strong>{correlation(item.cross.rawRho)}</strong>
+          {item.cross.rawRho !== null && (
+            <>
+              {" "}
+              ({describeStrength(item.cross.rawRho).toLocaleLowerCase("es-UY")})
+            </>
+          )}
           {rho !== null &&
           item.cross.rawRho !== null &&
           Math.abs(rho - item.cross.rawRho) >= 0.25
-            ? " · La lectura cambia al ajustar por población."
-            : ""}
+            ? ". La lectura cambia al tener en cuenta la población."
+            : "."}
         </p>
       )}
       <details className="fact-evidence">
         <summary>
-          Ver gráfico y datos <ChevronDown size={15} />
+          Cómo se calculó · gráfico y datos <ChevronDown size={15} />
         </summary>
         <div className="fact-evidence-body">
+          <div className="fact-reasoning">
+            <p>
+              {geographic
+                ? "Sumamos los registros de los 12 meses de cada barrio, los dividimos por su población del Censo 2023 y multiplicamos por 1.000."
+                : "A los registros de cada mes les restamos los del mismo mes del año anterior. Un cambio positivo es una suba y uno negativo es una caída."}{" "}
+              Después ordenamos los {geographic ? "barrios" : "meses"} por cada
+              indicador y medimos cuánto coinciden ambos órdenes.
+            </p>
+            {geographic ? (
+              <p>
+                Por ejemplo, en <strong>{examplePoint.label}</strong> hubo{" "}
+                {formatCount(example[2])} registros de {firstLabel} y{" "}
+                {formatCount(example[3])} de {secondLabel}. Con{" "}
+                {formatCount(example[1])} residentes, las tasas son{" "}
+                {formatValue(examplePoint.x)} y {formatValue(examplePoint.y)}{" "}
+                por cada 1.000 habitantes, respectivamente.
+              </p>
+            ) : (
+              <p>
+                Por ejemplo, en <strong>{examplePoint.label}</strong>, los
+                registros de {firstLabel} pasaron de {formatCount(example[1])} a{" "}
+                {formatCount(Number(example[0]))} frente al mismo mes del año
+                anterior ({formatValue(examplePoint.x)}). Los de {secondLabel}{" "}
+                pasaron de {formatCount(example[3])} a {formatCount(example[2])}{" "}
+                ({formatValue(examplePoint.y)}).
+              </p>
+            )}
+          </div>
           <Scatter
             observations={observations}
             first={first.label}

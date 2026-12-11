@@ -2175,6 +2175,12 @@ select {
   display: grid;
   gap: 12px;
 }
+.facts-scale-key {
+  margin: 0 0 16px;
+  color: #435d4e;
+  font-size: 13px;
+  line-height: 1.65;
+}
 .fact-card {
   background: white;
   border: 1px solid #dfe9df;
@@ -2183,7 +2189,7 @@ select {
 }
 .fact-overview {
   display: grid;
-  grid-template-columns: 1fr minmax(152px, auto);
+  grid-template-columns: minmax(0, 1fr) 194px;
   align-items: center;
   gap: 20px;
   padding: 20px 22px 13px;
@@ -2205,25 +2211,64 @@ select {
   margin-top: 8px;
 }
 .fact-result {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
   color: #244e38;
 }
-.fact-result strong {
+.fact-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.fact-score strong {
   font-family: "Manrope", sans-serif;
-  font-size: 31px;
+  font-size: 24px;
   letter-spacing: -0.035em;
   line-height: 1;
 }
-.fact-result span {
-  font-size: 12px;
-  font-weight: 650;
-  text-align: right;
-}
-.fact-result small {
-  color: #5b7363;
+.fact-score span {
   font-size: 11px;
+  font-weight: 650;
+}
+.fact-scale {
+  margin: 8px 3px 0;
+}
+.fact-scale-track {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: #d3e2d5;
+}
+.fact-scale-track::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -1px;
+  bottom: -1px;
+  width: 1px;
+  background: #6b826e;
+}
+.fact-scale-track i {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: #284f38;
+  transform: translate(-50%, -50%);
+}
+.fact-scale-values {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: #5b7363;
+  font-size: 10px;
+}
+.fact-reading {
+  margin: 0 22px 13px;
+  color: #294638;
+  font-size: 14px;
+  line-height: 1.6;
 }
 .fact-sensitivity {
   margin: 0 22px 12px;
@@ -2253,6 +2298,14 @@ select {
 }
 .fact-evidence-body {
   padding: 0 22px 21px;
+}
+.fact-reasoning {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #3c5748;
+  font-size: 13px;
+  line-height: 1.65;
 }
 .fact-chart {
   margin: 0;
@@ -2416,21 +2469,9 @@ select {
     padding: 15px;
   }
   .fact-result {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: flex-start;
-    gap: 7px;
+    max-width: 220px;
   }
-  .fact-result span {
-    text-align: left;
-  }
-  .fact-result strong {
-    font-size: 21px;
-  }
-  .fact-result small {
-    font-size: 10px;
-  }
+  .fact-reading,
   .fact-sensitivity {
     margin: 0 15px 12px;
   }
