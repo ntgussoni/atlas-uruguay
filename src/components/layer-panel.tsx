@@ -14,8 +14,14 @@ import {
   type Dataset,
   type Settings,
 } from "@/lib/data";
+import {
+  pointIcon,
+  reportIcon,
+  type DatasetIconName,
+} from "@/lib/dataset-icons";
 import type { ParcelManifest } from "@/lib/parcels";
 import { busStopsOverlayId } from "@/lib/transit";
+import DatasetIcon from "./dataset-icon";
 import Modal from "./modal";
 
 type Props = {
@@ -76,7 +82,7 @@ export default function LayerPanel(props: Props) {
           <div className="active-report-list">
             {active.map((layer) => (
               <div className="active-report" key={layer.id}>
-                <i style={{ background: layer.color }} />
+                <DatasetIcon name={reportIcon(layer)} color={layer.color} />
                 <div>
                   <strong>{layer.label}</strong>
                   <small>
@@ -195,6 +201,7 @@ export default function LayerPanel(props: Props) {
           </p>
           <Toggle
             label="Padrones"
+            icon="parcel"
             detail={
               parcels
                 ? `${formatCount(parcels.count)} parcelas · Montevideo`
@@ -207,6 +214,7 @@ export default function LayerPanel(props: Props) {
           />
           <Toggle
             label="Límites barriales"
+            icon="boundary"
             color="#64716a"
             checked={props.outlines}
             onClick={props.onOutlines}
@@ -216,6 +224,7 @@ export default function LayerPanel(props: Props) {
             <div key={overlay.id}>
               <Toggle
                 label={overlay.label}
+                icon={pointIcon(overlay.id) ?? "records"}
                 detail={
                   overlay.id === busStopsOverlayId
                     ? `${formatCount(overlay.count)} paradas de la red urbana STM`
@@ -269,6 +278,7 @@ export default function LayerPanel(props: Props) {
 function Toggle({
   label,
   detail,
+  icon,
   color,
   checked,
   onClick,
@@ -276,6 +286,7 @@ function Toggle({
 }: {
   label: string;
   detail?: string;
+  icon: DatasetIconName;
   color: string;
   checked: boolean;
   onClick: () => void;
@@ -290,7 +301,7 @@ function Toggle({
       onClick={onClick}
       disabled={disabled}
     >
-      <i style={{ background: color }} />
+      <DatasetIcon name={icon} color={color} />
       <span>
         <strong>{label}</strong>
         {detail && <small>{detail}</small>}

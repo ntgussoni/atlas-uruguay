@@ -280,7 +280,15 @@ select {
   font-size: 11px;
   padding: 0 4px;
 }
+.dataset-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
 .view-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   color: #3f5950;
   background: #ffffffec;
@@ -288,10 +296,13 @@ select {
   border-radius: 6px;
   padding: 8px 11px;
   max-width: 250px;
+  box-shadow: 0 2px 6px #18342b06;
+}
+.view-caption > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  box-shadow: 0 2px 6px #18342b06;
 }
 .map-bottom-controls {
   position: absolute;
@@ -471,6 +482,16 @@ select {
 }
 .transit-lines {
   margin-top: 16px;
+}
+.transit-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.transit-heading .dataset-icon {
+  color: #5946a0;
+  width: 14px;
+  height: 14px;
 }
 .transit-lines h3 {
   color: #536454;
@@ -797,6 +818,9 @@ select {
   margin: 16px 0;
 }
 .source-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 16px;
   margin-bottom: 10px;
   line-height: 1.5;
@@ -1106,12 +1130,6 @@ select {
   padding: 12px;
   background: #f8faf4;
 }
-.active-report > i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
 .active-report > div {
   display: flex;
   flex-direction: column;
@@ -1306,12 +1324,6 @@ select {
   width: 100%;
   padding: 14px 0;
   text-align: left;
-}
-.place-toggle > i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 .place-toggle > span:nth-child(2) {
   display: flex;
@@ -1516,9 +1528,19 @@ select {
   min-width: 0;
 }
 .catalog-label strong {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 13px;
   line-height: 1.5;
   font-weight: 550;
+}
+.catalog-label strong .dataset-icon {
+  align-self: flex-start;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  color: #526b61;
 }
 .catalog-label > span {
   font-size: 11px;

@@ -32,12 +32,14 @@ import {
   type Neighborhoods,
   type Settings,
 } from "@/lib/data";
+import { pointIcon, reportIcon } from "@/lib/dataset-icons";
 import {
   neighborhoodFillOpacity,
   neighborhoodNoData,
   neighborhoodRamp,
 } from "@/lib/map-colors";
 import Modal from "./modal";
+import DatasetIcon from "./dataset-icon";
 import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
 import MapSearch from "./map-search";
@@ -246,7 +248,10 @@ export default function Atlas() {
         });
         if (!response.ok)
           throw new Error("No se pudo cargar una capa de contexto.");
-        return localizeContext((await response.json()) as ContextPoints);
+        return localizeContext(
+          (await response.json()) as ContextPoints,
+          overlay.id,
+        );
       }),
     )
       .then((collections) =>
@@ -606,15 +611,26 @@ export default function Atlas() {
               </span>
             </button>
             <span className="view-caption">
-              {busStopsEnabled
-                ? activeBusLine
-                  ? `Paradas · línea ${activeBusLine}`
-                  : "Paradas de ómnibus"
-                : activeLayers.length === 1
-                  ? activeLayers[0].label
-                  : activeLayers.length
-                    ? `${activeLayers.length} capas combinadas`
-                    : "Explorá el mapa"}
+              <DatasetIcon
+                name={
+                  busStopsEnabled
+                    ? "bus"
+                    : singleLayer
+                      ? reportIcon(singleLayer)
+                      : "records"
+                }
+              />
+              <span>
+                {busStopsEnabled
+                  ? activeBusLine
+                    ? `Paradas · línea ${activeBusLine}`
+                    : "Paradas de ómnibus"
+                  : activeLayers.length === 1
+                    ? activeLayers[0].label
+                    : activeLayers.length
+                      ? `${activeLayers.length} capas combinadas`
+                      : "Explorá el mapa"}
+              </span>
             </span>
           </div>
           {selectedStop && (
@@ -624,7 +640,10 @@ export default function Atlas() {
               aria-live="polite"
             >
               <div className="selection-heading">
-                <span>PARADA STM · {selectedStop.properties.stopId}</span>
+                <span className="transit-heading">
+                  <DatasetIcon name="bus" /> PARADA STM ·{" "}
+                  {selectedStop.properties.stopId}
+                </span>
                 <button
                   aria-label="Cerrar detalle de la parada"
                   onClick={() => setStopId(null)}
@@ -1011,7 +1030,12 @@ export default function Atlas() {
           {dataset.sources.map((source) => (
             <article className="source-card" key={source.id}>
               <span className="source-frequency">{source.frequency}</span>
-              <h3>{source.name}</h3>
+              <h3>
+                <DatasetIcon
+                  name={source.id === "crime" ? "shield" : "records"}
+                />{" "}
+                {source.name}
+              </h3>
               <p>{source.description}</p>
               <dl>
                 <div>
@@ -1051,7 +1075,13 @@ export default function Atlas() {
           ))}
           {dataset.overlays?.map((overlay) => (
             <article className="source-card" key={overlay.id}>
-              <h3>{overlay.label}</h3>
+              <h3>
+                <DatasetIcon
+                  name={pointIcon(overlay.id) ?? "records"}
+                  color={overlay.color}
+                />{" "}
+                {overlay.label}
+              </h3>
               <p>{overlay.description}</p>
               <dl>
                 <div>
@@ -1078,7 +1108,9 @@ export default function Atlas() {
           ))}
           {parcels && (
             <article className="source-card">
-              <h3>Padrones · Montevideo</h3>
+              <h3>
+                <DatasetIcon name="parcel" /> Padrones · Montevideo
+              </h3>
               <p>
                 Parcelas e identificadores públicos del Servicio de Catastro y
                 Avalúo de la Intendencia de Montevideo. Los límites son de

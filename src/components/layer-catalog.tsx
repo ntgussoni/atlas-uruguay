@@ -8,6 +8,8 @@ import {
   type Layer,
   type Settings,
 } from "@/lib/data";
+import { reportIcon } from "@/lib/dataset-icons";
+import DatasetIcon from "./dataset-icon";
 import Modal from "./modal";
 
 export default function LayerCatalog({
@@ -134,7 +136,9 @@ export default function LayerCatalog({
                       {settings[layer.id]?.enabled && <Check size={14} />}
                     </span>
                     <span className="catalog-label">
-                      <strong>{layer.label}</strong>
+                      <strong>
+                        <DatasetIcon name={reportIcon(layer)} /> {layer.label}
+                      </strong>
                       {layer.subtitle !== layer.label && (
                         <span>{layer.subtitle}</span>
                       )}

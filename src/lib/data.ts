@@ -1,4 +1,5 @@
 import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
+import type { DatasetIconName } from "./dataset-icons";
 
 export type NeighborhoodProperties = { id: string; name: string; center: [number, number] };
 export type Neighborhoods = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
@@ -6,7 +7,7 @@ export type Layer = { id: string; label: string; subtitle: string; description?:
 export type Source = { id: string; name: string; url: string; frequency: string; description: string; license: string; observedFrom: string; observedThrough: string; periods: string[]; diagnostics?: Record<string, number> };
 export type Values = Record<string, Record<string, Record<string, number>>>;
 export type ContextOverlay = { id: string; label: string; url: string; count: number; description: string; sourceUrl: string; observedAt: string; fetchedAt: string; color: string };
-export type ContextPoints = FeatureCollection<Point, { title: string; detail: string; color: string }>;
+export type ContextPoints = FeatureCollection<Point, { title: string; detail: string; color: string; icon?: DatasetIconName; marker?: string }>;
 export type Dataset = {
   version: number; generatedAt: string; geography: string; layers: Layer[]; sources: Source[]; values: Values; openValues?: Values;
   overlays?: ContextOverlay[];

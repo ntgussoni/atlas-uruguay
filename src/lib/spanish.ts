@@ -1,4 +1,5 @@
 import type { ContextPoints, Dataset, Layer } from "./data";
+import { markerId, pointIcon } from "./dataset-icons";
 
 const categories: Record<string, string> = {
   "Waste & containers": "Residuos y contenedores",
@@ -135,7 +136,11 @@ export function localizeDataset(dataset: Dataset): Dataset {
   };
 }
 
-export function localizeContext(points: ContextPoints): ContextPoints {
+export function localizeContext(
+  points: ContextPoints,
+  overlayId: string,
+): ContextPoints {
+  const icon = pointIcon(overlayId);
   return {
     ...points,
     features: points.features.map((feature) => {
@@ -158,7 +163,16 @@ export function localizeContext(points: ContextPoints): ContextPoints {
           "Última medición validada de precipitación:",
         )
         .replace("(Montevideo time)", "(hora de Montevideo)");
-      return { ...feature, properties: { ...p, title, detail } };
+      return {
+        ...feature,
+        properties: {
+          ...p,
+          title,
+          detail,
+          icon,
+          marker: icon && markerId(icon, p.color),
+        },
+      };
     }),
   };
 }

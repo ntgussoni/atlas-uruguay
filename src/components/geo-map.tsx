@@ -24,6 +24,11 @@ import type {
   ParcelTarget,
 } from "@/lib/parcels";
 import type { BusStop } from "@/lib/transit";
+import {
+  contextMarkerLayers,
+  datasetSpriteUrl,
+  type DatasetIconName,
+} from "@/lib/dataset-icons";
 
 const HOME: [[number, number], [number, number]] = [
   [-56.38, -34.94],
@@ -34,6 +39,20 @@ const STYLES = {
   light: "https://tiles.openfreemap.org/styles/positron",
   dark: "https://tiles.openfreemap.org/styles/dark",
 };
+
+async function rasterizeMarker(
+  sprite: Document,
+  icon: DatasetIconName,
+  color: string,
+) {
+  const symbol = sprite.getElementById(icon);
+  if (!symbol) throw new Error(`Missing dataset icon ${icon}`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${color}" stroke="white"/><g transform="translate(4 4) scale(.667)" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${symbol.innerHTML}</g></svg>`;
+  const image = new Image();
+  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  await image.decode();
+  return image;
+}
 type Props = {
   overlays: ContextPoints;
   geo: Neighborhoods;
@@ -234,17 +253,30 @@ function NeighborhoodLayers({
       source: "context-points",
       filter: ["==", ["get", "stopId"], ""],
       paint: {
-        "circle-radius": 8,
+        "circle-radius": 12,
         "circle-color": ["get", "color"],
+        "circle-opacity": 0.3,
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 2,
+      },
+    });
+    map.addLayer({
+      id: "context-symbols",
+      type: "symbol",
+      source: "context-points",
+      minzoom: 14,
+      filter: ["==", ["get", "marker"], ""],
+      layout: {
+        "icon-image": ["get", "marker"],
+        "icon-padding": 1,
+        "icon-ignore-placement": true,
       },
     });
     const click = (
       event: Parameters<Parameters<typeof map.on<"click">>[1]>[0],
     ) => {
       const context = map.queryRenderedFeatures(event.point, {
-        layers: ["context-markers"],
+        layers: contextMarkerLayers,
       })[0];
       if (context) {
         if (typeof context.properties.stopId === "string") {
@@ -275,7 +307,7 @@ function NeighborhoodLayers({
       event: Parameters<Parameters<typeof map.on<"mousemove">>[1]>[0],
     ) => {
       const context = map.queryRenderedFeatures(event.point, {
-        layers: ["context-markers"],
+        layers: contextMarkerLayers,
       })[0];
       if (context) {
         setContextHover({
@@ -308,6 +340,7 @@ function NeighborhoodLayers({
       map.off("click", click);
       map.off("mousemove", move);
       for (const id of [
+        "context-symbols",
         "bus-stop-selection",
         "context-markers",
         "neighborhood-names",
@@ -378,6 +411,52 @@ function NeighborhoodLayers({
   }, [map, ready, overlays]);
 
   useEffect(() => {
+    if (!ready || !map?.getLayer("context-symbols")) return;
+    const markers = new Map<string, { icon: DatasetIconName; color: string }>();
+    for (const { properties } of overlays.features) {
+      const { icon, marker, color } = properties;
+      if (icon && marker) markers.set(marker, { icon, color });
+    }
+    const filterRegistered = () => {
+      const ids = [...markers.keys()].filter((id) => map.hasImage(id));
+      map.setFilter("context-symbols", [
+        "in",
+        ["get", "marker"],
+        ["literal", ids],
+      ]);
+    };
+    filterRegistered();
+    const pending = [...markers].filter(([id]) => !map.hasImage(id));
+    if (!pending.length) return;
+    const controller = new AbortController();
+    fetch(datasetSpriteUrl, { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Dataset sprite unavailable");
+        return response.text();
+      })
+      .then((text) => new DOMParser().parseFromString(text, "image/svg+xml"))
+      .then((sprite) =>
+        Promise.all(
+          pending.map(async ([id, { icon, color }]) => ({
+            id,
+            image: await rasterizeMarker(sprite, icon, color),
+          })),
+        ),
+      )
+      .then((images) => {
+        if (controller.signal.aborted || !map.getLayer("context-symbols"))
+          return;
+        for (const { id, image } of images)
+          if (!map.hasImage(id)) map.addImage(id, image, { pixelRatio: 2 });
+        filterRegistered();
+      })
+      .catch(() => {
+        // The circle layer stays available when the sprite cannot be loaded.
+      });
+    return () => controller.abort();
+  }, [map, overlays, ready]);
+
+  useEffect(() => {
     if (!ready || !map?.getLayer("bus-stop-selection")) return;
     map.setFilter("bus-stop-selection", [
       "==",
@@ -386,8 +465,13 @@ function NeighborhoodLayers({
     ]);
     if (!selectedStop) return;
     const [lng, lat] = selectedStop.geometry.coordinates;
+    const mapHeight = map.getContainer().clientHeight;
+    const offsetY = window.matchMedia("(max-width: 700px)").matches
+      ? -Math.min(170, Math.round(mapHeight * 0.26))
+      : 0;
     map.easeTo({
       center: [lng, lat],
+      offset: [0, offsetY],
       zoom: Math.max(map.getZoom(), 15),
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0

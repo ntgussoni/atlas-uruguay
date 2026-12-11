@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { contextMarkerLayers } from "@/lib/dataset-icons";
 import { Protocol } from "pmtiles";
 import { ZoomIn } from "lucide-react";
 import type { ErrorEvent as MapError } from "maplibre-gl";
@@ -109,7 +110,7 @@ export default function ParcelLayer({
       event: Parameters<Parameters<typeof map.on<"click">>[1]>[0],
     ) => {
       if (
-        map.queryRenderedFeatures(event.point, { layers: ["context-markers"] })
+        map.queryRenderedFeatures(event.point, { layers: contextMarkerLayers })
           .length
       )
         return;
