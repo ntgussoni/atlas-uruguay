@@ -1,0 +1,7 @@
+# Third-party components and data
+
+`src/components/ui/map.tsx` is copied from the official [mapcn registry](https://www.mapcn.dev/r/map.json), by [Anmoldeep Singh](https://github.com/AnmolSaini16/mapcn), under the MIT license. Downloaded 11 December 2026. Its license is included in `licenses/mapcn-LICENSE`. Local modifications configure a bundled MapLibre worker and OpenFreeMap basemap defaults. Mapcn follows the shadcn copy-in component model; it is not an official core shadcn/ui map component.
+
+Map rendering uses MapLibre GL JS (BSD-3-Clause). Basemap styles and tiles use [OpenFreeMap](https://openfreemap.org/), based on OpenMapTiles and OpenStreetMap. Attribution is provided by the map style. Original geographic data licenses apply separately from the application's MIT license; see README.md and source metadata in `public/data/atlas.json`.
+
+All other package licenses remain in their corresponding npm packages. Application fonts use Google Fonts with system fallbacks.

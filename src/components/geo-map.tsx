@@ -1,0 +1,107 @@
+"use client";
+
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import type { GeoJSONSource } from "maplibre-gl";
+import { Compass } from "lucide-react";
+import { Map as ShadcnMap, MapControls, useMap } from "@/components/ui/map";
+import type { Area, ContextPoints, Neighborhoods } from "@/lib/data";
+
+const HOME: [[number, number], [number, number]] = [[-56.38, -34.94], [-56.055, -34.755]];
+const PADDING = { top: 100, bottom: 150, left: 35, right: 35 };
+const STYLES = { light: "https://tiles.openfreemap.org/styles/positron", dark: "https://tiles.openfreemap.org/styles/dark" };
+type Props = { overlays: ContextPoints; geo: Neighborhoods; areas: Area[]; selected: string | null; onSelect: (id: string) => void; outlines: boolean };
+
+class MapErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? <div className="map-error" role="alert">Your browser could not start the map. You can still explore every neighborhood in the list.</div> : this.props.children;
+  }
+}
+
+export default function GeoMap(props: Props) {
+  return <MapErrorBoundary><div className="map-canvas" role="region" aria-label="Interactive Montevideo neighborhood map. Use the neighborhood list for keyboard navigation.">
+    <ShadcnMap theme="light" styles={STYLES} bounds={HOME} fitBoundsOptions={{ padding: PADDING, duration: 0 }} minZoom={8} maxZoom={16} dragRotate={false} pitchWithRotate={false} touchPitch={false}>
+      <NeighborhoodLayers {...props} />
+      <MapControls position="top-right" showZoom className="atlas-mapcn-controls" />
+    </ShadcnMap>
+  </div></MapErrorBoundary>;
+}
+
+function NeighborhoodLayers({ overlays, geo, areas, selected, onSelect, outlines }: Props) {
+  const { map, mapLib, isLoaded } = useMap();
+  const onSelectRef = useRef(onSelect);
+  const [hover, setHover] = useState<string | null>(null);
+  const [contextHover, setContextHover] = useState<{ title: string; detail: string } | null>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { onSelectRef.current = onSelect; }, [onSelect]);
+
+  useEffect(() => {
+    if (!map || !isLoaded) return;
+    map.addSource("districts", { type: "geojson", data: geo, promoteId: "id" });
+    const firstLabel = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
+    map.addLayer({ id: "intensity", type: "fill", source: "districts", paint: {
+      "fill-color": ["case", ["==", ["get", "score"], null], "#d8dfe3", ["interpolate", ["linear"], ["coalesce", ["get", "score"], 0], 0, "#e1edce", 20, "#e2da84", 40, "#eab16b", 60, "#e58859", 80, "#d35f51", 100, "#a93749"]],
+      "fill-opacity": 0.66,
+    } }, firstLabel);
+    map.addLayer({ id: "borders", type: "line", source: "districts", paint: { "line-color": "#5c6872", "line-width": 0.7, "line-opacity": 0.48 } }, firstLabel);
+    map.addLayer({ id: "selection", type: "line", source: "districts", filter: ["==", ["get", "id"], ""], paint: { "line-color": "#182f3a", "line-width": 2.8 } });
+    map.addLayer({ id: "neighborhood-names", type: "symbol", source: "districts", minzoom: 10, layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": ["interpolate", ["linear"], ["zoom"], 10, 10, 13, 13], "text-max-width": 10, "text-padding": 12 }, paint: { "text-color": "#354850", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.6 } });
+    map.addSource("context-points", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({ id: "context-markers", type: "circle", source: "context-points", paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 14, 5], "circle-color": ["get", "color"], "circle-stroke-color": "#ffffff", "circle-stroke-width": 0.7, "circle-opacity": 0.85 } });
+    const click = (event: Parameters<Parameters<typeof map.on<"click">>[1]>[0]) => {
+      const context = map.queryRenderedFeatures(event.point, { layers: ["context-markers"] })[0];
+      if (context) { setContextHover({ title: String(context.properties.title), detail: String(context.properties.detail) }); return; }
+      const feature = map.queryRenderedFeatures(event.point, { layers: ["intensity"] })[0];
+      if (feature?.properties?.id !== undefined) onSelectRef.current(String(feature.properties.id));
+    };
+    const move = (event: Parameters<Parameters<typeof map.on<"mousemove">>[1]>[0]) => {
+      const context = map.queryRenderedFeatures(event.point, { layers: ["context-markers"] })[0];
+      if (context) { setContextHover({ title: String(context.properties.title), detail: String(context.properties.detail) }); setHover(null); map.getCanvas().style.cursor = "pointer"; return; }
+      setContextHover(null);
+      const feature = map.queryRenderedFeatures(event.point, { layers: ["intensity"] })[0];
+      map.getCanvas().style.cursor = feature ? "pointer" : "";
+      setHover(feature ? String(feature.properties.id) : null);
+    };
+    map.on("click", click);
+    map.on("mousemove", move);
+    setReady(true);
+    return () => {
+      map.off("click", click); map.off("mousemove", move);
+      for (const id of ["context-markers", "neighborhood-names", "selection", "borders", "intensity"]) if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource("context-points")) map.removeSource("context-points");
+      if (map.getSource("districts")) map.removeSource("districts");
+      setReady(false);
+    };
+  }, [map, isLoaded, geo]);
+
+  useEffect(() => {
+    if (!ready || !map?.getSource("districts")) return;
+    const byId = new Map(areas.map((area) => [area.id, area]));
+    (map.getSource("districts") as GeoJSONSource).setData({ ...geo, features: geo.features.map((feature) => ({ ...feature, properties: { ...feature.properties, score: byId.get(feature.properties.id)?.score ?? null } })) });
+    map.setPaintProperty("borders", "line-opacity", outlines ? 0.65 : 0.08);
+    map.setPaintProperty("borders", "line-width", outlines ? 0.8 : 0.4);
+    map.setFilter("selection", ["==", ["get", "id"], selected ?? ""]);
+  }, [areas, geo, selected, ready, outlines, map]);
+
+  useEffect(() => {
+    if (!ready || !map || !mapLib || !selected) return;
+    const feature = geo.features.find((f) => f.properties.id === selected);
+    if (!feature) return;
+    const positions = feature.geometry.coordinates.flat(feature.geometry.type === "MultiPolygon" ? 2 : 1) as number[][];
+    const bounds = new mapLib.LngLatBounds();
+    positions.forEach((point) => bounds.extend([point[0], point[1]]));
+    map.fitBounds(bounds, { padding: { top: 130, bottom: 220, left: 90, right: 90 }, maxZoom: 13, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
+  }, [selected, ready, geo, map, mapLib]);
+
+  useEffect(() => {
+    if (ready && map?.getSource("context-points")) (map.getSource("context-points") as GeoJSONSource).setData(overlays);
+  }, [map, ready, overlays]);
+
+  const hovered = areas.find((area) => area.id === hover);
+  return <>
+    <button className="map-home-control" aria-label="Reset map to Montevideo" title="Reset map" onClick={() => map?.fitBounds(HOME, { padding: PADDING, duration: 500 })}><Compass size={18} /></button>
+    {contextHover && <div className="map-hover context-hover"><strong>{contextHover.title}</strong><span>{contextHover.detail}</span></div>}
+    {!contextHover && hovered && <div className="map-hover" aria-live="off"><span>{hovered.name}</span><b>{hovered.score === null ? "No data" : `${Math.round(hovered.score)} / 100`}</b></div>}
+  </>;
+}

@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.vercel/
+.env*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+.data-cache/
+.venv-data/
+__pycache__/
+*.py[cod]
+coverage/

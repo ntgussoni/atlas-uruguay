@@ -1,0 +1,124 @@
+# Atlas Uruguay
+
+A Next.js application for exploring several public datasets on one Montevideo neighborhood heatmap. Built for deployment on Vercel. No database, paid AI API, account system, or server-side map API key is required.
+
+## Run locally
+
+Requires Node.js 22 (see `.nvmrc`).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000. The checked-in `public/data/` files are real aggregated snapshots, using sparse zero encoding for official layers. The initial year is 2025. Imported history covers crime from 2013 and municipal reports from November 2016, with layer availability beginning at its first matched recorded month. Available years and months come from the snapshot.
+
+## Features
+
+- An interactive **mapcn** map (shadcn-compatible React components) powered by **MapLibre** and **OpenFreeMap / OpenStreetMap**, with official INE neighborhood polygons, labels, pan/zoom, boundaries and selection.
+- **260 selectable report layers across 14 categories**, preserving broad totals and original issue types: full/broken containers, waste outside containers, illegal dumps, potholes, drains, trees, buses, sanitation and more. Crime includes five offense families and the published theft/robbery victim categories. Broad totals are automatically replaced when their detailed issues are selected, preventing parent/child double-counting.
+- Relative-intensity heatmap by **neighborhood**, not fabricated precise crime locations.
+- Adjustable layer weights, shared observation periods, neighborhood search and keyboard-accessible detail selection.
+- Source and methodology dialogs, with observation dates distinct from snapshot-generation dates.
+- Shareable URLs for built-in layers, weights, dates and selected neighborhood.
+- JSON export of the selected view, including source information and all neighborhood values.
+- Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
+- Responsive layout with a mobile layer drawer and an accessible neighborhood list alongside the visual map.
+
+## Deploy on Vercel
+
+1. Put the **contents of this directory** in a Git repository, keeping `package-lock.json` and `public/data/`.
+2. Import that repository into Vercel. If using a larger repository, set its Root Directory to this project directory.
+3. Use the detected Next.js framework, Node.js 22, and the default build settings. No environment variables are needed.
+4. Deploy. The static data snapshot is bundled with the deployment; it does not fetch million-row CSVs during requests or builds.
+
+With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment. No Vercel account has been linked or project deployed by this scaffold.
+
+The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. The independent neighborhood list remains available without WebGL. Web fonts are loaded by CSS with system fallbacks.
+
+## How aggregation works
+
+For each enabled layer, the app sums records over the **intersection of available months**. For neighborhood `i` and layer `l`:
+
+```text
+normalized(i,l) = count(i,l) / max_neighborhood_count(l)
+index(i) = 100 × sum(weight(l) × normalized(i,l)) / sum(weight(l))
+```
+
+A completely zero layer contributes zero. Missing observations produce **no composite index**, rather than being interpreted as zero. Built-in layers declare `completeCoverage: true` and store only nonzero counts. Missing keys within a declared covered month decode as zero. A layer starts at its first matched recorded month; this does not prove that its coding or collection practices were unchanged through time. Imported CSVs must include zero rows to establish that same coverage. All neighborhoods contribute to normalization even when the sidebar search filters the list.
+
+This is a relative **report-volume index**, not a safety score, risk prediction or population-adjusted rate. Population, visitors, access to reporting, reporting practices and service demand affect counts. Weights express a user's exploration preference, not an empirically validated causal model. Values are not comparable across different layer/period configurations. Totals across sources are not deduplicated and are not counts of unique people or necessarily unique physical problems.
+
+## Refresh official data
+
+Data ingestion is a local maintenance task, separate from Next.js and Vercel. The app does not automatically refresh on a schedule.
+
+```sh
+python3 -m venv .venv-data
+.venv-data/bin/pip install -r scripts/requirements.txt
+.venv-data/bin/python scripts/refresh.py
+```
+
+Raw downloads are cached in `.data-cache/`, which is ignored by Git. To fetch a new snapshot, remove the relevant cached files and rerun. Use `--offline` to rebuild from cached source files. `npm run data:refresh` is also available when the active Python environment contains the requirements.
+
+The importer:
+
+1. Downloads the official INE/IM neighborhood layer as GeoJSON in EPSG:4326; verifies 62 neighborhoods.
+2. Streams the official semicolon-separated crime CSV and aggregates all five supplied offense types and theft/robbery victim subcategories by its `BARRIO_MONTEVIDEO` field and occurrence month, starting January 2013. Six explicit, reviewed abbreviation aliases reconcile source names with boundary names; unclassified locations remain excluded. Attempts are included. Domestic-violence records are aggregated by neighborhood like other published offense categories; no individual records or exact crime locations are exposed.
+3. Reads the SUR ZIP, preserves all available areas and original issue types from November 2016 onward, and matches complaint locations to the neighborhood polygons. It supports the **actual current latitude/longitude columns** and the older UTM coordinate schema. Counts use submission month. An optional Open or in progress filter selects current snapshot status codes 39 and 41; it does not reconstruct historical status. Crime is unaffected by that filter. Annulled reports remain part of the unfiltered recorded-report totals.
+4. Excludes an incomplete trailing calendar month based on the latest observed date in each source. That inference is not proof of complete underlying reporting.
+5. Publishes `atlas.json` and simplified `neighborhoods.geojson`, including diagnostics for unmatched records. No incident identifiers, exact incident locations or raw CSVs are deployed.
+
+Review diagnostics, observed dates, schema changes and any unmatched geography before committing refreshed snapshots. Annual/monthly date coverage is derived from source observations and documentation; sparse or delayed reporting can still occur. Refreshing old sources may revise historical counts.
+
+### Context overlays
+
+The map also offers dated context markers, independent of the historical period and weighted index:
+
+- **10,470 container locations and planned schedules**, including source inactivity notes. These are not sensor readings of fullness.
+- **9,705 route/position collection records**, using the latest downloaded source snapshot (11 December 2026 08:00). The value is days since a recorded collection; 3+ days is colored orange for exploration, not asserted to violate a collection schedule. It is not a map of individual truck movements.
+- **835 dry recycling reception points**, without verified opening hours or public-access guarantees.
+- **16 rainfall stations**, latest validated observation per station; values are not summed or interpolated and are not flood warnings.
+
+Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every overlay's actual source timestamp or fetch date is visible in the sidebar and source dialog. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
+
+Additional source URLs:
+
+- Containers: https://datos-abiertos.montevideo.gub.uy/Contenedores_domiciliarios.zip
+- Collection snapshot: https://ckan-data.montevideo.gub.uy/vistas/levantes-contenedores?format=csv
+- Dry recycling: https://datos-abiertos.montevideo.gub.uy/contenedores_reciclables.zip
+- Rain stations: https://ckan-data.montevideo.gub.uy/vistas/pluviometros_dia_actual?format=csv
+
+These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
+
+### Primary sources and reuse
+
+- [Ministerio del Interior · Delitos denunciados](https://catalogodatos.gub.uy/dataset/ministerio-del-interior-delitos_denunciados_en_el_uruguay) — quarterly publication; Licencia de DAG de Uruguay. [Field dictionary](https://catalogodatos.gub.uy/dataset/999f2edc-5ef5-4d41-bed7-824a5635ea8d/resource/13285391-71b7-4cf3-bec8-26031275aca4/download/metadatos_otrosdelitos.json).
+- [Intendencia de Montevideo · SUR](https://catalogodatos.gub.uy/dataset/intendencia-montevideo-reclamos-registrados-en-el-sistema-unico-de-reclamos-de-la-intendencia-d) — monthly overwritten snapshot; Licencia de DAG de Uruguay. Cleanliness includes service requests, rather than only uncollected trash. A finalized complaint does not necessarily mean physical resolution; status is not used in this version.
+- [INE 2011 neighborhood boundaries, published by IM](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/1277c8cd-3e7a-4afd-8289-aeae893ce0db) — free use under IM resolution 640/10. Display geometries are simplified at 0.00006 degrees. Crime neighborhood assignment follows the published source field; SUR assignment uses the downloaded polygons.
+
+Source-specific coverage dates, attribution and modifications are retained in the data files and UI. Application code is MIT-licensed; that license does not replace the original data or basemap licenses.
+
+## Add a layer
+
+Use **Add your own layer** and upload a UTF-8 CSV:
+
+```csv
+neighborhood,date,value
+Centro,2025-01,12
+Cordón,2025-01,8
+```
+
+These are illustrative values for the file format, not public observations. `neighborhood` accepts a boundary ID or normalized neighborhood name; `date` uses `YYYY-MM`; `value` is nonnegative. Quoted CSV names, accents and duplicate-row summing are supported. Unknown geography, invalid dates and empty/nonfinite/negative values are rejected. The UI offers a template containing all 62 neighborhood names and explicit zeroes.
+
+For a permanent published layer, add its ingestion mapping and metadata to `scripts/ingest.py` and regenerate the snapshots. Keep source provenance, date coverage and missing-value meaning explicit.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+Tests cover normalization, layer weighting, missing values versus zeroes, intersected periods and CSV validation. There is deliberately no backend ingestion during a Vercel function request.
