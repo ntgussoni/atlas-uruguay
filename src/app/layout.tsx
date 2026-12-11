@@ -3,11 +3,18 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Atlas Uruguay · A different view of your city",
-  description: "Explore and combine Uruguay’s open data. An independent neighborhood heatmap of reported crime, cleanliness and street lighting in Montevideo.",
+  title: "Atlas Uruguay · Datos abiertos de Montevideo",
+  description:
+    "Explorá delitos denunciados, reclamos y datos catastrales por barrio de Montevideo.",
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="es-UY">
+      <body>{children}</body>
+    </html>
+  );
 }

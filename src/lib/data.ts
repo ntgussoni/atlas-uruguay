@@ -16,8 +16,8 @@ export type LayerSetting = { enabled: boolean; weight: number };
 export type Settings = Record<string, LayerSetting>;
 export type Area = { id: string; name: string; center: [number, number]; score: number | null; total: number; counts: Record<string, number | null>; coverage: number };
 
-export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-export const formatCount = (value: number) => new Intl.NumberFormat("en-US").format(value);
+export const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+export const formatCount = (value: number) => new Intl.NumberFormat("es-UY").format(value);
 export const normalizeName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 export function defaultSettings(layers: Layer[]): Settings {
@@ -31,7 +31,7 @@ export function sharedPeriods(layers: Layer[], settings: Settings, year: string,
 }
 
 export function periodLabel(periods: string[], year: string) {
-  if (!periods.length) return `No shared dates in ${year}`;
+  if (!periods.length) return `Sin fechas en común en ${year}`;
   const months = periods.map((p) => MONTHS[Number(p.slice(5)) - 1]);
   if (months.length === 1) return `${months[0]} ${year}`;
   const continuous = periods.every((p, index) => !index || Number(p.slice(5)) === Number(periods[index - 1].slice(5)) + 1);
@@ -95,31 +95,35 @@ export function parseCSV(text: string): string[][] {
       row = []; cell = "";
     } else cell += char;
   }
-  if (quoted) throw new Error("The CSV contains an unclosed quoted field.");
+  if (quoted) throw new Error("The El CSV contiene un campo con comillas sin cerrar.");
   row.push(cell.trim());
   if (row.some(Boolean)) result.push(row);
   return result;
 }
 
 export function importLayer(text: string, title: string, geo: Neighborhoods, id: string): { layer: Layer; values: Values[string] } {
-  if (!title.trim() || title.trim().length > 40) throw new Error("Use a layer name between 1 and 40 characters.");
+  if (!title.trim() || title.trim().length > 40) throw new Error("Ingresá un nombre de capa de 1 a 40 caracteres.");
   const [header, ...rows] = parseCSV(text);
-  if (!header || !["neighborhood", "date", "value"].every((field) => header.includes(field))) throw new Error("The CSV needs neighborhood,date,value columns.");
-  if (!rows.length) throw new Error("The CSV has no data rows.");
+  const column = (es: string, en: string) => header?.includes(es) ? header.indexOf(es) : header?.indexOf(en) ?? -1;
+  const neighborhoodColumn = column("barrio", "neighborhood");
+  const dateColumn = column("fecha", "date");
+  const valueColumn = column("valor", "value");
+  if ([neighborhoodColumn, dateColumn, valueColumn].includes(-1)) throw new Error("El CSV debe tener las columnas barrio, fecha y valor.");
+  if (!rows.length) throw new Error("El CSV no tiene filas de datos.");
   const names = new Map(geo.features.map((feature) => [normalizeName(feature.properties.name), feature.properties.id]));
   const ids = new Set(geo.features.map((feature) => feature.properties.id));
   const values: Values[string] = {};
   for (let i = 0; i < rows.length; i++) {
-    const name = rows[i][header.indexOf("neighborhood")] ?? "";
+    const name = rows[i][neighborhoodColumn] ?? "";
     const neighborhood = names.get(normalizeName(name)) ?? (ids.has(name) ? name : undefined);
-    const rawDate = rows[i][header.indexOf("date")] ?? "";
-    const rawValue = rows[i][header.indexOf("value")] ?? "";
+    const rawDate = rows[i][dateColumn] ?? "";
+    const rawValue = rows[i][valueColumn] ?? "";
     const value = Number(rawValue);
-    if (!neighborhood) throw new Error(`Row ${i + 2}: unknown neighborhood “${name}”. Use an INE neighborhood name or ID.`);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rawDate)) throw new Error(`Row ${i + 2}: date must use YYYY-MM.`);
-    if (!rawValue || !Number.isFinite(value) || value < 0) throw new Error(`Row ${i + 2}: value must be a nonnegative number.`);
+    if (!neighborhood) throw new Error(`Fila ${i + 2}: barrio desconocido «${name}». Usá un nombre o código del INE.`);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rawDate)) throw new Error(`Fila ${i + 2}: la fecha debe tener formato AAAA-MM.`);
+    if (!rawValue || !Number.isFinite(value) || value < 0) throw new Error(`Fila ${i + 2}: el valor debe ser un número no negativo.`);
     values[rawDate] ??= {};
     values[rawDate][neighborhood] = (values[rawDate][neighborhood] ?? 0) + value;
   }
-  return { layer: { id, label: title.trim(), subtitle: "Your CSV · this session only", sourceId: "local", color: "#458bb4", periods: Object.keys(values).sort(), unit: "units" }, values };
+  return { layer: { id, label: title.trim(), subtitle: "Tu CSV · solo en esta sesión", sourceId: "local", color: "#458bb4", periods: Object.keys(values).sort(), unit: "unidades" }, values };
 }

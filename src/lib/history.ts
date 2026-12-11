@@ -1,5 +1,6 @@
 import {
   aggregate,
+  MONTHS,
   periodLabel,
   type Dataset,
   type Layer,
@@ -22,9 +23,18 @@ export function reportHistory(
   layer: Layer,
   areaId: string | null,
   granularity: "year" | "month",
+  focusYear?: string,
 ): HistoryPoint[] {
   const settings = { [layer.id]: { enabled: true, weight: 1 } };
-  const monthly = [...new Set(layer.periods)].sort().map((period) => {
+  const published = new Set(layer.periods);
+  const periods =
+    granularity === "month" && focusYear
+      ? MONTHS.map(
+          (_, index) => `${focusYear}-${String(index + 1).padStart(2, "0")}`,
+        )
+      : [...published].sort();
+  const monthly = periods.map((period) => {
+    if (!published.has(period)) return { period, count: null };
     const areas = aggregate(dataset, geo, settings, [period]);
     const counts = areas
       .filter((area) => !areaId || area.id === areaId)

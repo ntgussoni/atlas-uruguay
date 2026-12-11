@@ -65,3 +65,22 @@ describe("report history", () => {
     ).toBeNull();
   });
 });
+
+it("exposes all twelve months of a selected year and keeps unpublished months missing", () => {
+  const points = reportHistory(dataset, geo, layer, "b", "month", "2025");
+  expect(points.map(({ count }) => count)).toEqual([
+    3,
+    null,
+    0,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(points.every(({ year }) => year === "2025")).toBe(true);
+});

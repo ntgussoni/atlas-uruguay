@@ -100,7 +100,7 @@ export default function ParcelLayer({
     const sourceError = (event: MapError) => {
       if ("sourceId" in event && event.sourceId === "padrones") {
         setError(
-          "Parcel boundaries couldn’t load. Turn the layer off and on to retry.",
+          "No se pudieron cargar los límites catastrales. Desactivá y volvé a activar la capa.",
         );
         setLoading(false);
       }
@@ -186,11 +186,11 @@ export default function ParcelLayer({
           className="parcel-hint"
           onClick={() => map?.zoomTo(15, { duration: 500 })}
         >
-          <ZoomIn size={15} /> Zoom in to see padrones
+          <ZoomIn size={15} /> Acercá el mapa para ver los padrones
         </button>
       ) : loading ? (
         <div className="parcel-hint" role="status">
-          Loading parcel boundaries…
+          Cargando límites catastrales…
         </div>
       ) : null}
     </>

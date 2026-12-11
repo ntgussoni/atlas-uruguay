@@ -2002,3 +2002,48 @@ select {
     font-size: 12px;
   }
 }
+
+.history-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.history-year select {
+  min-height: 39px;
+  border: 1px solid #dfe7d9;
+  border-radius: 7px;
+  background: #fafcf8;
+  color: #355a40;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.history-metric {
+  flex-shrink: 0;
+}
+.census-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.census-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #406d4f;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 430px) {
+  .history-summary {
+    flex-wrap: wrap;
+  }
+  .history-metric button {
+    padding: 4px 8px;
+  }
+  .compact-period select {
+    max-width: 148px;
+  }
+}

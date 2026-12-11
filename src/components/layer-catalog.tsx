@@ -22,16 +22,16 @@ export default function LayerCatalog({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All categories");
+  const [category, setCategory] = useState("Todas las categorías");
   const categories = [
-    ...new Set(layers.map((layer) => layer.category ?? "Your uploads")),
+    ...new Set(layers.map((layer) => layer.category ?? "Capas importadas")),
   ].sort();
   const visible = useMemo(
     () =>
       layers.filter(
         (layer) =>
-          (category === "All categories" ||
-            (layer.category ?? "Your uploads") === category) &&
+          (category === "Todas las categorías" ||
+            (layer.category ?? "Capas importadas") === category) &&
           normalizeName(
             [
               layer.label,
@@ -44,29 +44,29 @@ export default function LayerCatalog({
     [layers, category, query],
   );
   return (
-    <Modal title="Add report layers" onClose={onClose}>
+    <Modal title="Agregar capas de registros" onClose={onClose}>
       <p className="modal-lead">
-        Search {layers.length} report layers in English or Spanish.
+        Buscá entre {layers.length} capas de denuncias y reclamos.
       </p>
       <div className="catalog-tools">
         <label className="search-box">
           <Search size={16} />
           <input
             autoFocus
-            aria-label="Search data layers"
-            placeholder="Full containers, bache, drain…"
+            aria-label="Buscar capas"
+            placeholder="Contenedores, baches, hurto…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
         <label className="catalog-select">
-          <span className="sr-only">Layer category</span>
+          <span className="sr-only">Categoría</span>
           <select
-            aria-label="Layer category"
+            aria-label="Categoría"
             value={category}
             onChange={(event) => setCategory(event.target.value)}
           >
-            <option>All categories</option>
+            <option>Todas las categorías</option>
             {categories.map((name) => (
               <option key={name}>{name}</option>
             ))}
@@ -75,19 +75,23 @@ export default function LayerCatalog({
         </label>
       </div>
       <details className="catalog-help">
-        <summary>How categories and specific issues combine</summary>
+        <summary>
+          Cómo se combinan los totales y los problemas específicos
+        </summary>
         <p>
-          Category totals include their detailed issues. Selecting a detail
-          replaces its total, so the same records aren’t counted twice. Dates
-          and counts below refer to the imported history.
+          Si elegís un problema específico, se desactiva el total de su
+          categoría para evitar contar los mismos registros dos veces. Las
+          fechas y cifras corresponden al histórico disponible.
         </p>
       </details>
       <div className="catalog-results" aria-live="polite">
-        {visible.length} matching layers
+        {visible.length} capas encontradas
       </div>
       {categories
         .filter((name) =>
-          visible.some((layer) => (layer.category ?? "Your uploads") === name),
+          visible.some(
+            (layer) => (layer.category ?? "Capas importadas") === name,
+          ),
         )
         .map((name) => (
           <details
@@ -95,8 +99,8 @@ export default function LayerCatalog({
             key={`${name}-${category}-${Boolean(query)}`}
             open={
               Boolean(query) ||
-              category !== "All categories" ||
-              name === "Waste & containers"
+              category !== "Todas las categorías" ||
+              name === "Residuos y contenedores"
             }
           >
             <summary>
@@ -104,7 +108,7 @@ export default function LayerCatalog({
               <b>
                 {
                   visible.filter(
-                    (layer) => (layer.category ?? "Your uploads") === name,
+                    (layer) => (layer.category ?? "Capas importadas") === name,
                   ).length
                 }
               </b>
@@ -112,14 +116,16 @@ export default function LayerCatalog({
             </summary>
             <div>
               {visible
-                .filter((layer) => (layer.category ?? "Your uploads") === name)
+                .filter(
+                  (layer) => (layer.category ?? "Capas importadas") === name,
+                )
                 .map((layer) => (
                   <button
                     key={layer.id}
                     className={`catalog-row ${settings[layer.id]?.enabled ? "active" : ""}`}
                     role="switch"
                     aria-checked={settings[layer.id]?.enabled ?? false}
-                    aria-label={`${layer.label} catalog layer`}
+                    aria-label={`Capa ${layer.label}`}
                     onClick={() =>
                       onToggle(layer.id, !settings[layer.id]?.enabled)
                     }
@@ -134,11 +140,11 @@ export default function LayerCatalog({
                       )}
                       <small>
                         {layer.scope === "summary"
-                          ? "Category total · "
-                          : "Specific issue · "}
+                          ? "Total de la categoría · "
+                          : "Problema específico · "}
                         {layer.periods[0]}–{layer.periods.at(-1)}
                         {layer.snapshotTotal !== undefined &&
-                          ` · ${formatCount(layer.snapshotTotal)} records`}
+                          ` · ${formatCount(layer.snapshotTotal)} registros`}
                       </small>
                     </span>
                   </button>
@@ -148,13 +154,13 @@ export default function LayerCatalog({
         ))}
       {!visible.length && (
         <p className="empty-search">
-          No matching layers. Try another term or category.
+          No encontramos capas. Probá con otro término o categoría.
         </p>
       )}
       <div className="catalog-done">
         <button onClick={onClose}>
-          Done · {layers.filter((layer) => settings[layer.id]?.enabled).length}{" "}
-          selected
+          Listo · {layers.filter((layer) => settings[layer.id]?.enabled).length}{" "}
+          seleccionadas
         </button>
       </div>
     </Modal>

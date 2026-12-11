@@ -35,9 +35,9 @@ describe("CSV imports", () => {
     expect(imported.values["2025-01"]["0"]).toBeUndefined();
   });
   it("rejects unknown geography, invalid dates, and empty values", () => {
-    expect(() => importLayer("neighborhood,date,value\nUnknown,2025-01,2", "Noise", geo, "c")).toThrow("unknown neighborhood");
-    expect(() => importLayer("neighborhood,date,value\nCentro,2025-13,2", "Noise", geo, "c")).toThrow("YYYY-MM");
-    expect(() => importLayer("neighborhood,date,value\nCentro,2025-01,", "Noise", geo, "c")).toThrow("nonnegative");
+    expect(() => importLayer("neighborhood,date,value\nUnknown,2025-01,2", "Noise", geo, "c")).toThrow("barrio desconocido");
+    expect(() => importLayer("neighborhood,date,value\nCentro,2025-13,2", "Noise", geo, "c")).toThrow("AAAA-MM");
+    expect(() => importLayer("neighborhood,date,value\nCentro,2025-01,", "Noise", geo, "c")).toThrow("no negativo");
   });
 });
 

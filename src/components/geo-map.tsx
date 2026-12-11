@@ -47,8 +47,8 @@ class MapErrorBoundary extends Component<
   render() {
     return this.state.failed ? (
       <div className="map-error" role="alert">
-        Your browser could not start the map. Use search to explore neighborhood
-        and parcel details.
+        El navegador no pudo abrir el mapa. Usá el buscador para explorar
+        barrios y padrones.
       </div>
     ) : (
       this.props.children
@@ -62,7 +62,7 @@ export default function GeoMap(props: Props) {
       <div
         className="map-canvas"
         role="region"
-        aria-label="Interactive Montevideo neighborhood map. Use search to explore neighborhoods and padrones by keyboard."
+        aria-label="Mapa interactivo de Montevideo. Usá el buscador para explorar barrios y padrones con el teclado."
       >
         <ShadcnMap
           theme="light"
@@ -74,6 +74,12 @@ export default function GeoMap(props: Props) {
           dragRotate={false}
           pitchWithRotate={false}
           touchPitch={false}
+          locale={{
+            "Map.Title": "Mapa",
+            "AttributionControl.ToggleAttribution":
+              "Mostrar u ocultar créditos del mapa",
+            "Popup.Close": "Cerrar detalle",
+          }}
         >
           <NeighborhoodLayers {...props} />
           {props.parcelEnabled && props.parcels && (
@@ -340,8 +346,8 @@ function NeighborhoodLayers({
     <>
       <button
         className="map-home-control"
-        aria-label="Reset map to Montevideo"
-        title="Reset map"
+        aria-label="Volver a la vista de Montevideo"
+        title="Restablecer vista"
         onClick={() =>
           map?.fitBounds(HOME, { padding: PADDING, duration: 500 })
         }
@@ -359,7 +365,7 @@ function NeighborhoodLayers({
           <span>{hovered.name}</span>
           <b>
             {hovered.score === null
-              ? "No data"
+              ? "Sin datos"
               : `${Math.round(hovered.score)} / 100`}
           </b>
         </div>

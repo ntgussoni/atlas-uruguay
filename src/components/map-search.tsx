@@ -43,14 +43,16 @@ export default function MapSearch({
       if (!shard && parcels.prefixes.includes(prefix)) {
         const response = await fetch(`${parcels.lookupBase}${prefix}.json`);
         if (!response.ok)
-          throw new Error("Parcel search is unavailable. Please try again.");
+          throw new Error(
+            "La búsqueda de padrones no está disponible. Probá de nuevo.",
+          );
         shard = (await response.json()) as ParcelLookup;
         cache.current.set(prefix, shard);
       }
       if (request !== sequence.current) return;
       const match = shard?.[padron];
       if (!match) {
-        setError("No matching padrón in the Montevideo snapshot.");
+        setError("No encontramos ese padrón en los datos de Montevideo.");
         return;
       }
       const [bounds, details] = match;
@@ -73,7 +75,7 @@ export default function MapSearch({
         setError(
           reason instanceof Error
             ? reason.message
-            : "Could not search padrones.",
+            : "No se pudo buscar el padrón.",
         );
     } finally {
       if (request === sequence.current) setBusy(false);
@@ -101,10 +103,10 @@ export default function MapSearch({
       >
         <Search size={18} aria-hidden="true" />
         <input
-          aria-label="Search neighborhoods or padrón number"
+          aria-label="Buscar barrio o número de padrón"
           aria-controls={open ? "place-results" : undefined}
           autoComplete="off"
-          placeholder="Neighborhood or padrón number"
+          placeholder="Barrio o número de padrón"
           value={query}
           onFocus={() => setOpen(true)}
           onKeyDown={(event) => {
@@ -124,7 +126,7 @@ export default function MapSearch({
         {query && (
           <button
             type="button"
-            aria-label="Clear search"
+            aria-label="Borrar búsqueda"
             onClick={() => {
               sequence.current++;
               setQuery("");
@@ -139,7 +141,7 @@ export default function MapSearch({
       {open && (
         <div className="place-results" id="place-results">
           <span className="result-caption">
-            {padron ? "MONTEVIDEO · CADASTRAL PARCELS" : "NEIGHBORHOODS"}
+            {padron ? "MONTEVIDEO · PARCELAS CATASTRALES" : "BARRIOS"}
           </span>
           {padron ? (
             <button
@@ -171,7 +173,10 @@ export default function MapSearch({
             ))
           )}
           {!padron && !matches.length && (
-            <p>No neighborhood found. Try a name or padrón number.</p>
+            <p>
+              No encontramos ese barrio. Probá con otro nombre o número de
+              padrón.
+            </p>
           )}
           {error && <p role="status">{error}</p>}
         </div>

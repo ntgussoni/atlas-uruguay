@@ -44,30 +44,30 @@ export default function LayerPanel(props: Props) {
   const [tab, setTab] = useState<"reports" | "places">("reports");
   const active = dataset.layers.filter((layer) => settings[layer.id]?.enabled);
   return (
-    <Modal title="Map layers" panel onClose={props.onClose}>
-      <div className="panel-tabs" role="tablist" aria-label="Layer type">
+    <Modal title="Capas del mapa" panel onClose={props.onClose}>
+      <div className="panel-tabs" role="tablist" aria-label="Tipo de capa">
         <button
           role="tab"
           aria-selected={tab === "reports"}
           onClick={() => setTab("reports")}
         >
-          Reports <span>{active.length}</span>
+          Registros <span>{active.length}</span>
         </button>
         <button
           role="tab"
           aria-selected={tab === "places"}
           onClick={() => setTab("places")}
         >
-          Places & boundaries
+          Lugares y límites
           {overlayIds.length + Number(props.parcelEnabled) > 0 && (
             <span>{overlayIds.length + Number(props.parcelEnabled)}</span>
           )}
         </button>
       </div>
       {tab === "reports" ? (
-        <div className="panel-content" role="tabpanel" aria-label="Reports">
+        <div className="panel-content" role="tabpanel" aria-label="Registros">
           <p className="panel-intro">
-            Choose what the neighborhood colors show.
+            Elegí qué muestran los colores del mapa.
           </p>
           <div className="active-report-list">
             {active.map((layer) => (
@@ -82,11 +82,11 @@ export default function LayerPanel(props: Props) {
                         0,
                       ),
                     )}{" "}
-                    {layer.unit} in view
+                    {layer.unit} en este período
                   </small>
                 </div>
                 <button
-                  aria-label={`Remove ${layer.label} layer`}
+                  aria-label={`Quitar la capa ${layer.label}`}
                   onClick={() => props.onSetting(layer.id, { enabled: false })}
                 >
                   <X size={16} />
@@ -95,19 +95,22 @@ export default function LayerPanel(props: Props) {
             ))}
           </div>
           {!active.length && (
-            <p className="panel-empty">No report layers selected.</p>
+            <p className="panel-empty">
+              No hay capas de registros seleccionadas.
+            </p>
           )}
           <button className="panel-add" onClick={props.onCatalog}>
-            <Plus size={17} /> Add report layers <ChevronRight size={16} />
+            <Plus size={17} /> Agregar capas de registros{" "}
+            <ChevronRight size={16} />
           </button>
           <div className="quick-start">
-            <h3>Quick add</h3>
+            <h3>Capas frecuentes</h3>
             <div>
               {[
-                ["full-containers", "Full containers"],
-                ["waste-outside", "Waste outside"],
-                ["potholes", "Potholes"],
-                ["blocked-drains", "Blocked drains"],
+                ["full-containers", "Contenedores llenos"],
+                ["waste-outside", "Residuos afuera"],
+                ["potholes", "Baches"],
+                ["blocked-drains", "Desagües obstruidos"],
               ].map(([id, label]) => (
                 <button
                   key={id}
@@ -123,33 +126,36 @@ export default function LayerPanel(props: Props) {
           </div>
           <details className="panel-advanced">
             <summary>
-              <SlidersHorizontal size={15} /> Refine this view{" "}
+              <SlidersHorizontal size={15} /> Ajustar la vista{" "}
               <ChevronRight size={15} />
             </summary>
             <label className="status-filter">
-              <span>Municipal report status</span>
+              <span>Estado del reclamo municipal</span>
               <select
-                aria-label="Municipal report status"
+                aria-label="Estado del reclamo municipal"
                 value={props.status}
                 onChange={(event) =>
                   props.onStatus(event.target.value as "all" | "open")
                 }
               >
-                <option value="all">All recorded reports</option>
-                <option value="open">Open or in progress</option>
+                <option value="all">Todos los reclamos</option>
+                <option value="open">Abiertos o en trámite</option>
               </select>
-              <small>Status in the saved snapshot. Crime is unaffected.</small>
+              <small>
+                Estado en la última publicación. Solo se aplica a los reclamos
+                municipales.
+              </small>
             </label>
             {active.length > 1 && (
               <div className="panel-weights">
-                <h3>Layer weights</h3>
+                <h3>Peso de cada capa</h3>
                 {active.map((layer) => (
                   <label key={layer.id}>
                     <span>
                       {layer.label} <b>{settings[layer.id].weight}×</b>
                     </span>
                     <input
-                      aria-label={`${layer.label} weight`}
+                      aria-label={`Peso de ${layer.label}`}
                       type="range"
                       min="0.25"
                       max="3"
@@ -166,10 +172,10 @@ export default function LayerPanel(props: Props) {
               </div>
             )}
             <button className="panel-text-button" onClick={props.onImport}>
-              <Plus size={15} /> Import a CSV layer
+              <Plus size={15} /> Importar una capa CSV
             </button>
             <button className="panel-text-button" onClick={props.onExport}>
-              <Download size={15} /> Export the current view
+              <Download size={15} /> Exportar esta vista
             </button>
           </details>
         </div>
@@ -177,18 +183,18 @@ export default function LayerPanel(props: Props) {
         <div
           className="panel-content"
           role="tabpanel"
-          aria-label="Places and boundaries"
+          aria-label="Lugares y límites"
         >
           <p className="panel-intro">
-            Add context to the map. These layers don’t change the report colors
-            or follow the date filter.
+            Agregá lugares y límites al mapa. Estas capas son independientes de
+            los colores y del período de los registros.
           </p>
           <Toggle
             label="Padrones"
             detail={
               parcels
-                ? `${formatCount(parcels.count)} parcels · Montevideo`
-                : "Loading cadastral metadata…"
+                ? `${formatCount(parcels.count)} parcelas · Montevideo`
+                : "Cargando datos catastrales…"
             }
             color="#41627b"
             checked={props.parcelEnabled}
@@ -196,7 +202,7 @@ export default function LayerPanel(props: Props) {
             disabled={!parcels}
           />
           <Toggle
-            label="Neighborhood boundaries"
+            label="Límites barriales"
             color="#64716a"
             checked={props.outlines}
             onClick={props.onOutlines}
@@ -206,7 +212,7 @@ export default function LayerPanel(props: Props) {
             <Toggle
               key={overlay.id}
               label={overlay.label}
-              detail={`${formatCount(overlay.count)} points · ${overlay.observedAt}`}
+              detail={`${formatCount(overlay.count)} puntos · ${overlay.observedAt}`}
               color={overlay.color}
               checked={overlayIds.includes(overlay.id)}
               onClick={() => props.onOverlay(overlay.id)}
@@ -220,9 +226,9 @@ export default function LayerPanel(props: Props) {
         </div>
       )}
       <div className="panel-footer">
-        <button onClick={props.onSources}>Sources & dates</button>
+        <button onClick={props.onSources}>Fuentes y fechas</button>
         <button className="panel-done" onClick={props.onClose}>
-          Show map
+          Ver mapa
         </button>
       </div>
     </Modal>
@@ -248,7 +254,7 @@ function Toggle({
     <button
       className="place-toggle"
       role="switch"
-      aria-label={`${label} overlay`}
+      aria-label={`Capa de ${label}`}
       aria-checked={checked}
       onClick={onClick}
       disabled={disabled}

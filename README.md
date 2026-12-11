@@ -26,7 +26,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 - JSON export of the selected view, including source information and all neighborhood values.
 - Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
 - Map-first layout with a responsive Layers panel, a compact date picker, and keyboard-accessible neighborhood and padrón search.
-- **History** charts monthly or yearly recorded counts for a chosen layer and neighborhood or all mapped areas. Hollow points distinguish partial years. Use the timeline, keyboard slider or table to review values and jump to a period on the map.
+- **Histórico** opens month by month for the current year, with a year picker and annual view. Unpublished months appear as gaps. Annual partial totals appear as hollow points. Crime layers can also show estimated reports per 1,000 residents.
 - **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Search by padrón number or enable it under **Layers → Places & boundaries** and zoom in. Public area and property-regime attributes appear when you select a parcel. Parcel geometry and neighborhood report counts are separate.
 
 ## Deploy on Vercel
@@ -95,6 +95,14 @@ Additional source URLs:
 
 These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
 
+### Population denominators
+
+`public/data/population.json` joins the INE’s [2011 census table P 6 MVD BARRIOS](https://www.gub.uy/instituto-nacional-estadistica/datos-y-estadisticas/estadisticas/censo-2011) and [weighted 2023 census table 15](https://www.gub.uy/instituto-nacional-estadistica/politicas-y-gestion/tabulados-hogares-poblacion-censo-2023) to the map’s 62 statistical neighborhoods. The matched totals are 1,318,755 and 1,301,362 respectively. Rows with no assigned neighborhood are outside the map’s scope.
+
+The chart divides the selected monthly or annual total by the same year's resident population and multiplies by 1,000. It uses Atlas's linear interpolation between 2011 and 2023 and holds the 2023 denominator constant for later years. Only census endpoints are published population figures. The INE describes the change in weighting in its [2023 methodology](https://www5.ine.gub.uy/documents/CENSO%202023/Documento_para_uso_de_Microdatos_Censales_13-05-2026.pdf#page=14). The reported location can include offenses involving visitors. The map shows recorded counts.
+
+To regenerate the census match, extract `P_6_MVD_BARRIOS.xls` from the official 2011 Montevideo archive and download `Cuadro_15_CAR_2023.xlsx` from the 2023 tables. Run `.venv-data/bin/python scripts/ingest-population.py P_6_MVD_BARRIOS.xls Cuadro_15_CAR_2023.xlsx`. Review any unexpected totals or neighborhood changes before publishing an updated table.
+
 ### Cadastral parcel snapshot
 
 The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct padrón numbers. Intendencia de Montevideo Servicio de Catastro y Avalúo publishes the layer for free reuse under resolution 640/10. Its metadata revision was November 16, 2026. The app serves a PMTiles archive of vector tiles from zoom 14 and fetches one search-index file only when someone looks up a padrón. The archive contains geometry, identifiers, area and property-regime fields from the official layer. The map is for reference.
@@ -114,12 +122,12 @@ Source-specific coverage dates, attribution and modifications are retained in th
 Use **Add your own layer** and upload a UTF-8 CSV:
 
 ```csv
-neighborhood,date,value
+barrio,fecha,valor
 Centro,2025-01,12
 Cordón,2025-01,8
 ```
 
-These are illustrative values for the file format, not public observations. `neighborhood` accepts a boundary ID or normalized neighborhood name; `date` uses `YYYY-MM`; `value` is nonnegative. Quoted CSV names, accents and duplicate-row summing are supported. Unknown geography, invalid dates and empty/nonfinite/negative values are rejected. The UI offers a template containing all 62 neighborhood names and explicit zeroes.
+These are illustrative values for the file format. `barrio` accepts a boundary ID or normalized neighborhood name, `fecha` uses `YYYY-MM`, and `valor` is nonnegative. The earlier `neighborhood,date,value` headers also work. The UI offers a template containing all 62 neighborhood names and explicit zeroes.
 
 For a permanent published layer, add its ingestion mapping and metadata to `scripts/ingest.py` and regenerate the snapshots. Keep source provenance, date coverage and missing-value meaning explicit.
 

@@ -33,6 +33,8 @@ import Modal from "./modal";
 import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
 import MapSearch from "./map-search";
+import { localizeDataset, localizeContext } from "@/lib/spanish";
+import { censusSources } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
 import type {
   ParcelManifest,
@@ -44,7 +46,7 @@ const GeoMap = dynamic(() => import("./geo-map"), {
   ssr: false,
   loading: () => (
     <div className="map-loading">
-      <span className="loader" /> Preparing the map
+      <span className="loader" /> Preparando el mapa
     </div>
   ),
 });
@@ -110,13 +112,12 @@ export default function Atlas() {
     Promise.all(
       ["/data/atlas.json", "/data/neighborhoods.geojson"].map(async (url) => {
         const response = await fetch(url, { signal: controller.signal });
-        if (!response.ok)
-          throw new Error("The data snapshot could not be loaded.");
+        if (!response.ok) throw new Error("No se pudieron cargar los datos.");
         return response.json();
       }),
     )
       .then(([rawData, rawGeometry]) => {
-        const data = rawData as Dataset;
+        const data = localizeDataset(rawData as Dataset);
         const geometry = rawGeometry as Neighborhoods;
         const params = new URLSearchParams(window.location.search);
         let initial = defaultSettings(data.layers);
@@ -216,8 +217,8 @@ export default function Atlas() {
           signal: controller.signal,
         });
         if (!response.ok)
-          throw new Error("A context overlay could not be loaded.");
-        return response.json() as Promise<ContextPoints>;
+          throw new Error("No se pudo cargar una capa de contexto.");
+        return localizeContext((await response.json()) as ContextPoints);
       }),
     )
       .then((collections) =>
@@ -320,21 +321,21 @@ export default function Atlas() {
   async function share() {
     if (activeLayers.some((layer) => layer.sourceId === "local")) {
       setToast(
-        "Uploaded layers are local. Export this view to include your data.",
+        "Las capas importadas quedan en este navegador. Exportá la vista para incluir tus datos.",
       );
       return;
     }
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setToast("Link copied. Your layers, weights and period are included.");
+      setToast("Enlace copiado con las capas, los pesos y el período.");
     } catch {
-      setToast("Copy the address from your browser to share this view.");
+      setToast("Copiá la dirección del navegador para compartir esta vista.");
     }
   }
   function exportView() {
     saveJSON(
       {
-        title: "Atlas Uruguay · neighborhood view",
+        title: "Atlas Uruguay · vista por barrio",
         exportedAt: new Date().toISOString(),
         snapshotAt: dataset?.generatedAt,
         geography: dataset?.geography,
@@ -347,21 +348,21 @@ export default function Atlas() {
         status,
         layers: activeLayers,
         methodology:
-          "Each layer is normalized to its highest neighborhood count in the selected shared period. The index is the weighted mean of these relative values, scaled to 0–100. Missing observations produce no composite score. This measures relative report volume, not safety or population-adjusted risk.",
+          "Cada capa se divide por su mayor total barrial en el período común. El índice es el promedio ponderado de esos valores relativos, en una escala de 0 a 100. Las observaciones faltantes no se puntúan.",
         sources: dataset?.sources,
         neighborhoods: areas,
       },
       `atlas-montevideo-${year}.json`,
     );
-    setToast("View exported with filters, values and source information.");
+    setToast("Vista exportada con filtros, valores y fuentes.");
   }
   async function addLayer() {
     if (!file || !geo || !dataset) {
-      setImportError("Choose a CSV file first.");
+      setImportError("Elegí primero un archivo CSV.");
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
-      setImportError("Please use a CSV smaller than 10 MB.");
+      setImportError("Usá un CSV de hasta 10 MB.");
       return;
     }
     setImporting(true);
@@ -383,11 +384,13 @@ export default function Atlas() {
       setFile(null);
       setLayerName("");
       setToast(
-        "Layer added for this session. Missing CSV rows remain no data.",
+        "Capa agregada para esta sesión. Las filas faltantes quedan sin datos.",
       );
     } catch (error) {
       setImportError(
-        error instanceof Error ? error.message : "Could not import that file.",
+        error instanceof Error
+          ? error.message
+          : "No se pudo importar el archivo.",
       );
     } finally {
       setImporting(false);
@@ -397,7 +400,7 @@ export default function Atlas() {
   return (
     <div className="app-shell calm-map">
       <header className="map-header">
-        <a className="map-brand" href="/" aria-label="Atlas Uruguay home">
+        <a className="map-brand" href="/" aria-label="Inicio de Atlas Uruguay">
           <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
             <rect width="64" height="64" rx="17" fill="currentColor" />
             <path d="M16 43 29 16h7l13 27h-9l-7-17-8 17Z" fill="#c4e5a0" />
@@ -419,17 +422,17 @@ export default function Atlas() {
             onParcel={findParcel}
           />
         )}
-        <nav className="map-header-actions" aria-label="Map actions">
+        <nav className="map-header-actions" aria-label="Acciones del mapa">
           <button
             onClick={() => openDialog("sources")}
-            aria-label="Sources and methodology"
+            aria-label="Fuentes y metodología"
           >
             <CircleHelp size={18} />
-            <span>About the data</span>
+            <span>Sobre los datos</span>
           </button>
-          <button onClick={share} aria-label="Share this map">
+          <button onClick={share} aria-label="Compartir este mapa">
             <Share2 size={17} />
-            <span>Share</span>
+            <span>Compartir</span>
           </button>
         </nav>
       </header>
@@ -439,15 +442,17 @@ export default function Atlas() {
             <Layers3 size={30} />
           </div>
           <h1>
-            {loadError ? "We couldn’t load the data" : "Explore Montevideo."}
+            {loadError
+              ? "No se pudieron cargar los datos"
+              : "Explorá Montevideo"}
           </h1>
-          <p>{loadError || "Loading the official data snapshot…"}</p>
+          <p>{loadError || "Cargando datos oficiales…"}</p>
           {loadError ? (
             <button
               className="primary-button"
               onClick={() => window.location.reload()}
             >
-              Try again
+              Reintentar
             </button>
           ) : (
             <span className="loader" />
@@ -455,7 +460,7 @@ export default function Atlas() {
         </main>
       ) : (
         <main className="map-workspace">
-          <h1 className="sr-only">Explore Montevideo’s open data</h1>
+          <h1 className="sr-only">Explorá los datos abiertos de Montevideo</h1>
           <GeoMap
             overlays={overlayData}
             geo={geo}
@@ -476,7 +481,7 @@ export default function Atlas() {
               onClick={() => setSidebar(true)}
               aria-expanded={sidebar}
             >
-              <Layers3 size={18} /> Layers{" "}
+              <Layers3 size={18} /> Capas{" "}
               <span>
                 {activeLayers.length +
                   overlayIds.length +
@@ -487,20 +492,19 @@ export default function Atlas() {
               {activeLayers.length === 1
                 ? activeLayers[0].label
                 : activeLayers.length
-                  ? `${activeLayers.length} report layers combined`
-                  : "Explore the map"}
+                  ? `${activeLayers.length} capas combinadas`
+                  : "Explorá el mapa"}
             </span>
           </div>
           {overlayError && (
             <div className="map-notice" role="alert">
               {overlayError}
-              <button onClick={() => setSidebar(true)}>Review layers</button>
+              <button onClick={() => setSidebar(true)}>Revisar capas</button>
             </div>
           )}
           {!periods.length && activeLayers.length > 0 && (
             <div className="map-notice" role="status">
-              These report layers have no dates in common. Choose another period
-              or layer.
+              Estas capas no tienen fechas en común. Elegí otro período o capa.
             </div>
           )}
           {activeLayers.length === 0 &&
@@ -508,21 +512,23 @@ export default function Atlas() {
             !overlayIds.length && (
               <div className="map-welcome">
                 <Layers3 size={24} />
-                <h2>What would you like to explore?</h2>
-                <p>Choose reports, places, or cadastral boundaries.</p>
-                <button onClick={() => setSidebar(true)}>Choose a layer</button>
+                <h2>¿Qué querés explorar?</h2>
+                <p>Elegí reclamos, lugares o límites catastrales.</p>
+                <button onClick={() => setSidebar(true)}>
+                  Elegir una capa
+                </button>
               </div>
             )}
           {current && (
             <section
               className="selection-card"
-              aria-label="Selected neighborhood"
+              aria-label="Barrio seleccionado"
               aria-live="polite"
             >
               <div className="selection-heading">
-                <span>NEIGHBORHOOD</span>
+                <span>BARRIO</span>
                 <button
-                  aria-label="Clear selected neighborhood"
+                  aria-label="Cerrar detalle del barrio"
                   onClick={() => setSelected(null)}
                 >
                   <X size={18} />
@@ -535,9 +541,9 @@ export default function Atlas() {
                   {current.score === null ? "—" : Math.round(current.score)}
                 </strong>
                 <span>
-                  relative report volume
+                  volumen relativo
                   <br />
-                  out of 100
+                  de 100
                 </span>
               </div>
               <div className="selection-counts">
@@ -546,34 +552,34 @@ export default function Atlas() {
                     <span>{layer.label}</span>
                     <b>
                       {current.counts[layer.id] == null
-                        ? "No data"
+                        ? "Sin datos"
                         : formatCount(current.counts[layer.id]!)}
                     </b>
                   </div>
                 ))}
               </div>
               <p className="selection-note">
-                Neighborhood totals, not adjusted for population. Report volume
-                does not measure personal safety.
+                Totales por barrio. Los colores muestran el volumen de denuncias
+                y reclamos sin ajustar por población.
               </p>
               <button
                 className="selection-export"
                 onClick={() => openDialog("history")}
               >
-                <Clock3 size={15} /> View report history
+                <Clock3 size={15} /> Ver histórico
               </button>
             </section>
           )}
           {selectedParcel && parcels && (
             <section
               className="selection-card parcel-card"
-              aria-label="Selected padrón"
+              aria-label="Padrón seleccionado"
               aria-live="polite"
             >
               <div className="selection-heading">
-                <span>CADASTRAL PARCEL · MONTEVIDEO</span>
+                <span>PARCELA CATASTRAL · MONTEVIDEO</span>
                 <button
-                  aria-label="Clear selected padrón"
+                  aria-label="Cerrar detalle del padrón"
                   onClick={() => setSelectedParcel(null)}
                 >
                   <X size={18} />
@@ -583,37 +589,37 @@ export default function Atlas() {
               <div className="selection-counts">
                 {selectedParcel.areatot !== undefined && (
                   <div>
-                    <span>Total area</span>
+                    <span>Área total</span>
                     <b>{formatCount(selectedParcel.areatot)} m²</b>
                   </div>
                 )}
                 {selectedParcel.areacat !== undefined && (
                   <div>
-                    <span>Cadastral area (DNC)</span>
+                    <span>Área catastral (DNC)</span>
                     <b>{formatCount(selectedParcel.areacat)} m²</b>
                   </div>
                 )}
                 {selectedParcel.ph !== undefined && (
                   <div>
-                    <span>Property regime</span>
+                    <span>Régimen de propiedad</span>
                     <b>
-                      {selectedParcel.ph === 1 ? "Horizontal (PH)" : "Common"}
+                      {selectedParcel.ph === 1 ? "Horizontal (PH)" : "Común"}
                     </b>
                   </div>
                 )}
                 {!!selectedParcel.carpeta_ph && (
                   <div>
-                    <span>PH folder</span>
+                    <span>Carpeta PH</span>
                     <b>{selectedParcel.carpeta_ph}</b>
                   </div>
                 )}
               </div>
               <p className="selection-note">
                 {selectedParcel.multiple
-                  ? "Several parcels share this number. Select one on the map for its details. "
+                  ? "Varias parcelas comparten este número. Seleccioná una en el mapa para ver sus datos. "
                   : ""}
-                Reference boundaries from IM. Neighborhood report counts are not
-                assigned to individual properties.
+                Límites de referencia de la Intendencia. Los reclamos y delitos
+                se contabilizan por barrio.
               </p>
               <a
                 className="selection-source"
@@ -621,7 +627,7 @@ export default function Atlas() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Official cadastral source <ExternalLink size={13} />
+                Fuente catastral oficial <ExternalLink size={13} />
               </a>
             </section>
           )}
@@ -629,17 +635,17 @@ export default function Atlas() {
             <button
               className="compact-legend"
               onClick={() => openDialog("method")}
-              aria-label="Explain the report-volume colors"
+              aria-label="Cómo se calculan los colores"
             >
               <span className="legend-ramp" />
               <span>
-                Lower <b>Report volume</b> Higher
+                Menor <b>Volumen</b> Mayor
               </span>
               <CircleHelp size={14} />
             </button>
             <div className="compact-period">
               <label>
-                <span className="sr-only">Year</span>
+                <span className="sr-only">Año</span>
                 <select
                   value={year}
                   onChange={(event) => {
@@ -654,12 +660,12 @@ export default function Atlas() {
                 <ChevronDown size={12} />
               </label>
               <label>
-                <span className="sr-only">Month</span>
+                <span className="sr-only">Mes</span>
                 <select
                   value={month}
                   onChange={(event) => setMonth(event.target.value)}
                 >
-                  <option value="all">All available months</option>
+                  <option value="all">Meses disponibles</option>
                   {MONTHS.map((label, index) => {
                     const value = String(index + 1).padStart(2, "0");
                     return (
@@ -678,11 +684,11 @@ export default function Atlas() {
               <button
                 className="history-launcher"
                 onClick={() => openDialog("history")}
-                aria-label="Open report history"
-                title="Report history"
+                aria-label="Abrir histórico"
+                title="Histórico"
               >
                 <Clock3 size={16} />
-                <span>History</span>
+                <span>Histórico</span>
               </button>
             </div>
           </div>
@@ -746,21 +752,20 @@ export default function Atlas() {
         />
       )}
       {dialog === "sources" && dataset && (
-        <Modal title="Data sources" onClose={() => setDialog(null)}>
+        <Modal title="Fuentes de datos" onClose={() => setDialog(null)}>
           <p className="modal-lead">
-            Official records, aggregated by neighborhood. Every layer has a
-            source and an observation period. The catalog preserves original
-            issue codes and labels. Historical category changes can affect
-            comparisons.
+            Registros oficiales agrupados por barrio. El catálogo conserva los
+            códigos originales. Los cambios de clasificación pueden afectar las
+            comparaciones.
           </p>
           <div className="snapshot-date">
-            Snapshot generated{" "}
-            {new Date(dataset.generatedAt).toLocaleDateString("en-GB", {
+            Datos compilados el{" "}
+            {new Date(dataset.generatedAt).toLocaleDateString("es-UY", {
               day: "numeric",
               month: "long",
               year: "numeric",
             })}
-            . Refreshes are manual in this version.
+            . La actualización es manual.
           </div>
           {dataset.sources.map((source) => (
             <article className="source-card" key={source.id}>
@@ -769,36 +774,36 @@ export default function Atlas() {
               <p>{source.description}</p>
               <dl>
                 <div>
-                  <dt>Observed records</dt>
+                  <dt>Registros observados</dt>
                   <dd>
-                    {source.observedFrom} to {source.observedThrough}
+                    {source.observedFrom} a {source.observedThrough}
                   </dd>
                 </div>
                 <div>
-                  <dt>Included full months</dt>
+                  <dt>Meses completos incluidos</dt>
                   <dd>
-                    {source.periods[0]} to {source.periods.at(-1)}
+                    {source.periods[0]} a {source.periods.at(-1)}
                   </dd>
                 </div>
                 <div>
-                  <dt>Reuse</dt>
+                  <dt>Reutilización</dt>
                   <dd>{source.license}</dd>
                 </div>
               </dl>
               <a href={source.url} target="_blank" rel="noreferrer">
-                Open official source <ExternalLink size={14} />
+                Abrir fuente oficial <ExternalLink size={14} />
               </a>
               {!!source.diagnostics?.unmatchedNeighborhood && (
                 <p className="source-warning">
                   {formatCount(source.diagnostics.unmatchedNeighborhood)}{" "}
-                  selected crime records could not be matched to a neighborhood
-                  and were excluded.
+                  denuncias quedaron fuera del mapa porque el barrio no se pudo
+                  identificar.
                 </p>
               )}
               {!!source.diagnostics?.outsideBoundary && (
                 <p className="source-warning">
-                  {formatCount(source.diagnostics.outsideBoundary)} selected
-                  service records outside these boundaries were excluded.
+                  {formatCount(source.diagnostics.outsideBoundary)} reclamos
+                  quedaron fuera de los límites del mapa.
                 </p>
               )}
             </article>
@@ -809,20 +814,20 @@ export default function Atlas() {
               <p>{overlay.description}</p>
               <dl>
                 <div>
-                  <dt>Source date / snapshot</dt>
+                  <dt>Fecha de los datos</dt>
                   <dd>{overlay.observedAt}</dd>
                 </div>
                 <div>
-                  <dt>Fetched</dt>
+                  <dt>Fecha de descarga</dt>
                   <dd>{overlay.fetchedAt.slice(0, 10)}</dd>
                 </div>
                 <div>
-                  <dt>Map features</dt>
+                  <dt>Elementos en el mapa</dt>
                   <dd>{formatCount(overlay.count)}</dd>
                 </div>
               </dl>
               <a href={overlay.sourceUrl} target="_blank" rel="noreferrer">
-                Official context source <ExternalLink size={14} />
+                Fuente oficial <ExternalLink size={14} />
               </a>
             </article>
           ))}
@@ -830,136 +835,151 @@ export default function Atlas() {
             <article className="source-card">
               <h3>Padrones · Montevideo</h3>
               <p>
-                Official parcel geometry and public cadastral identifiers from
-                IM Servicio de Catastro y Avalúo. Boundaries are tiled and
-                quantized for display. They are separate from neighborhood
-                report aggregates.
+                Parcelas e identificadores públicos del Servicio de Catastro y
+                Avalúo de la Intendencia de Montevideo. Los límites son de
+                referencia.
               </p>
               <dl>
                 <div>
-                  <dt>Parcel geometries</dt>
+                  <dt>Parcelas</dt>
                   <dd>{formatCount(parcels.count)}</dd>
                 </div>
                 {parcels.sourceRevision && (
                   <div>
-                    <dt>Source metadata revision</dt>
+                    <dt>Revisión de los metadatos</dt>
                     <dd>{parcels.sourceRevision}</dd>
                   </div>
                 )}
                 <div>
-                  <dt>Snapshot fetched</dt>
+                  <dt>Datos descargados el</dt>
                   <dd>{parcels.fetchedAt.slice(0, 10)}</dd>
                 </div>
                 <div>
-                  <dt>Reuse</dt>
+                  <dt>Reutilización</dt>
                   <dd>{parcels.license}</dd>
                 </div>
               </dl>
               <a href={parcels.sourceUrl} target="_blank" rel="noreferrer">
-                Official parcel metadata <ExternalLink size={14} />
+                Metadatos catastrales oficiales <ExternalLink size={14} />
               </a>
             </article>
           )}
           <article className="source-card">
-            <h3>Neighborhood boundaries</h3>
+            <h3>Población por barrio · INE</h3>
             <p>
-              {dataset.boundaries.name}. Boundaries are simplified for display.
-              Crime uses the source’s neighborhood field; municipal reports are
-              spatially matched to these polygons.
+              Tabulados de los censos 2011 y 2023 para los 62 barrios del mapa.
+              El histórico usa estos datos para estimar denuncias por cada 1.000
+              habitantes.
+            </p>
+            <div className="census-links">
+              {censusSources.map((source) => (
+                <a
+                  key={source.year}
+                  href={source.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Censo {source.year} <ExternalLink size={14} />
+                </a>
+              ))}
+            </div>
+          </article>
+          <article className="source-card">
+            <h3>Límites barriales</h3>
+            <p>
+              {dataset.boundaries.name}. Límites simplificados para el mapa. Los
+              delitos usan el barrio informado en la fuente. Los reclamos
+              municipales se asignan por ubicación.
             </p>
             <a href={dataset.boundaries.url} target="_blank" rel="noreferrer">
-              Boundary metadata <ExternalLink size={14} />
+              Metadatos de los límites <ExternalLink size={14} />
             </a>
           </article>
           <p className="fine-print">
-            Independent project, not an official government service. Map:
-            OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.
-            User-uploaded layers stay in this browser session.
+            Proyecto independiente. Mapa: OpenFreeMap · © OpenMapTiles · ©
+            colaboradores de OpenStreetMap. Las capas importadas quedan en este
+            navegador.
           </p>
         </Modal>
       )}
 
       {dialog === "method" && (
-        <Modal title="How the colors work" onClose={() => setDialog(null)}>
+        <Modal
+          title="Cómo se calculan los colores"
+          onClose={() => setDialog(null)}
+        >
           <p className="modal-lead">
-            The map shows relative report volume, giving each layer a comparable
-            scale.
+            El mapa compara el volumen de denuncias y reclamos entre barrios.
           </p>
           <div className="method-step">
             <b>01</b>
             <div>
-              <h3>Use the same dates</h3>
+              <h3>Período común</h3>
               <p>
-                Only months available in every enabled layer are included.
-                Partial trailing months are excluded from the official
-                snapshots. Observation dates are not a guarantee of complete
-                reporting.
+                El cálculo usa los meses completos disponibles en todas las
+                capas activas. La cobertura puede variar según la fuente.
               </p>
             </div>
           </div>
           <div className="method-step">
             <b>02</b>
             <div>
-              <h3>Normalize each layer</h3>
+              <h3>Escala de 0 a 100</h3>
               <p>
-                Sum each neighborhood’s records in the chosen period, then
-                divide by the largest neighborhood total for that layer. The
-                highest total becomes 100.
+                En cada capa, dividimos el total de cada barrio por el mayor
+                total barrial. El barrio con más registros obtiene 100.
               </p>
             </div>
           </div>
           <div className="method-step">
             <b>03</b>
             <div>
-              <h3>Combine with your weights</h3>
+              <h3>Promedio ponderado</h3>
               <p>
-                The index is the weighted average of those normalized values. A
-                weight of 2 gives a layer twice the influence of a weight of 1.
-                Missing observations remain no data.
+                Un peso de 2 le da a una capa el doble de influencia que un peso
+                de 1. Los barrios sin observaciones quedan sin puntuar.
               </p>
             </div>
           </div>
           <div className="method-callout">
-            This is an exploration index, not a safety rating. Larger
-            populations, visitors, access to reporting, and different reporting
-            practices all affect counts. No causal conclusions are implied.
+            Los totales dependen de la población, la afluencia de visitantes y
+            las prácticas de denuncia. Usá el índice para explorar patrones.
           </div>
           <p className="fine-print">
-            Crime counts include attempts. Cleanliness includes service requests
-            and complaints. Broader categories and their specific issues cannot
-            be enabled together. The municipal status filter uses the status in
-            the saved snapshot, not the status at the historical date. Separate
-            reporting systems are not deduplicated across sources. Changing the
-            period or active layers changes the scale.
+            Los delitos incluyen tentativas y la capa de limpieza incluye
+            solicitudes y reclamos. Si activás un problema específico, se
+            desactiva su total para evitar contar los mismos registros dos
+            veces. El filtro municipal usa el último estado publicado. Cambiar
+            las capas o el período cambia la escala.
           </p>
         </Modal>
       )}
 
       {dialog === "import" && (
         <Modal
-          title="Import a CSV layer"
+          title="Importar una capa CSV"
           onClose={() => {
             setDialog(null);
             setSidebar(true);
           }}
         >
           <p className="modal-lead">
-            Add neighborhood-level data from a CSV. Your file stays in this
-            browser session and is never uploaded.
+            Agregá datos por barrio desde un CSV. El archivo queda en esta
+            sesión del navegador.
           </p>
           <label className="form-label">
-            Layer name
+            Nombre de la capa
             <input
               maxLength={40}
               value={layerName}
               onChange={(event) => setLayerName(event.target.value)}
-              placeholder="e.g. Noise complaints"
+              placeholder="Ej. Reclamos por ruido"
             />
           </label>
           <label className="file-input">
             <FileUp size={25} />
-            <strong>{file?.name ?? "Choose a CSV file"}</strong>
-            <span>neighborhood, date, value · up to 10 MB</span>
+            <strong>{file?.name ?? "Elegir un archivo CSV"}</strong>
+            <span>barrio, fecha, valor · hasta 10 MB</span>
             <input
               type="file"
               accept=".csv,text/csv"
@@ -967,18 +987,17 @@ export default function Atlas() {
             />
           </label>
           <pre className="csv-example">
-            {"neighborhood,date,value\nCentro,2025-01,12\nCordón,2025-01,8"}
+            {"barrio,fecha,valor\nCentro,2025-01,12\nCordón,2025-01,8"}
           </pre>
           <p className="fine-print">
-            Use INE neighborhood names or IDs, YYYY-MM dates and nonnegative
-            values. Duplicate rows are summed. Missing rows mean no data;
-            include explicit zeroes for complete coverage. Imported layers use
-            the same normalized-volume formula.
+            Usá nombres o códigos de barrio del INE, fechas AAAA-MM y valores no
+            negativos. Las filas duplicadas se suman. Para registrar cero en un
+            barrio y mes, incluí una fila con valor 0.
           </p>
           <button
             className="text-button template-link"
             onClick={() => {
-              const csv = `neighborhood,date,value\n${geo?.features.map((f) => `"${f.properties.name}",${year}-01,0`).join("\n")}`;
+              const csv = `barrio,fecha,valor\n${geo?.features.map((f) => `"${f.properties.name}",${year}-01,0`).join("\n")}`;
               const url = URL.createObjectURL(
                 new Blob([csv], { type: "text/csv" }),
               );
@@ -989,7 +1008,7 @@ export default function Atlas() {
               setTimeout(() => URL.revokeObjectURL(url), 1000);
             }}
           >
-            Download a 62-neighborhood template <Download size={14} />
+            Descargar plantilla de los 62 barrios <Download size={14} />
           </button>
           {importError && (
             <p role="alert" className="form-error">
@@ -1001,7 +1020,7 @@ export default function Atlas() {
             onClick={addLayer}
             disabled={importing}
           >
-            {importing ? "Reading file…" : "Add layer to map"}
+            {importing ? "Leyendo archivo…" : "Agregar capa al mapa"}
             <Plus size={16} />
           </button>
         </Modal>
