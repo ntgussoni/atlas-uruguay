@@ -25,7 +25,8 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 - Shareable URLs for built-in layers, weights, dates and selected neighborhood.
 - JSON export of the selected view, including source information and all neighborhood values.
 - Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
-- Responsive layout with a mobile layer drawer and an accessible neighborhood list alongside the visual map.
+- Map-first layout with a responsive Layers panel, a compact date picker, and keyboard-accessible neighborhood and padrón search.
+- **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Search by padrón number or enable it under **Layers → Places & boundaries** and zoom in. Public area and property-regime attributes appear when you select a parcel. Parcel geometry and neighborhood report counts are separate.
 
 ## Deploy on Vercel
 
@@ -36,7 +37,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 
 The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. No environment variables or paid add-ons were configured. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
 
-The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. The independent neighborhood list remains available without WebGL. Web fonts are loaded by CSS with system fallbacks.
+The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. Neighborhood and parcel search remain available without WebGL. Web fonts are loaded by CSS with system fallbacks.
 
 ## How aggregation works
 
@@ -92,6 +93,12 @@ Additional source URLs:
 - Rain stations: https://ckan-data.montevideo.gub.uy/vistas/pluviometros_dia_actual?format=csv
 
 These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
+
+### Cadastral parcel snapshot
+
+The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct padrón numbers. Intendencia de Montevideo Servicio de Catastro y Avalúo publishes the layer for free reuse under resolution 640/10. Its metadata revision was November 16, 2026. The app serves a PMTiles archive of vector tiles from zoom 14 and fetches one search-index file only when someone looks up a padrón. The archive contains geometry, identifiers, area and property-regime fields from the official layer. The map is for reference.
+
+Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refresh`. Pass `--source-revision YYYY-MM-DD` after checking the [official metadata](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Review the generated manifest and remove superseded archives before committing. Raw downloads stay in the ignored data cache.
 
 ### Primary sources and reuse
 

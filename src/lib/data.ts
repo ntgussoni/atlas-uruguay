@@ -21,7 +21,7 @@ export const formatCount = (value: number) => new Intl.NumberFormat("en-US").for
 export const normalizeName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 export function defaultSettings(layers: Layer[]): Settings {
-  return Object.fromEntries(layers.map((layer) => [layer.id, { enabled: ["theft", "waste", "lighting"].includes(layer.id), weight: 1 }]));
+  return Object.fromEntries(layers.map((layer) => [layer.id, { enabled: layer.id === "waste", weight: 1 }]));
 }
 
 export function sharedPeriods(layers: Layer[], settings: Settings, year: string, month = "all") {

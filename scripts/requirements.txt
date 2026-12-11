@@ -1,2 +1,4 @@
 shapely>=2.0,<3
 pyproj>=3.6,<4
+mapbox-vector-tile>=2.2,<3
+pmtiles>=3.8,<4
