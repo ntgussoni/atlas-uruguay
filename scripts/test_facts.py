@@ -18,3 +18,7 @@ class SpearmanTest(unittest.TestCase):
 
     def test_interannual_reference_preserves_month(self):
         self.assertEqual(facts.year_ago("2026-01"), "2025-01")
+
+    def test_spatial_reference_requires_continuous_coverage(self):
+        self.assertTrue(facts.consecutive(["2025-11", "2025-12", "2026-01"]))
+        self.assertFalse(facts.consecutive(["2025-11", "2026-01"]))

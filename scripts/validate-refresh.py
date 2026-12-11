@@ -44,12 +44,16 @@ def compare(previous_path, previous_facts_path):
             raise ValueError("Los hechos se calcularon con una versión distinta de sus insumos")
     previous_facts = load(previous_facts_path)
     old_comparisons = {c["id"]: c for c in previous_facts["comparisons"]}
-    results.extend(["", "| Comparación | Entre barrios anterior → nueva | Montevideo anterior → nueva |", "| --- | ---: | ---: |"])
+    results.extend(["", "| Comparación | Tasas entre barrios anterior → nueva | Tasas de los 12 meses previos | Montevideo anterior → nueva |", "| --- | ---: | ---: | ---: |"])
     for item in facts["comparisons"]:
-        old = old_comparisons[item["id"]]
-        spatial = f"{display(old['cross']['rho'])} → {display(item['cross']['rho'])}"
-        time = f"{display(old['monthly']['series']['general']['rho'])} → {display(item['monthly']['series']['general']['rho'])}"
-        results.append(f"| {item['category']} | {spatial} | {time} |")
+        spatial = display(item["cross"]["rho"])
+        time = display(item["monthly"]["series"]["general"]["rho"])
+        old = old_comparisons.get(item["id"])
+        if old is not None:
+            spatial = f"{display(old['cross']['rho'])} → {spatial}"
+            time = f"{display(old['monthly']['series']['general']['rho'])} → {time}"
+        previous_window = display(item["cross"].get("previous", {}).get("rho"))
+        results.append(f"| {item['question']} | {spatial} | {previous_window} | {time} |")
     return "\n".join(results) + "\n"
 
 

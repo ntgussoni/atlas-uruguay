@@ -24,18 +24,19 @@ type Metric = {
   source: string;
   filters: Record<string, string>;
 };
+type SpatialComparison = {
+  rho: number | null;
+  rawRho: number | null;
+  periods: string[];
+  counts: [string, number, number, number][];
+};
 type Comparison = {
   id: string;
   category: string;
   question: string;
   note: string;
   layers: [Metric, Metric];
-  cross: {
-    rho: number | null;
-    rawRho: number | null;
-    periods: string[];
-    counts: [string, number, number, number][];
-  };
+  cross: SpatialComparison & { previous?: SpatialComparison };
   monthly: {
     periods: string[];
     series: Record<
@@ -73,6 +74,8 @@ const dates = new Intl.DateTimeFormat("es-UY", {
 });
 const period = (month: string) =>
   `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
+const periodRange = (months: string[]) =>
+  `${period(months[0])} a ${period(months.at(-1)!)}`;
 const correlation = (rho: number | null) =>
   rho === null ? "No calculable" : decimal.format(rho);
 const signedCorrelation = (rho: number) =>
@@ -90,9 +93,11 @@ export default function Facts() {
   const [data, setData] = useState<Release | null>(null);
   const [error, setError] = useState(false);
   const [scope, setScope] = useState("general");
+  const [securityOnly, setSecurityOnly] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    const requested = new URLSearchParams(location.search).get("barrio");
+    const params = new URLSearchParams(location.search);
+    const requested = params.get("barrio");
     fetch("/data/facts.json", { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("facts unavailable");
@@ -104,6 +109,7 @@ export default function Facts() {
           (requested && Object.hasOwn(release.neighborhoods, requested))
         )
           setScope(requested);
+        setSecurityOnly(params.get("tema") === "seguridad");
         setData(release);
       })
       .catch((reason) => {
@@ -117,6 +123,14 @@ export default function Facts() {
     const url = new URL(location.href);
     if (value === "general") url.searchParams.delete("barrio");
     else url.searchParams.set("barrio", value);
+    window.history.replaceState(null, "", url);
+  }
+
+  function changeTopic(security: boolean) {
+    setSecurityOnly(security);
+    const url = new URL(location.href);
+    if (security) url.searchParams.set("tema", "seguridad");
+    else url.searchParams.delete("tema");
     window.history.replaceState(null, "", url);
   }
 
@@ -167,6 +181,20 @@ export default function Facts() {
         )}
         {data && (
           <>
+            <div className="facts-topics" role="group" aria-label="Tema">
+              <button
+                onClick={() => changeTopic(false)}
+                aria-pressed={!securityOnly}
+              >
+                Todos
+              </button>
+              <button
+                onClick={() => changeTopic(true)}
+                aria-pressed={securityOnly}
+              >
+                Seguridad
+              </button>
+            </div>
             <section
               className="facts-scope"
               aria-label="Alcance de las comparaciones"
@@ -208,14 +236,20 @@ export default function Facts() {
               sentido opuesto. Cerca de 0, hay poca tendencia en ambos sentidos.
             </p>
             <div className="facts-list">
-              {data.comparisons.map((item) => (
-                <FactCard
-                  key={`${scope}-${item.id}`}
-                  item={item}
-                  release={data}
-                  scope={scope}
-                />
-              ))}
+              {data.comparisons
+                .filter(
+                  (item) =>
+                    !securityOnly ||
+                    item.layers.some((layer) => layer.source === "crime"),
+                )
+                .map((item) => (
+                  <FactCard
+                    key={`${scope}-${item.id}`}
+                    item={item}
+                    release={data}
+                    scope={scope}
+                  />
+                ))}
             </div>
             <details className="facts-method" id="metodologia">
               <summary>Metodología, actualización y archivos</summary>
@@ -235,17 +269,22 @@ export default function Facts() {
               <p>
                 En el tiempo usamos hasta 36 meses con cobertura en ambas
                 fuentes y en el mismo mes del año anterior. Entre barrios usamos
-                los últimos 12 meses comunes y la población de referencia del
-                Censo 2023. Las tasas de ambos ejes comparten denominador, por
-                lo que también mostramos la asociación con los totales. No
-                calculamos el coeficiente con menos de 12 meses, menos de 20
-                barrios o si alguno de los indicadores es constante.
+                los últimos 12 meses comunes y, cuando hay cobertura, mostramos
+                también los 12 meses anteriores. Usamos el Censo 2023 como
+                población de referencia en las dos ventanas. Las tasas de ambos
+                ejes comparten denominador, por lo que también mostramos la
+                asociación con los totales. No calculamos el coeficiente con
+                menos de 12 meses, menos de 20 barrios o si alguno de los
+                indicadores es constante.
               </p>
               <p>
                 Datos procesados el {dates.format(new Date(data.dataUpdatedAt))}
                 . Cada nueva publicación puede cambiar los períodos y
                 resultados. Los cálculos usan los reclamos registrados con
-                cualquier estado y los delitos asignados a un barrio.
+                cualquier estado y los delitos asignados a un barrio. Los
+                reclamos se agrupan por fecha de ingreso y las denuncias por
+                fecha del hecho. Las comparaciones miden asociaciones a escala
+                barrial o mensual entre registros de esos sistemas.
               </p>
               <ul className="facts-provenance">
                 {Object.values(data.sources).map((source) => (
@@ -302,14 +341,18 @@ function FactCard({
   release: Release;
   scope: string;
 }) {
+  const [showPrevious, setShowPrevious] = useState(false);
   const [first, second] = item.layers;
   const geographic = scope === "comparar";
   const series = item.monthly.series[scope];
+  const spatial =
+    showPrevious && item.cross.previous ? item.cross.previous : item.cross;
+  const otherWindow = showPrevious ? item.cross : item.cross.previous;
   const { rho, periods } = geographic
-    ? item.cross
+    ? spatial
     : { rho: series.rho, periods: item.monthly.periods };
   const observations: Observation[] = geographic
-    ? item.cross.counts.map(([id, pop, a, b]) => ({
+    ? spatial.counts.map(([id, pop, a, b]) => ({
         label: release.neighborhoods[id],
         x: (a * 1000) / pop,
         y: (b * 1000) / pop,
@@ -344,7 +387,7 @@ function FactCard({
       : Math.abs(rho) < 0.2
         ? `Al ordenar ${subject.toLowerCase()} de menor a mayor ${measure} ${metricPreposition} ${firstLabel}, hay poca tendencia a que los valores de ${secondLabel} suban o bajen.`
         : `${subject} con ${higher} ${metricPreposition} ${firstLabel} tendieron a tener ${rho > 0 ? `también ${higher}` : lower} ${metricPreposition} ${secondLabel}.`;
-  const example = geographic ? item.cross.counts[0] : series.counts.at(-1)!;
+  const example = geographic ? spatial.counts[0] : series.counts.at(-1)!;
   const examplePoint = geographic ? observations[0] : observations.at(-1)!;
   const sourceIds = [...new Set(item.layers.map((item) => item.source))];
 
@@ -392,7 +435,7 @@ function FactCard({
     );
     const link = document.createElement("a");
     link.href = file;
-    link.download = `atlas-hechos-${item.id}-${scope}.csv`;
+    link.download = `atlas-hechos-${item.id}-${scope}-${periods[0]}-${periods.at(-1)}.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(file), 1000);
   }
@@ -404,8 +447,8 @@ function FactCard({
           <p className="fact-topic">{item.category}</p>
           <h2 id={`pregunta-${item.id}`}>{item.question}</h2>
           <p className="fact-period">
-            {period(periods[0])} a {period(periods.at(-1)!)} ·{" "}
-            {observations.length} {geographic ? "barrios" : "meses"}
+            {periodRange(periods)} · {observations.length}{" "}
+            {geographic ? "barrios" : "meses"}
           </p>
         </div>
         <div className="fact-result">
@@ -435,18 +478,26 @@ function FactCard({
       {geographic && (
         <p className="fact-sensitivity">
           Si comparamos los totales de registros por barrio, el coeficiente es{" "}
-          <strong>{correlation(item.cross.rawRho)}</strong>
-          {item.cross.rawRho !== null && (
+          <strong>{correlation(spatial.rawRho)}</strong>
+          {spatial.rawRho !== null && (
             <>
               {" "}
-              ({describeStrength(item.cross.rawRho).toLocaleLowerCase("es-UY")})
+              ({describeStrength(spatial.rawRho).toLocaleLowerCase("es-UY")})
             </>
           )}
           {rho !== null &&
-          item.cross.rawRho !== null &&
-          Math.abs(rho - item.cross.rawRho) >= 0.25
+          spatial.rawRho !== null &&
+          Math.abs(rho - spatial.rawRho) >= 0.25
             ? ". La lectura cambia al tener en cuenta la población."
             : "."}
+        </p>
+      )}
+      {geographic && otherWindow && (
+        <p className="fact-window">
+          <button onClick={() => setShowPrevious(!showPrevious)}>
+            Ver {periodRange(otherWindow.periods)}
+          </button>{" "}
+          · <strong>{correlation(otherWindow.rho)}</strong> en tasas
         </p>
       )}
       <details className="fact-evidence">
