@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   Check,
@@ -13,6 +14,7 @@ import {
   Layers3,
   Plus,
   Share2,
+  TrendingUp,
   X,
 } from "lucide-react";
 import {
@@ -423,6 +425,12 @@ export default function Atlas() {
           />
         )}
         <nav className="map-header-actions" aria-label="Acciones del mapa">
+          <Link
+            className="facts-launcher"
+            href={selected ? `/hechos?barrio=${selected}` : "/hechos"}
+          >
+            <TrendingUp size={17} /> Hechos
+          </Link>
           <button
             onClick={() => openDialog("sources")}
             aria-label="Fuentes y metodología"
@@ -765,7 +773,8 @@ export default function Atlas() {
               month: "long",
               year: "numeric",
             })}
-            . La actualización es manual.
+            . Las fuentes se revisan semanalmente según su calendario de
+            publicación.
           </div>
           {dataset.sources.map((source) => (
             <article className="source-card" key={source.id}>

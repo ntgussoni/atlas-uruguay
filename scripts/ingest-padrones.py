@@ -30,6 +30,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=ROOT / ".data-cache")
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--replace-snapshot", action="store_true", help="Remove superseded generated files after a successful refresh")
     parser.add_argument("--source-revision", help="Revision date shown in the official metadata, if verified")
     args = parser.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
@@ -105,6 +106,13 @@ def main():
         (output / f"lookup-{prefix}.json").write_text(json.dumps(rows, separators=(",", ":")))
     manifest = {"url": f"/data/padrones/{archive.name}", "lookupBase": "/data/padrones/lookup-", "prefixes": sorted(shards), "count": expected, "uniquePadrones": len(lookup), "minZoom": ZOOM, "bounds": data["bbox"], "sourceUrl": METADATA, "downloadUrl": SOURCE, "sourceRevision": args.source_revision, "fetchedAt": fetched, "license": "Free reuse · IM resolution 640/10", "attribution": "Intendencia de Montevideo · Servicio de Catastro y Avalúo", "geometryRepairs": repaired}
     (output / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
+    if args.replace_snapshot:
+        for old in output.glob("montevideo-*.pmtiles"):
+            if old != archive:
+                old.unlink()
+        for old in output.glob("lookup-*.json"):
+            if old.stem.removeprefix("lookup-") not in shards:
+                old.unlink()
     print(json.dumps({"parcels": len(included), "uniquePadrones": len(lookup), "tiles": tile_count, "archiveBytes": archive.stat().st_size, "geometryRepairs": repaired}))
 
 

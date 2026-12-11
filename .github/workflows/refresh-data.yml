@@ -1,0 +1,100 @@
+name: Actualizar datos y reverificar Hechos
+
+on:
+  schedule:
+    # Miércoles 04:17 en Uruguay (UTC−3).
+    - cron: '17 7 * * 3'
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar en la rama principal después de validar'
+        type: boolean
+        default: false
+      padrones:
+        description: 'Actualizar también el catastro'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Descargar y agregar las fuentes
+        env:
+          EVENT: ${{ github.event_name }}
+          REFRESH_PARCELS: ${{ inputs.padrones }}
+        run: |
+          python -m pip install -r scripts/requirements.txt
+          args=()
+          # En el primer miércoles del mes también se actualiza el catastro.
+          if [[ "$REFRESH_PARCELS" == "true" || ( "$EVENT" == "schedule" && "$(date -u +%-d)" -le 7 ) ]]; then
+            args+=(--padrones)
+          fi
+          python scripts/refresh.py "${args[@]}"
+      - name: Validar cobertura y recalcular resultados
+        run: |
+          python -m unittest discover -s scripts
+          git show HEAD:public/data/atlas.json > "$RUNNER_TEMP/atlas-previo.json"
+          git show HEAD:public/data/facts.json > "$RUNNER_TEMP/hechos-previos.json"
+          python scripts/validate-refresh.py "$RUNNER_TEMP/atlas-previo.json" "$RUNNER_TEMP/hechos-previos.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Preparar solo los datos publicados
+        run: |
+          git add -- public/data
+          git diff --cached --check
+          git diff --cached --binary -- public/data > "$RUNNER_TEMP/datos-verificados.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: datos-verificados
+          path: ${{ runner.temp }}/datos-verificados.patch
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'schedule' || inputs.publicar
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: datos-verificados
+          path: ${{ runner.temp }}
+      - name: Publicar los datos verificados
+        env:
+          TARGET_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          patch="$RUNNER_TEMP/datos-verificados.patch"
+          if [[ ! -s "$patch" ]]; then exit 0; fi
+          git apply --index --include='public/data/*' "$patch"
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Actualizar datos y reverificar Hechos'
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"

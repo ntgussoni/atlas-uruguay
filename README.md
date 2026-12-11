@@ -27,6 +27,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 - Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
 - Map-first layout with a responsive Layers panel, a compact date picker, and keyboard-accessible neighborhood and padrón search.
 - **Histórico** opens month by month for the current year, with a year picker and annual view. Unpublished months appear as gaps. Annual partial totals appear as hollow points. Crime layers can also show estimated reports per 1,000 residents.
+- **Hechos** publishes five declared comparisons across neighborhoods and over time. Each shows coverage, a descriptive Spearman correlation, an explorable plot, exact CSV inputs and source links. Weak and inconsistent results remain visible.
 - **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Search by padrón number or enable it under **Layers → Places & boundaries** and zoom in. Public area and property-regime attributes appear when you select a parcel. Parcel geometry and neighborhood report counts are separate.
 
 ## Deploy on Vercel
@@ -55,7 +56,9 @@ This is a relative **report-volume index**, not a safety score, risk prediction 
 
 ## Refresh official data
 
-Data ingestion is a local maintenance task, separate from Next.js and Vercel. The app does not automatically refresh on a schedule.
+GitHub Actions refreshes the report aggregates and context snapshots each Wednesday at 04:17 Uruguay time, with cadastral refreshes on the first Wednesday of the month. Official sources keep their own publication cadences. The historical census tables are updated when the INE publishes revisions. Building the app on Vercel uses the validated files in Git.
+
+The scheduled job recalculates Hechos, checks for coverage regressions, runs tests and builds the app before it publishes. Failed source or validation steps leave the previous public snapshot in place. The Actions summary reports the source dates and changes in correlations. A manual run can validate without publishing. For exact reproducibility, check out the data revision and run `python3 scripts/build-facts.py`. `facts.json` contains the input hashes and Git keeps previous versions. Raw downloads stay in the local or runner cache.
 
 ```sh
 python3 -m venv .venv-data

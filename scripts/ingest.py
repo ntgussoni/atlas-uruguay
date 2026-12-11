@@ -8,11 +8,14 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
+import time
 import unicodedata
 import urllib.request
 import zipfile
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,6 +46,52 @@ def normalize(value):
     return " ".join("".join(c if c.isalnum() else " " for c in value if not unicodedata.combining(c)).split())
 
 
+def stream_file(url, out, *, use_ranges=False):
+    headers = {"User-Agent": "Atlas-Uruguay/1.0"}
+    if not use_ranges:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120) as response:
+            shutil.copyfileobj(response, out)
+        return
+
+    probe = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-0"})
+    with urllib.request.urlopen(probe, timeout=60) as response:
+        if response.status == 200:
+            shutil.copyfileobj(response, out)
+            return
+        match = re.fullmatch(r"bytes 0-0/(\d+)", response.headers.get("Content-Range", ""))
+        if response.status != 206 or not match:
+            raise RuntimeError("Invalid range response from the crime source")
+        total = int(match[1])
+        etag = response.headers.get("ETag")
+        modified = response.headers.get("Last-Modified")
+
+    def read_range(start):
+        end = min(start + chunk - 1, total - 1)
+        request = urllib.request.Request(url, headers={**headers, "Range": f"bytes={start}-{end}"})
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    if (response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{total}"
+                            or (etag and response.headers.get("ETag") != etag)
+                            or (modified and response.headers.get("Last-Modified") != modified)):
+                        raise RuntimeError("Crime source changed during download")
+                    data = response.read(end - start + 2)
+                if len(data) != end - start + 1:
+                    raise OSError("Incomplete crime CSV range")
+                return data
+            except (OSError, TimeoutError):
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
+
+    chunk, workers = 4 * 1024 * 1024, 6
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for start in range(0, total, chunk * workers):
+            offsets = range(start, min(start + chunk * workers, total), chunk)
+            for block in pool.map(read_range, offsets):
+                out.write(block)
+
+
 def download(url, filename, offline):
     target = CACHE / filename
     if target.exists():
@@ -51,12 +100,18 @@ def download(url, filename, offline):
         raise RuntimeError(f"Missing cached source: {target}")
     print(f"Downloading {filename}", flush=True)
     temporary = target.with_suffix(target.suffix + ".part")
-    try:
-        with urllib.request.urlopen(url, timeout=120) as response, temporary.open("wb") as out:
-            shutil.copyfileobj(response, out)
-        temporary.replace(target)
-    finally:
-        temporary.unlink(missing_ok=True)
+    for attempt in range(3):
+        try:
+            with temporary.open("wb") as out:
+                stream_file(url, out, use_ranges=filename == "crime.csv")
+            temporary.replace(target)
+            break
+        except (OSError, TimeoutError):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+        finally:
+            temporary.unlink(missing_ok=True)
     return target
 
 

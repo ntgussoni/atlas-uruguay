@@ -1,7 +1,30 @@
-"""Refresh report aggregates and all context snapshots using the active Python environment."""
+"""Refresh public report aggregates, context snapshots, and Hechos."""
+import argparse
 import subprocess
 import sys
 from pathlib import Path
-root=Path(__file__).resolve().parent
-for script in ['ingest.py','ingest-context.py']:
-    subprocess.run([sys.executable,str(root/script),*sys.argv[1:]],check=True)
+
+ROOT = Path(__file__).resolve().parent
+
+
+def run(script, *args):
+    subprocess.run([sys.executable, str(ROOT / script), *args], check=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--offline", action="store_true", help="Use only cached source files")
+    parser.add_argument("--padrones", action="store_true", help="Refresh the cadastral snapshot as well")
+    args = parser.parse_args()
+    if args.offline and args.padrones:
+        parser.error("Rebuild cached cadastral files separately with ingest-padrones.py --cache")
+    source_args = ["--offline"] if args.offline else []
+    run("ingest.py", *source_args)
+    run("ingest-context.py", *source_args)
+    if args.padrones:
+        run("ingest-padrones.py", "--refresh", "--replace-snapshot")
+    run("build-facts.py")
+
+
+if __name__ == "__main__":
+    main()
