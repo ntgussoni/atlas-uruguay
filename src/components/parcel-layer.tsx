@@ -160,7 +160,12 @@ export default function ParcelLayer({
       ],
       {
         padding: narrow
-          ? { top: 56, bottom: Math.round(container.clientHeight * 0.53), left: 35, right: 35 }
+          ? {
+              top: 56,
+              bottom: Math.round(container.clientHeight * 0.53),
+              left: 35,
+              right: 35,
+            }
           : { top: 76, bottom: 138, left: 60, right: 60 },
         maxZoom: 17.5,
         duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches

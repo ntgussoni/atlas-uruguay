@@ -314,9 +314,15 @@ function NeighborhoodLayers({
     positions.forEach((point) => bounds.extend([point[0], point[1]]));
     const container = map.getContainer();
     map.fitBounds(bounds, {
-      padding: container.clientWidth <= 700
-        ? { top: 58, bottom: Math.round(container.clientHeight * 0.47), left: 35, right: 35 }
-        : { top: 76, bottom: 138, left: 55, right: 170 },
+      padding:
+        container.clientWidth <= 700
+          ? {
+              top: 58,
+              bottom: Math.round(container.clientHeight * 0.47),
+              left: 35,
+              right: 35,
+            }
+          : { top: 76, bottom: 138, left: 55, right: 170 },
       maxZoom: 13,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   CircleHelp,
+  Clock3,
   Download,
   ExternalLink,
   FileUp,
@@ -32,6 +33,7 @@ import Modal from "./modal";
 import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
 import MapSearch from "./map-search";
+import type { HistoryPoint } from "@/lib/history";
 import type {
   ParcelManifest,
   ParcelSelection,
@@ -46,6 +48,7 @@ const GeoMap = dynamic(() => import("./geo-map"), {
     </div>
   ),
 });
+const ReportHistory = dynamic(() => import("./report-history"));
 
 function saveJSON(value: unknown, name: string) {
   const url = URL.createObjectURL(
@@ -67,7 +70,7 @@ export default function Atlas() {
   const [selected, setSelected] = useState<string | null>(null);
   const [outlines, setOutlines] = useState(true);
   const [dialog, setDialog] = useState<
-    "sources" | "method" | "import" | "catalog" | null
+    "sources" | "method" | "import" | "catalog" | "history" | null
   >(null);
   const [sidebar, setSidebar] = useState(false);
   const [toast, setToast] = useState("");
@@ -283,6 +286,27 @@ export default function Atlas() {
   function openDialog(value: typeof dialog) {
     setSidebar(false);
     setDialog(value);
+  }
+  function showHistoricalView(
+    layerId: string,
+    areaId: string | null,
+    point: HistoryPoint,
+  ) {
+    setSettings((state) =>
+      Object.fromEntries(
+        Object.entries(state).map(([id, value]) => [
+          id,
+          { ...value, enabled: id === layerId },
+        ]),
+      ),
+    );
+    setYear(point.year);
+    setMonth(point.month);
+    setStatus("all");
+    setSelected(areaId);
+    setSelectedParcel(null);
+    setParcelTarget(null);
+    setDialog(null);
   }
   function updateSetting(id: string, value: Partial<Settings[string]>) {
     setSettings((state) => {
@@ -532,8 +556,11 @@ export default function Atlas() {
                 Neighborhood totals, not adjusted for population. Report volume
                 does not measure personal safety.
               </p>
-              <button className="selection-export" onClick={exportView}>
-                <Download size={14} /> Export this view
+              <button
+                className="selection-export"
+                onClick={() => openDialog("history")}
+              >
+                <Clock3 size={15} /> View report history
               </button>
             </section>
           )}
@@ -611,7 +638,6 @@ export default function Atlas() {
               <CircleHelp size={14} />
             </button>
             <div className="compact-period">
-              <span>Reports in</span>
               <label>
                 <span className="sr-only">Year</span>
                 <select
@@ -649,6 +675,15 @@ export default function Atlas() {
                 </select>
                 <ChevronDown size={12} />
               </label>
+              <button
+                className="history-launcher"
+                onClick={() => openDialog("history")}
+                aria-label="Open report history"
+                title="Report history"
+              >
+                <Clock3 size={16} />
+                <span>History</span>
+              </button>
             </div>
           </div>
           {sidebar && (
@@ -696,6 +731,18 @@ export default function Atlas() {
             setDialog(null);
             setSidebar(true);
           }}
+        />
+      )}
+      {dialog === "history" && dataset && geo && (
+        <ReportHistory
+          dataset={dataset}
+          geo={geo}
+          activeLayers={activeLayers}
+          initialArea={selected}
+          initialYear={year}
+          initialMonth={month}
+          onClose={() => setDialog(null)}
+          onView={showHistoricalView}
         />
       )}
       {dialog === "sources" && dataset && (

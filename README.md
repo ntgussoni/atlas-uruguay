@@ -26,6 +26,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 - JSON export of the selected view, including source information and all neighborhood values.
 - Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
 - Map-first layout with a responsive Layers panel, a compact date picker, and keyboard-accessible neighborhood and padrón search.
+- **History** charts monthly or yearly recorded counts for a chosen layer and neighborhood or all mapped areas. Hollow points distinguish partial years. Use the timeline, keyboard slider or table to review values and jump to a period on the map.
 - **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Search by padrón number or enable it under **Layers → Places & boundaries** and zoom in. Public area and property-regime attributes appear when you select a parcel. Parcel geometry and neighborhood report counts are separate.
 
 ## Deploy on Vercel

@@ -1782,3 +1782,223 @@ select {
     animation-iteration-count: 1 !important;
   }
 }
+
+.history-launcher {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px 0 12px;
+  margin-left: 4px;
+  min-height: 38px;
+  border-left: 1px solid #e7ece2;
+  color: #355a40;
+  font-size: 12px;
+  font-weight: 600;
+}
+.history-launcher:hover {
+  color: #65844f;
+}
+.history-filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.history-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #56715b;
+  font-size: 12px;
+  min-width: 0;
+}
+.history-filters select {
+  width: 100%;
+  padding: 10px 11px;
+  border: 1px solid #dfe7d9;
+  border-radius: 7px;
+  background: #fafcf8;
+  color: var(--ink);
+}
+.history-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 24px 0 16px;
+}
+.history-summary > div:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.history-summary span {
+  color: #5d745b;
+  font-size: 12px;
+}
+.history-summary strong {
+  font-family: "Manrope", sans-serif;
+  font-size: 29px;
+  font-weight: 680;
+  line-height: 1.15;
+}
+.history-summary small {
+  font-size: 13px;
+  font-weight: 500;
+  color: #57705a;
+}
+.history-summary .history-partial {
+  color: #866a36;
+  background: #fbf3db;
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-size: 10px;
+}
+.history-step {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #e1e9db;
+  background: #f5f8f2;
+  border-radius: 7px;
+}
+.history-step button {
+  min-height: 32px;
+  border-radius: 5px;
+  padding: 4px 11px;
+  color: #5b7156;
+  font-size: 12px;
+}
+.history-step button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 5px #213c241a;
+  color: #2f5440;
+  font-weight: 600;
+}
+.history-chart {
+  background: #fafcf8;
+  border: 1px solid #e5ecde;
+  border-radius: 9px;
+  padding: 12px 12px 10px 10px;
+}
+.history-plot {
+  display: grid;
+  grid-template-columns: 33px minmax(0, 1fr);
+  align-items: stretch;
+}
+.history-plot svg {
+  width: 100%;
+  height: 174px;
+  cursor: crosshair;
+}
+.history-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0 5px 0 0;
+  text-align: right;
+  color: #688065;
+  font-size: 10px;
+}
+.history-grid {
+  stroke: #dce8d9;
+  stroke-width: 1;
+}
+.history-cursor {
+  stroke: #809d76;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.history-line {
+  stroke: #406d4f;
+  stroke-width: 2;
+  fill: none;
+}
+.history-dot {
+  fill: #406d4f;
+  stroke: #406d4f;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+}
+.history-dot.partial {
+  fill: #fafcf8;
+  stroke: #9c7d43;
+}
+.history-axis {
+  display: flex;
+  justify-content: space-between;
+  color: #607758;
+  margin: 7px 0 0 34px;
+  font-size: 11px;
+}
+.history-scrubber {
+  display: block;
+  margin: 10px 0 0 34px;
+}
+.history-scrubber input {
+  display: block;
+  width: 100%;
+  accent-color: #537853;
+  cursor: pointer;
+}
+.history-note {
+  font-size: 12px;
+  color: #617450;
+  line-height: 1.7;
+  margin-top: 12px;
+}
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  font-size: 11px;
+  color: #617450;
+}
+.history-actions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.history-table {
+  border-top: 1px solid #e5ecde;
+  padding-top: 13px;
+  margin-top: 16px;
+  color: #596e52;
+  font-size: 12px;
+}
+.history-table summary {
+  cursor: pointer;
+}
+.history-table table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+}
+.history-table th,
+.history-table td {
+  border-bottom: 1px solid #e5ecde;
+  padding: 8px 5px;
+  text-align: left;
+}
+.history-table th:last-child,
+.history-table td:last-child {
+  text-align: right;
+}
+@media (max-width: 700px) {
+  .history-launcher {
+    font-size: 11px;
+    min-height: 38px;
+    padding-right: 7px;
+  }
+  .history-plot svg {
+    height: 144px;
+  }
+  .history-filters {
+    gap: 9px;
+  }
+  .history-filters select {
+    font-size: 12px;
+  }
+}
