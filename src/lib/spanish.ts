@@ -29,6 +29,11 @@ const labels: Record<string, string> = {
   "waste-outside": "Residuos fuera del contenedor",
   potholes: "Baches",
   "blocked-drains": "Bocas de tormenta obstruidas",
+  "sur-161-1581": "Accesibilidad en ómnibus",
+};
+
+const descriptions: Record<string, string> = {
+  "sur-161-1581": "Reclamos sobre rampas, espacio y cinturones.",
 };
 
 const victimTypes: Record<string, string> = {
@@ -107,14 +112,15 @@ export function localizeDataset(dataset: Dataset): Dataset {
         ? (categories[layer.category] ?? layer.category)
         : undefined;
       const label = layerLabel(layer, category);
+      const description = descriptions[layer.id];
       return {
         ...layer,
         label,
         category,
-        subtitle: layer.subtitle.replace(
-          "all recorded requests",
-          "todos los reclamos",
-        ),
+        description,
+        subtitle:
+          description ??
+          layer.subtitle.replace("all recorded requests", "todos los reclamos"),
         unit: layer.sourceId === "crime" ? "denuncias" : "reclamos",
       };
     }),

@@ -20,6 +20,7 @@ import {
 import {
   activateLayer,
   aggregate,
+  countUnit,
   defaultSettings,
   formatCount,
   importLayer,
@@ -31,6 +32,11 @@ import {
   type Neighborhoods,
   type Settings,
 } from "@/lib/data";
+import {
+  neighborhoodFillOpacity,
+  neighborhoodNoData,
+  neighborhoodRamp,
+} from "@/lib/map-colors";
 import Modal from "./modal";
 import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
@@ -259,6 +265,25 @@ export default function Atlas() {
     [dataset, geo, settings, periods, status],
   );
   const current = areas.find((area) => area.id === selected);
+  const singleLayer = activeLayers.length === 1 ? activeLayers[0] : undefined;
+  const singleCount = singleLayer
+    ? (current?.counts[singleLayer.id] ?? null)
+    : null;
+  const singleValues = singleLayer
+    ? areas
+        .map((area) => area.counts[singleLayer.id])
+        .filter((value) => value != null)
+    : [];
+  const singleMax = Math.max(0, ...singleValues);
+  const singleTotal = singleValues.reduce((sum, value) => sum + value, 0);
+  const hasMapValues = areas.some((area) => area.score !== null);
+  const hasColorRange = areas.some((area) => (area.score ?? 0) > 0);
+  const hasMissingAreas = areas.some((area) => area.score === null);
+  const legendEnd = singleLayer
+    ? `${formatCount(singleMax)} ${countUnit(singleLayer.unit, singleMax)} por barrio`
+    : hasColorRange
+      ? "100"
+      : "Índice combinado 0";
   const years = [
     ...new Set(
       dataset?.layers.flatMap((layer) =>
@@ -474,6 +499,7 @@ export default function Atlas() {
             geo={geo}
             areas={areas}
             colorReports={activeLayers.length > 0}
+            singleLayer={singleLayer}
             selected={selected}
             onSelect={chooseArea}
             outlines={outlines}
@@ -544,38 +570,75 @@ export default function Atlas() {
               </div>
               <h2>{current.name}</h2>
               <p className="selection-period">{period}</p>
-              <div className="selection-score">
-                <strong>
-                  {current.score === null ? "—" : Math.round(current.score)}
-                </strong>
-                <span>
-                  volumen relativo
-                  <br />
-                  de 100
-                </span>
-              </div>
-              <div className="selection-counts">
-                {activeLayers.map((layer) => (
-                  <div key={layer.id}>
-                    <span>{layer.label}</span>
-                    <b>
-                      {current.counts[layer.id] == null
+              {singleLayer ? (
+                <>
+                  <div className="selection-score">
+                    <strong>
+                      {singleCount === null ? "—" : formatCount(singleCount)}
+                    </strong>
+                    <span>
+                      {singleCount === null
                         ? "Sin datos"
-                        : formatCount(current.counts[layer.id]!)}
-                    </b>
+                        : countUnit(singleLayer.unit, singleCount)}
+                    </span>
                   </div>
-                ))}
-              </div>
-              <p className="selection-note">
-                Totales por barrio. Los colores muestran el volumen de denuncias
-                y reclamos sin ajustar por población.
-              </p>
-              <button
-                className="selection-export"
-                onClick={() => openDialog("history")}
-              >
-                <Clock3 size={15} /> Ver histórico
-              </button>
+                  <p className="selection-metric">{singleLayer.label}</p>
+                  {singleLayer.description && (
+                    <p className="selection-metric-detail">
+                      {singleLayer.description}
+                    </p>
+                  )}
+                  {singleValues.length > 0 &&
+                    singleLayer.sourceId !== "local" && (
+                      <p className="selection-note">
+                        {formatCount(singleTotal)}{" "}
+                        {countUnit(singleLayer.unit, singleTotal)} en los{" "}
+                        {singleValues.length} barrios con datos. El máximo por
+                        barrio fue de {formatCount(singleMax)}.
+                      </p>
+                    )}
+                </>
+              ) : (
+                activeLayers.length > 0 && (
+                  <>
+                    <div className="selection-score">
+                      <strong>
+                        {current.score === null
+                          ? "—"
+                          : Math.round(current.score)}
+                      </strong>
+                      <span>
+                        índice combinado
+                        <br />
+                        de 100
+                      </span>
+                    </div>
+                    <div className="selection-counts">
+                      {activeLayers.map((layer) => {
+                        const count = current.counts[layer.id];
+                        return (
+                          <div key={layer.id}>
+                            <span>{layer.label}</span>
+                            <b>
+                              {count == null
+                                ? "Sin datos"
+                                : `${formatCount(count)} ${countUnit(layer.unit, count)}`}
+                            </b>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )
+              )}
+              {activeLayers.length > 0 && (
+                <button
+                  className="selection-export"
+                  onClick={() => openDialog("history")}
+                >
+                  <Clock3 size={15} /> Ver histórico
+                </button>
+              )}
             </section>
           )}
           {selectedParcel && parcels && (
@@ -640,17 +703,45 @@ export default function Atlas() {
             </section>
           )}
           <div className="map-bottom-controls">
-            <button
-              className="compact-legend"
-              onClick={() => openDialog("method")}
-              aria-label="Cómo se calculan los colores"
-            >
-              <span className="legend-ramp" />
-              <span>
-                Menor <b>Volumen</b> Mayor
-              </span>
-              <CircleHelp size={14} />
-            </button>
+            {activeLayers.length > 0 && (
+              <button
+                className="compact-legend"
+                onClick={() => openDialog("method")}
+              >
+                <span className="legend-content">
+                  {hasColorRange && (
+                    <span
+                      className="legend-ramp"
+                      style={{
+                        backgroundImage: `linear-gradient(90deg, ${neighborhoodRamp.join(", ")})`,
+                        opacity: neighborhoodFillOpacity,
+                      }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="legend-labels">
+                    {hasColorRange && <span>0</span>}
+                    {hasColorRange && !singleLayer && <b>Índice combinado</b>}
+                    <span>
+                      {hasMapValues ? legendEnd : "Sin datos en el período"}
+                    </span>
+                  </span>
+                  {hasMapValues && hasMissingAreas && (
+                    <span className="legend-missing">
+                      <i
+                        style={{
+                          backgroundColor: neighborhoodNoData,
+                          opacity: neighborhoodFillOpacity,
+                        }}
+                      />{" "}
+                      Sin datos
+                    </span>
+                  )}
+                </span>
+                <CircleHelp size={14} aria-hidden="true" />
+                <span className="sr-only">Cómo se calculan los colores</span>
+              </button>
+            )}
             <div className="compact-period">
               <label>
                 <span className="sr-only">Año</span>
@@ -918,7 +1009,8 @@ export default function Atlas() {
           onClose={() => setDialog(null)}
         >
           <p className="modal-lead">
-            El mapa compara el volumen de denuncias y reclamos entre barrios.
+            El azul más oscuro indica un valor mayor para las capas y el período
+            elegidos. El gris indica datos faltantes.
           </p>
           <div className="method-step">
             <b>01</b>
@@ -933,20 +1025,21 @@ export default function Atlas() {
           <div className="method-step">
             <b>02</b>
             <div>
-              <h3>Escala de 0 a 100</h3>
+              <h3>Una capa · valor por barrio</h3>
               <p>
-                En cada capa, dividimos el total de cada barrio por el mayor
-                total barrial. El barrio con más registros obtiene 100.
+                La leyenda va de cero al mayor total de un barrio. El detalle
+                muestra el conteo en la unidad de la capa.
               </p>
             </div>
           </div>
           <div className="method-step">
             <b>03</b>
             <div>
-              <h3>Promedio ponderado</h3>
+              <h3>Varias capas · índice combinado de 0 a 100</h3>
               <p>
-                Un peso de 2 le da a una capa el doble de influencia que un peso
-                de 1. Los barrios sin observaciones quedan sin puntuar.
+                Dividimos el total de cada barrio por el máximo de su capa y
+                combinamos esos valores según sus pesos. Un peso de 2 aporta el
+                doble que uno de 1.
               </p>
             </div>
           </div>

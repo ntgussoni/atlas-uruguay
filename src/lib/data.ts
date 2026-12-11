@@ -2,7 +2,7 @@ import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 
 export type NeighborhoodProperties = { id: string; name: string; center: [number, number] };
 export type Neighborhoods = FeatureCollection<Polygon | MultiPolygon, NeighborhoodProperties>;
-export type Layer = { id: string; label: string; subtitle: string; sourceId: string; color: string; periods: string[]; unit: string; category?: string; parentId?: string | null; completeCoverage?: boolean; scope?: string; snapshotTotal?: number; recordedFrom?: string; filters?: Record<string, string> };
+export type Layer = { id: string; label: string; subtitle: string; description?: string; sourceId: string; color: string; periods: string[]; unit: string; category?: string; parentId?: string | null; completeCoverage?: boolean; scope?: string; snapshotTotal?: number; recordedFrom?: string; filters?: Record<string, string> };
 export type Source = { id: string; name: string; url: string; frequency: string; description: string; license: string; observedFrom: string; observedThrough: string; periods: string[]; diagnostics?: Record<string, number> };
 export type Values = Record<string, Record<string, Record<string, number>>>;
 export type ContextOverlay = { id: string; label: string; url: string; count: number; description: string; sourceUrl: string; observedAt: string; fetchedAt: string; color: string };
@@ -18,6 +18,8 @@ export type Area = { id: string; name: string; center: [number, number]; score: 
 
 export const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
 export const formatCount = (value: number) => new Intl.NumberFormat("es-UY").format(value);
+const singularUnits: Record<string, string> = { denuncias: "denuncia", reclamos: "reclamo", unidades: "unidad" };
+export const countUnit = (unit: string, value: number) => value === 1 ? (singularUnits[unit] ?? unit) : unit;
 export const normalizeName = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 export function defaultSettings(layers: Layer[]): Settings {

@@ -4,7 +4,19 @@ import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import type { GeoJSONSource } from "maplibre-gl";
 import { Compass } from "lucide-react";
 import { Map as ShadcnMap, MapControls, useMap } from "@/components/ui/map";
-import type { Area, ContextPoints, Neighborhoods } from "@/lib/data";
+import {
+  countUnit,
+  formatCount,
+  type Area,
+  type ContextPoints,
+  type Layer,
+  type Neighborhoods,
+} from "@/lib/data";
+import {
+  neighborhoodFillOpacity,
+  neighborhoodNoData,
+  neighborhoodRamp,
+} from "@/lib/map-colors";
 import ParcelLayer from "./parcel-layer";
 import type {
   ParcelManifest,
@@ -26,6 +38,7 @@ type Props = {
   geo: Neighborhoods;
   areas: Area[];
   colorReports: boolean;
+  singleLayer?: Layer;
   selected: string | null;
   onSelect: (id: string) => void;
   outlines: boolean;
@@ -106,6 +119,7 @@ function NeighborhoodLayers({
   geo,
   areas,
   colorReports,
+  singleLayer,
   selected,
   onSelect,
   outlines,
@@ -137,26 +151,18 @@ function NeighborhoodLayers({
           "fill-color": [
             "case",
             ["==", ["get", "score"], null],
-            "#d8dfe3",
+            neighborhoodNoData,
             [
               "interpolate",
               ["linear"],
               ["coalesce", ["get", "score"], 0],
-              0,
-              "#e1edce",
-              20,
-              "#e2da84",
-              40,
-              "#eab16b",
-              60,
-              "#e58859",
-              80,
-              "#d35f51",
-              100,
-              "#a93749",
+              ...neighborhoodRamp.flatMap((color, index) => [
+                index * 20,
+                color,
+              ]),
             ],
           ],
-          "fill-opacity": 0.66,
+          "fill-opacity": neighborhoodFillOpacity,
         },
       },
       firstLabel,
@@ -303,7 +309,11 @@ function NeighborhoodLayers({
         },
       })),
     });
-    map.setPaintProperty("intensity", "fill-opacity", colorReports ? 0.66 : 0);
+    map.setPaintProperty(
+      "intensity",
+      "fill-opacity",
+      colorReports ? neighborhoodFillOpacity : 0,
+    );
     map.setPaintProperty("borders", "line-opacity", outlines ? 0.65 : 0.08);
     map.setPaintProperty("borders", "line-width", outlines ? 0.8 : 0.4);
     map.setFilter("selection", ["==", ["get", "id"], selected ?? ""]);
@@ -342,6 +352,7 @@ function NeighborhoodLayers({
   }, [map, ready, overlays]);
 
   const hovered = areas.find((area) => area.id === hover);
+  const hoveredCount = singleLayer ? hovered?.counts[singleLayer.id] : null;
   return (
     <>
       <button
@@ -363,11 +374,15 @@ function NeighborhoodLayers({
       {!contextHover && hovered && (
         <div className="map-hover" aria-live="off">
           <span>{hovered.name}</span>
-          <b>
-            {hovered.score === null
-              ? "Sin datos"
-              : `${Math.round(hovered.score)} / 100`}
-          </b>
+          {colorReports && (
+            <b>
+              {singleLayer && hoveredCount != null
+                ? `${formatCount(hoveredCount)} ${countUnit(singleLayer.unit, hoveredCount)}`
+                : hovered.score === null
+                  ? "Sin datos"
+                  : `${Math.round(hovered.score)} / 100`}
+            </b>
+          )}
         </div>
       )}
     </>

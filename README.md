@@ -19,7 +19,7 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 
 - An interactive **mapcn** map (shadcn-compatible React components) powered by **MapLibre** and **OpenFreeMap / OpenStreetMap**, with official INE neighborhood polygons, labels, pan/zoom, boundaries and selection.
 - **260 selectable report layers across 14 categories**, preserving broad totals and original issue types: full/broken containers, waste outside containers, illegal dumps, potholes, drains, trees, buses, sanitation and more. Crime includes five offense families and the published theft/robbery victim categories. Broad totals are automatically replaced when their detailed issues are selected, preventing parent/child double-counting.
-- Relative-intensity heatmap by **neighborhood**, not fabricated precise crime locations.
+- Neighborhood shading uses a single blue ramp. The legend shows actual values for one layer and the weighted 0–100 index for multiple layers. Grey indicates missing data.
 - Adjustable layer weights, shared observation periods, neighborhood search and keyboard-accessible detail selection.
 - Source and methodology dialogs, with observation dates distinct from snapshot-generation dates.
 - Shareable URLs for built-in layers, weights, dates and selected neighborhood.
