@@ -24,6 +24,7 @@ def main():
     run("ingest-transit.py", *source_args)
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
+        run("ingest-valuations.py")
     run("build-facts.py")
 
 

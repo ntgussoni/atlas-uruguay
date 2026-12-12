@@ -60,7 +60,7 @@ def stream_file(url, out, *, use_ranges=False):
             return
         match = re.fullmatch(r"bytes 0-0/(\d+)", response.headers.get("Content-Range", ""))
         if response.status != 206 or not match:
-            raise RuntimeError("Invalid range response from the crime source")
+            raise RuntimeError("Invalid range response from the source")
         total = int(match[1])
         etag = response.headers.get("ETag")
         modified = response.headers.get("Last-Modified")
@@ -74,10 +74,10 @@ def stream_file(url, out, *, use_ranges=False):
                     if (response.status != 206 or response.headers.get("Content-Range") != f"bytes {start}-{end}/{total}"
                             or (etag and response.headers.get("ETag") != etag)
                             or (modified and response.headers.get("Last-Modified") != modified)):
-                        raise RuntimeError("Crime source changed during download")
+                        raise RuntimeError("Source changed during download")
                     data = response.read(end - start + 2)
                 if len(data) != end - start + 1:
-                    raise OSError("Incomplete crime CSV range")
+                    raise OSError("Incomplete download range")
                 return data
             except (OSError, TimeoutError):
                 if attempt == 2:
@@ -92,7 +92,7 @@ def stream_file(url, out, *, use_ranges=False):
                 out.write(block)
 
 
-def download(url, filename, offline):
+def download(url, filename, offline, *, use_ranges=False):
     target = CACHE / filename
     if target.exists():
         return target
@@ -103,7 +103,7 @@ def download(url, filename, offline):
     for attempt in range(3):
         try:
             with temporary.open("wb") as out:
-                stream_file(url, out, use_ranges=filename == "crime.csv")
+                stream_file(url, out, use_ranges=use_ranges or filename == "crime.csv")
             temporary.replace(target)
             break
         except (OSError, TimeoutError):

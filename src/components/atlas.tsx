@@ -40,6 +40,7 @@ import {
 } from "@/lib/map-colors";
 import Modal from "./modal";
 import DatasetIcon from "./dataset-icon";
+import ParcelValuation from "./parcel-valuation";
 import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
 import MapSearch from "./map-search";
@@ -814,6 +815,10 @@ export default function Atlas() {
                 </button>
               </div>
               <h2>Padrón {selectedParcel.padron}</h2>
+              <ParcelValuation
+                key={`${selectedParcel.padron}-${selectedParcel.ph}-${selectedParcel.multiple ?? false}`}
+                parcel={selectedParcel}
+              />
               <div className="selection-counts">
                 {selectedParcel.areatot !== undefined && (
                   <div>
@@ -842,20 +847,13 @@ export default function Atlas() {
                   </div>
                 )}
               </div>
-              <p className="selection-note">
-                {selectedParcel.multiple
-                  ? "Varias parcelas comparten este número. Seleccioná una en el mapa para ver sus datos. "
-                  : ""}
-                Límites de referencia de la Intendencia. Los reclamos y delitos
-                se contabilizan por barrio.
-              </p>
               <a
                 className="selection-source"
                 href={parcels.sourceUrl}
                 target="_blank"
                 rel="noreferrer"
               >
-                Fuente catastral oficial <ExternalLink size={13} />
+                Cartografía de la Intendencia <ExternalLink size={13} />
               </a>
             </section>
           )}

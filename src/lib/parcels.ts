@@ -32,6 +32,25 @@ export type ParcelLookup = Record<
   ]
 >;
 
+export type CadastralValues = [
+  land: number,
+  improvements: number,
+  total: number,
+];
+export type ValuationManifest = {
+  period: string;
+  count: number;
+  eligible: number;
+  prefixes: string[];
+  lookupBase: string;
+  sourceUrl: string;
+  attribution: string;
+};
+export type ValuationShard = {
+  period: string;
+  values: Record<string, CadastralValues>;
+};
+
 export function parcelNumber(query: string): string | null {
   const match = query.trim().match(/^(?:padr[oó]n\s*#?\s*)?(\d{1,9})$/i);
   return match ? String(Number(match[1])) : null;

@@ -541,6 +541,53 @@ select {
   line-height: 1.6;
   margin-top: 17px;
 }
+.parcel-valuation {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #dfe9df;
+  border-radius: 7px;
+  background: #f7faf6;
+}
+.parcel-valuation h3 {
+  margin-bottom: 8px;
+  color: #2b4a3b;
+  font-size: 13px;
+  font-weight: 650;
+}
+.parcel-value-list {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.parcel-value-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.parcel-value-list dd {
+  margin: 0;
+  white-space: nowrap;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.parcel-value-list div:last-child {
+  border-top: 1px solid #dfe9df;
+  padding-top: 5px;
+}
+.parcel-valuation p, .parcel-valuation a {
+  color: #4a6656;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.parcel-valuation a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .selection-export,
 .selection-source {
   display: flex;

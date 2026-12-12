@@ -113,6 +113,8 @@ To regenerate the census match, extract `P_6_MVD_BARRIOS.xls` from the official 
 
 The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct padrón numbers. Intendencia de Montevideo Servicio de Catastro y Avalúo publishes the layer for free reuse under resolution 640/10. Its metadata revision was November 16, 2026. The app serves a PMTiles archive of vector tiles from zoom 14 and fetches one search-index file only when someone looks up a padrón. The archive contains geometry, identifiers, area and property-regime fields from the official layer. The map is for reference.
 
+The parcel card also shows the official fiscal values for eligible urban common-property parcels. The November 2026 [DNC release](https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales) matched 162,343 mapped parcels. `scripts/ingest-valuations.py` verifies the Montevideo cadastral locality, common-property regime, unique parcel number and matching cadastral area (within 1 m²). The card shows the land, improvements and total in UYU. DNC publishes horizontal-property values for individual units. The monthly cadastral refresh also updates the fiscal-value shards.
+
 Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refresh`. Pass `--source-revision YYYY-MM-DD` after checking the [official metadata](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Review the generated manifest and remove superseded archives before committing. Raw downloads stay in the ignored data cache.
 
 ### Primary sources and reuse
