@@ -5,9 +5,6 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from shapely.geometry import shape
-from shapely.strtree import STRtree
-
 ROOT = Path(__file__).resolve().parents[1] / "public/data"
 DAG = "Licencia de Datos Abiertos de Uruguay"
 OVERLAYS = {
@@ -39,7 +36,7 @@ def hashes(root, names):
     return [{"file": name, "sha256": hashlib.sha256((root / name).read_bytes()).hexdigest()} for name in sorted(names)]
 
 
-def catalog_sources(atlas, census, parcels, valuations):
+def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
     sources = []
 
     def add(ident, title, group, publisher, url, license_name, description, file=None, date=None, start=None):
@@ -61,6 +58,17 @@ def catalog_sources(atlas, census, parcels, valuations):
         title, group, description = OVERLAYS[ident]
         add(ident, title, group, "Intendencia de Montevideo", CATALOG_URLS.get(ident, overlay["sourceUrl"]), DAG,
             description, overlay["url"], overlay["observedAt"])
+    transit_docs = "https://api.montevideo.gub.uy/apidocs/publictransport"
+    add("stm-live", "Ómnibus STM en tiempo real", "Transporte", "Intendencia de Montevideo", transit_docs, None,
+        "Posiciones GPS, línea, destino y hora UTC. API gratuita con registro y credenciales de servidor. "
+        "Límite oficial: 10 llamadas por minuto. Atlas consulta cada 30 segundos y omite posiciones de más de 5 minutos.")
+    add("stm-gtfs", "STM · GTFS estático", "Transporte", "Intendencia de Montevideo", transit_docs, None,
+        "Archivo ZIP con rutas, paradas, viajes, horarios y trazados programados. "
+        "Descarga autenticada: /buses/gtfs/static/latest/google_transit.zip. "
+        + ("Recorridos importados en Atlas; fecha de compilación en el archivo." if gtfs else "Pendiente de importación en Atlas."),
+        "/data/gtfs-routes.geojson" if gtfs else None,
+        gtfs.get("feed", {}).get("validThrough") if gtfs else None,
+        gtfs.get("feed", {}).get("validFrom") if gtfs else None)
     bounds = atlas["boundaries"]
     add("boundaries", "Límites de barrios", "Territorio", "INE · Intendencia de Montevideo", bounds["url"],
         "Libre reutilización · Resolución IM 640/10", "Geometrías simplificadas de los 62 barrios estadísticos.",
@@ -81,6 +89,9 @@ def catalog_sources(atlas, census, parcels, valuations):
 
 
 def build_graph(root, atlas, features):
+    from shapely.geometry import shape
+    from shapely.strtree import STRtree
+
     tree = STRtree([shape(feature["geometry"]) for feature in features])
     area_ids = [feature["properties"]["id"] for feature in features]
     if len(area_ids) != 62 or len(set(area_ids)) != 62:
@@ -137,15 +148,21 @@ def build_graph(root, atlas, features):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT)
-    root = parser.parse_args().data
+    parser.add_argument("--catalog-only", action="store_true", help="Rebuild only the source catalog (no spatial dependencies)")
+    args = parser.parse_args()
+    root = args.data
     names = ("atlas.json", "population.json", "padrones/manifest.json", "avaluos/manifest.json")
     atlas, population, parcels, valuations = (load(root, path) for path in names)
-    graph = build_graph(root, atlas, load(root, "neighborhoods.geojson")["features"])
-    sources = catalog_sources(atlas, population, parcels, valuations)
+    graph = None if args.catalog_only else build_graph(root, atlas, load(root, "neighborhoods.geojson")["features"])
+    gtfs = load(root, "gtfs.json") if (root / "gtfs.json").exists() else None
+    sources = catalog_sources(atlas, population, parcels, valuations, gtfs)
+    if gtfs:
+        names = (*names, "gtfs.json", "gtfs-routes.geojson")
     write(root, "catalog.json", {"version": 1, "generatedAt": atlas["generatedAt"],
                                  "inputs": hashes(root, names), "sources": sources})
-    write(root, "graph.json", graph)
-    print(f"Explorador: {len(sources)} fuentes, {len(graph['neighborhoods'])} barrios y {len(graph['routes'])} líneas STM")
+    if graph is not None:
+        write(root, "graph.json", graph)
+    print(f"Catálogo: {len(sources)} fuentes")
 
 
 if __name__ == "__main__":

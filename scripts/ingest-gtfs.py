@@ -1,0 +1,188 @@
+"""Import the official authenticated STM GTFS archive; keep raw schedules in the cache.
+
+No credentials are needed with --offline or --archive. No raw ZIP is published.
+"""
+import argparse
+import csv
+import hashlib
+import io
+import json
+import math
+import os
+import sys
+import zipfile
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = Path(os.environ.get("ATLAS_DATA_CACHE", ROOT / ".data-cache"))
+PUBLIC = ROOT / "public/data"
+BASE = "https://api.montevideo.gub.uy/api/transportepublico"
+TOKEN = "https://mvdapi-auth.montevideo.gub.uy/auth/realms/pci/protocol/openid-connect/token"
+DOCS = "https://api.montevideo.gub.uy/apidocs/publictransport"
+LIMIT = 512 * 1024 * 1024
+
+
+def download_archive(path):
+    client = os.environ.get("MONTEVIDEO_CLIENT_ID")
+    secret = os.environ.get("MONTEVIDEO_CLIENT_SECRET")
+    if not client or not secret:
+        raise ValueError("Configurá MONTEVIDEO_CLIENT_ID y MONTEVIDEO_CLIENT_SECRET para descargar GTFS")
+    body = urlencode({"grant_type": "client_credentials", "client_id": client, "client_secret": secret}).encode()
+    request = Request(TOKEN, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+    with urlopen(request, timeout=30) as response:
+        token = json.load(response)["access_token"]
+    request = Request(f"{BASE}/buses/gtfs/static/latest/google_transit.zip", headers={"Authorization": f"Bearer {token}"})
+    temporary = path.with_suffix(".part")
+    try:
+        with urlopen(request, timeout=120) as response, temporary.open("wb") as out:
+            size = 0
+            while chunk := response.read(1024 * 1024):
+                size += len(chunk)
+                if size > LIMIT:
+                    raise ValueError("El GTFS supera el tamaño máximo admitido")
+                out.write(chunk)
+        # A failed or invalid response must not replace the previous cached ZIP.
+        with zipfile.ZipFile(temporary) as archive:
+            if archive.testzip() is not None:
+                raise ValueError("El GTFS tiene archivos dañados")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def build(archive_path):
+    feed = {}
+    with zipfile.ZipFile(archive_path) as archive:
+        if sum(info.file_size for info in archive.infolist()) > LIMIT:
+            raise ValueError("GTFS descomprimido demasiado grande")
+        names = {}
+        for info in archive.infolist():
+            if info.is_dir():
+                continue
+            name = Path(info.filename).name
+            if name in names:
+                raise ValueError(f"Archivo GTFS duplicado: {name}")
+            names[name] = info.filename
+
+        def rows(name, columns):
+            if name not in names:
+                raise ValueError(f"Falta {name} en el GTFS")
+            with archive.open(names[name]) as raw:
+                reader = csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig", newline=""))
+                if not set(columns) <= set(reader.fieldnames or []):
+                    raise ValueError(f"Columnas inesperadas en {name}")
+                yield from reader
+
+        if "feed_info.txt" in names:
+            info = list(rows("feed_info.txt", ["feed_publisher_name", "feed_publisher_url", "feed_lang"]))
+            if len(info) != 1:
+                raise ValueError("El GTFS debe declarar un único editor del feed")
+            record = info[0]
+            feed = {"publisher": record["feed_publisher_name"], "version": record.get("feed_version", "")}
+            for field, key in (("feed_start_date", "validFrom"), ("feed_end_date", "validThrough")):
+                if record.get(field):
+                    feed[key] = datetime.strptime(record[field], "%Y%m%d").date().isoformat()
+            if feed.get("validFrom", "") > feed.get("validThrough", "9999-12-31"):
+                raise ValueError("El GTFS declara una vigencia invertida")
+
+        routes = {}
+        for row in rows("routes.txt", ["route_id", "route_short_name"]):
+            ident = row["route_id"]
+            if not ident or ident in routes:
+                raise ValueError("Identificador de línea GTFS vacío o duplicado")
+            routes[ident] = {"id": ident, "line": row["route_short_name"] or row.get("route_long_name", ident),
+                             "name": row.get("route_long_name", "")}
+        stops = {}
+        for row in rows("stops.txt", ["stop_id", "stop_name", "stop_lat", "stop_lon"]):
+            ident = row["stop_id"]
+            lng, lat = float(row["stop_lon"]), float(row["stop_lat"])
+            if not ident or ident in stops or not (-58 < lng < -53 and -36 < lat < -30):
+                raise ValueError(f"Parada GTFS inválida: {ident}")
+            stops[ident] = {"id": ident, "name": row["stop_name"], "coordinates": [lng, lat]}
+        shape_routes = defaultdict(set)
+        trips = set()
+        for row in rows("trips.txt", ["route_id", "service_id", "trip_id", "shape_id"]):
+            if row["route_id"] not in routes or not row["trip_id"] or row["trip_id"] in trips:
+                raise ValueError("Viaje GTFS sin línea válida o duplicado")
+            trips.add(row["trip_id"])
+            if row["shape_id"]:
+                shape_routes[row["shape_id"]].add(row["route_id"])
+        stop_times = 0
+        for row in rows("stop_times.txt", ["trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"]):
+            if row["trip_id"] not in trips or row["stop_id"] not in stops:
+                raise ValueError("Horario GTFS sin viaje o parada válida")
+            stop_times += 1
+        shapes = defaultdict(list)
+        sequences = defaultdict(set)
+        for row in rows("shapes.txt", ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"]):
+            ident = row["shape_id"]
+            if ident not in shape_routes:
+                continue
+            lng, lat = float(row["shape_pt_lon"]), float(row["shape_pt_lat"])
+            sequence = int(row["shape_pt_sequence"])
+            if not math.isfinite(lng) or not math.isfinite(lat) or not (-58 < lng < -53 and -36 < lat < -30) or sequence in sequences[ident]:
+                raise ValueError(f"Coordenada o secuencia GTFS inválida: {ident}")
+            sequences[ident].add(sequence)
+            shapes[ident].append((sequence, [round(lng, 6), round(lat, 6)]))
+        if set(shape_routes) - set(shapes):
+            raise ValueError("Hay viajes con trazados ausentes")
+        features = []
+        for ident, points in sorted(shapes.items()):
+            if len(points) < 2:
+                raise ValueError(f"Trazado GTFS incompleto: {ident}")
+            route_ids = sorted(shape_routes[ident])
+            features.append({"type": "Feature", "id": ident,
+                             "geometry": {"type": "LineString", "coordinates": [point for _, point in sorted(points)]},
+                             "properties": {"lines": sorted({routes[key]["line"] for key in route_ids}), "routeIds": route_ids}})
+        if not routes or not stops or not trips or not stop_times or not features:
+            raise ValueError("El GTFS está vacío o no contiene recorridos utilizables")
+
+    compiled = datetime.now(timezone.utc).isoformat()
+    manifest = {"sourceUrl": DOCS, "endpoint": f"{BASE}/buses/gtfs/static/latest/google_transit.zip",
+                "compiledAt": compiled, "sha256": hashlib.sha256(archive_path.read_bytes()).hexdigest(),
+                "feed": feed,
+                "counts": {"routes": len(routes), "stops": len(stops), "trips": len(trips), "stopTimes": stop_times, "shapes": len(features)},
+                "routes": list(routes.values()), "stops": list(stops.values()),
+                "description": "GTFS estático: recorridos y oferta programada; no indica buses circulando ni arribos en vivo."}
+    return manifest, {"type": "FeatureCollection", "features": features, "compiledAt": compiled, "sourceUrl": DOCS, "feed": feed}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--archive", type=Path, help="Use an already downloaded official ZIP")
+    parser.add_argument("--output", type=Path, default=PUBLIC)
+    args = parser.parse_args()
+    if args.offline and args.refresh:
+        parser.error("--offline y --refresh son incompatibles")
+    path = args.archive or CACHE / "stm-gtfs.zip"
+    if args.archive and not path.is_file():
+        parser.error("No se encontró el archivo GTFS")
+    if not args.archive and (args.refresh or not path.exists()):
+        if args.offline:
+            parser.error("No hay un GTFS en caché")
+        CACHE.mkdir(parents=True, exist_ok=True)
+        download_archive(path)
+    manifest, geometry = build(path)
+    args.output.mkdir(parents=True, exist_ok=True)
+    # Validate everything before changing either public file.
+    for name, data in (("gtfs-routes.geojson", geometry), ("gtfs.json", manifest)):
+        target = args.output / name
+        temporary = target.with_suffix(target.suffix + ".tmp")
+        temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        temporary.replace(target)
+    print(f"GTFS importado: {manifest['counts']}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        # Authentication responses and credentials must never be logged.
+        print(f"No se pudo importar GTFS: {type(error).__name__}: {error}", file=sys.stderr)
+        sys.exit(1)

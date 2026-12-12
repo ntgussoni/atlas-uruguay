@@ -35,10 +35,10 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 
 1. Put the **contents of this directory** in a Git repository, keeping `package-lock.json` and `public/data/`.
 2. Import that repository into Vercel. If using a larger repository, set its Root Directory to this project directory.
-3. Use the detected Next.js framework, Node.js 22, and the default build settings. No environment variables are needed.
+3. Use the detected Next.js framework, Node.js 22, and the default build settings. The snapshot map needs no environment variables. Optional live STM buses require the server credentials described below.
 4. Deploy. The static data snapshot is bundled with the deployment; it does not fetch million-row CSVs during requests or builds.
 
-The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. No environment variables or paid add-ons were configured. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
+The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. Live STM buses use the two server-only credentials described below. No paid add-ons are required. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
 
 The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. Neighborhood and parcel search remain available without WebGL. Web fonts are loaded by CSS with system fallbacks.
 
@@ -108,6 +108,30 @@ Additional source URLs:
 - Bus stops and line membership: [Intendencia's open transit catalogue](https://ckan.montevideo.gub.uy/dataset/transporte-colectivo-paradas-puntos-de-control-y-recorridos-de-omnibus). `scripts/ingest-transit.py` joins the official WFS inventory `imm:v_uptu_ubic_paradas_con_horarios_fid` with `imm:v_uptu_paradas` using `cod_ubic_parada` and deduplicates line labels per stop. The displayed date is the WFS query date. The weekly refresh validates coverage before publishing the point file.
 
 These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
+
+### Official STM GTFS and live buses
+
+Under **Capas → Lugares y límites**, **Ómnibus en vivo** shows GPS positions with their line, destination and observation time in Uruguay. It refreshes every 30 seconds while the page is visible, omits positions older than five minutes and clears positions when the service fails. **Recorridos GTFS** shows planned route shapes after importing the static feed. Both can be filtered by line and are independent of historical report periods. Share links preserve these options with `buses=1`, `gtfs=1` and `linea=…`.
+
+The [official API documentation](https://api.montevideo.gub.uy/apidocs/publictransport) specifies free registration and a **10 requests per minute** limit. Create an application subscribed to public transport in the [Montevideo developer portal](https://api.montevideo.gub.uy/) and set `MONTEVIDEO_CLIENT_ID` and `MONTEVIDEO_CLIENT_SECRET` in `.env.local` and in the deployment environment. See `.env.example`. Credentials and OAuth tokens remain on the server. Without credentials, Atlas explicitly reports that live buses are not enabled.
+
+Authentication uses OAuth 2 client credentials at `https://mvdapi-auth.montevideo.gub.uy/auth/realms/pci/protocol/openid-connect/token`, per the [official connection manual](https://api.montevideo.gub.uy/docs/manualdeconexion.pdf). The server fetches `/api/transportepublico/buses` once for the fleet, shares concurrent requests and caches positions for 30 seconds. Tokens are reused until expiry. Failed requests have a cooldown; HTTP 429 extends it. A CDN caches successful public responses for 30 seconds. These controls are per process/CDN cache; multiple server instances or regions sharing credentials need a shared rate limiter or a single ingestion worker to guarantee the account-wide quota. HTTP 429 remains an unavailable state, never an empty fleet.
+
+The documented static feed is **`/api/transportepublico/buses/gtfs/static/latest/google_transit.zip`**, rather than a bare `/gtfs` endpoint. Import it separately from the weekly public refresh:
+
+```sh
+# Export MONTEVIDEO_CLIENT_ID and MONTEVIDEO_CLIENT_SECRET in this shell first.
+python3 scripts/ingest-gtfs.py --refresh
+python3 scripts/build-explorer.py --catalog-only
+
+# Rebuild from the cached ZIP without network or credentials:
+python3 scripts/ingest-gtfs.py --offline
+
+# Or import an official ZIP already downloaded from the portal:
+python3 scripts/ingest-gtfs.py --archive /path/to/google_transit.zip
+```
+
+The importer validates CSV headers, route/trip/stop references, shape coordinates and sequences before publishing `public/data/gtfs.json` (routes, stops, counts, input hash and compilation time) and `gtfs-routes.geojson` (shapes linked to lines). It preserves the publisher, version and published validity window from `feed_info.txt` when present. The original ZIP, including `stop_times.txt` and service calendars, stays in the ignored `.data-cache/stm-gtfs.zip`; Atlas does not yet calculate departures from those schedules. Compilation time is not an observation date or a claim that a scheduled bus is circulating. `python3 scripts/refresh.py --gtfs` includes authenticated GTFS ingestion in the regular refresh; it remains opt-in so missing credentials do not interrupt existing public sources. Check the API's terms before redistributing its data; the catalog links the official documentation without assuming the WFS open-data license also covers the API.
 
 ### Population denominators
 

@@ -2637,3 +2637,16 @@ select {
   .explorer-header nav a { padding: 6px 7px; }
   .explorer-main { padding: 23px 14px 36px; }
 }
+.transit-live-status {
+  position: absolute;
+  top: 116px;
+  left: 16px;
+  z-index: 3;
+  max-width: min(390px, calc(100% - 85px));
+  padding: 8px 12px;
+  border: 1px solid #c6dddd;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .96);
+  color: #15555c;
+  font-size: 12px;
+}

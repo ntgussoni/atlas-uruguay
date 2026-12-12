@@ -15,6 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use only cached source files")
     parser.add_argument("--padrones", action="store_true", help="Refresh the cadastral snapshot as well")
+    parser.add_argument("--gtfs", action="store_true", help="Import authenticated STM GTFS (requires credentials or offline cache)")
     args = parser.parse_args()
     if args.offline and args.padrones:
         parser.error("Rebuild cached cadastral files separately with ingest-padrones.py --cache")
@@ -22,6 +23,8 @@ def main():
     run("ingest.py", *source_args)
     run("ingest-context.py", *source_args)
     run("ingest-transit.py", *source_args)
+    if args.gtfs:
+        run("ingest-gtfs.py", *(source_args if args.offline else ["--refresh"]))
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")

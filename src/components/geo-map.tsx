@@ -23,7 +23,7 @@ import type {
   ParcelSelection,
   ParcelTarget,
 } from "@/lib/parcels";
-import type { BusStop } from "@/lib/transit";
+import { hasBusLine, type BusStop, type TransitRoutes } from "@/lib/transit";
 import {
   contextMarkerLayers,
   datasetSpriteUrl,
@@ -54,6 +54,8 @@ async function rasterizeMarker(
   return image;
 }
 type Props = {
+  transitRoutes: TransitRoutes | null;
+  busLine: string;
   overlays: ContextPoints;
   geo: Neighborhoods;
   areas: Area[];
@@ -117,6 +119,7 @@ export default function GeoMap(props: Props) {
           }}
         >
           <NeighborhoodLayers {...props} />
+          <TransitRouteLayer routes={props.transitRoutes} line={props.busLine} />
           {props.parcelEnabled && props.parcels && (
             <ParcelLayer
               manifest={props.parcels}
@@ -134,6 +137,24 @@ export default function GeoMap(props: Props) {
       </div>
     </MapErrorBoundary>
   );
+}
+
+function TransitRouteLayer({ routes, line }: { routes: TransitRoutes | null; line: string }) {
+  const { map, isLoaded } = useMap();
+  useEffect(() => {
+    if (!map || !isLoaded || !routes) return;
+    map.addSource("gtfs-routes", { type: "geojson", data: {
+      ...routes, features: routes.features.filter((route) => !line || hasBusLine(route.properties.lines, line)),
+    } });
+    map.addLayer({ id: "gtfs-routes", type: "line", source: "gtfs-routes", paint: {
+      "line-color": "#087f8c", "line-width": 2.5, "line-opacity": 0.6,
+    } }, map.getLayer("context-markers") ? "context-markers" : undefined);
+    return () => {
+      if (map.getLayer("gtfs-routes")) map.removeLayer("gtfs-routes");
+      if (map.getSource("gtfs-routes")) map.removeSource("gtfs-routes");
+    };
+  }, [map, isLoaded, routes, line]);
+  return null;
 }
 
 function NeighborhoodLayers({

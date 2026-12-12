@@ -36,7 +36,7 @@ export default async function SourcesPage() {
               <span className={styles.publisher}>{source.publisher}</span>
               <p>{source.description}</p>
               <dl className={styles.metadata}>
-                {source.date && <div><dt>{source.from ? "Período observado" : "Fecha de referencia"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
+                {source.date && <div><dt>{source.id === "stm-gtfs" ? "Vigencia publicada" : source.from ? "Período observado" : "Fecha de referencia"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
                 <div><dt>Reutilización</dt><dd>{source.license ?? "Consultar en la fuente"}</dd></div>
               </dl>
               <div className={styles.links}>

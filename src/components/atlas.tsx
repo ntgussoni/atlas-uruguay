@@ -49,7 +49,8 @@ import MapSearch from "./map-search";
 import { localizeDataset, localizeContext } from "@/lib/spanish";
 import { censusSources } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
-import { busStopsOverlayId, isBusStop, transitPlannerUrl } from "@/lib/transit";
+import { busStopsOverlayId, hasBusLine, isBusStop, livePositionStatus, normalizeBusLine, transitApiDocs, transitPlannerUrl } from "@/lib/transit";
+import { useTransit } from "@/lib/use-transit";
 import type {
   ParcelManifest,
   ParcelSelection,
@@ -78,6 +79,7 @@ function saveJSON(value: unknown, name: string) {
 }
 
 export default function Atlas() {
+  const transit = useTransit();
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [geo, setGeo] = useState<Neighborhoods | null>(null);
   const [settings, setSettings] = useState<Settings>({});
@@ -186,9 +188,11 @@ export default function Atlas() {
           setSelected(area);
         }
         setOverlayIds(overlays);
+        transit.setLiveEnabled(params.get("buses") === "1");
+        transit.setRoutesEnabled(params.get("gtfs") === "1");
         const line = params.get("linea");
-        if (line && line.length <= 16 && overlays.includes(busStopsOverlayId))
-          setBusLine(line);
+        if (line && line.length <= 16)
+          setBusLine(normalizeBusLine(line));
         setParcelEnabled(params.get("padrones") === "1");
         setStatus(params.get("status") === "open" ? "open" : "all");
         setSettings(initial);
@@ -217,7 +221,9 @@ export default function Atlas() {
     if (selected) params.set("area", selected);
     if (overlayIds.length) params.set("overlays", overlayIds.join(","));
     if (stopId) params.set("parada", stopId);
-    if (busLine && overlayIds.includes(busStopsOverlayId))
+    if (transit.liveEnabled) params.set("buses", "1");
+    if (transit.routesEnabled) params.set("gtfs", "1");
+    if (busLine && (overlayIds.includes(busStopsOverlayId) || transit.liveEnabled || transit.routesEnabled))
       params.set("linea", busLine);
     if (parcelEnabled) params.set("padrones", "1");
     window.history.replaceState(null, "", `?${params}`);
@@ -232,6 +238,8 @@ export default function Atlas() {
     stopId,
     busLine,
     parcelEnabled,
+    transit.liveEnabled,
+    transit.routesEnabled,
   ]);
 
   useEffect(() => {
@@ -303,23 +311,29 @@ export default function Atlas() {
   );
   const busLines = useMemo(
     () =>
-      [...new Set(busStops.flatMap((stop) => stop.properties.lines))].sort(
+      [...new Set([
+        ...busStops.flatMap((stop) => stop.properties.lines),
+        ...(transit.live?.features.map((bus) => bus.properties.line) ?? []),
+        ...(transit.routes?.features.flatMap((route) => route.properties.lines) ?? []),
+        ...(busLine ? [busLine] : []),
+      ].map(normalizeBusLine))].sort(
         (a, b) => a.localeCompare(b, "es-UY", { numeric: true }),
       ),
-    [busStops],
+    [busStops, busLine, transit.live, transit.routes],
   );
-  const activeBusLine = busLines.includes(busLine) ? busLine : "";
+  const activeBusLine = normalizeBusLine(busLine);
+  const liveStatus = transit.live ? livePositionStatus(transit.live, activeBusLine) : transit.liveStatus;
   const visibleOverlays = useMemo(
     () => ({
       ...overlayData,
-      features: overlayData.features.filter(
+      features: [...overlayData.features.filter(
         (point) =>
           !isBusStop(point) ||
           (busStopsEnabled &&
-            (!activeBusLine || point.properties.lines.includes(activeBusLine))),
-      ),
+            (!activeBusLine || hasBusLine(point.properties.lines, activeBusLine))),
+      ), ...(transit.live?.features.filter((bus) => !activeBusLine || hasBusLine([bus.properties.line], activeBusLine)) ?? [])],
     }),
-    [activeBusLine, busStopsEnabled, overlayData],
+    [activeBusLine, busStopsEnabled, overlayData, transit.live],
   );
   const visibleStops = useMemo(
     () => visibleOverlays.features.filter(isBusStop),
@@ -387,8 +401,8 @@ export default function Atlas() {
     );
   }
   function filterBusLine(line: string) {
-    setBusLine(line);
-    if (line && selectedStop && !selectedStop.properties.lines.includes(line))
+    setBusLine(normalizeBusLine(line));
+    if (line && selectedStop && !hasBusLine(selectedStop.properties.lines, line))
       setStopId(null);
   }
   function findParcel(target: ParcelTarget) {
@@ -457,6 +471,14 @@ export default function Atlas() {
           overlayIds.includes(overlay.id),
         ),
         cadastralContext: parcelEnabled ? parcels : undefined,
+        transitContext: {
+          sourceUrl: transitApiDocs,
+          line: activeBusLine || null,
+          liveEnabled: transit.liveEnabled,
+          liveSnapshot: transit.live,
+          gtfsEnabled: transit.routesEnabled,
+          gtfsRoutes: transit.routes,
+        },
         periods,
         settings,
         status,
@@ -584,6 +606,8 @@ export default function Atlas() {
         <main className="map-workspace">
           <h1 className="sr-only">Explorá los datos abiertos de Montevideo</h1>
           <GeoMap
+            transitRoutes={transit.routes}
+            busLine={activeBusLine}
             overlays={visibleOverlays}
             geo={geo}
             areas={areas}
@@ -610,13 +634,14 @@ export default function Atlas() {
               <span>
                 {activeLayers.length +
                   overlayIds.length +
+                  Number(transit.liveEnabled) + Number(transit.routesEnabled) +
                   Number(parcelEnabled)}
               </span>
             </button>
             <span className="view-caption">
               <DatasetIcon
                 name={
-                  busStopsEnabled
+                  busStopsEnabled || transit.liveEnabled || transit.routesEnabled
                     ? "bus"
                     : singleLayer
                       ? reportIcon(singleLayer)
@@ -628,6 +653,8 @@ export default function Atlas() {
                   ? activeBusLine
                     ? `Paradas · línea ${activeBusLine}`
                     : "Paradas de ómnibus"
+                  : transit.liveEnabled || transit.routesEnabled
+                    ? activeBusLine ? `Transporte · línea ${activeBusLine}` : "Transporte STM"
                   : activeLayers.length === 1
                     ? activeLayers[0].label
                     : activeLayers.length
@@ -636,6 +663,7 @@ export default function Atlas() {
               </span>
             </span>
           </div>
+          {transit.liveEnabled && <div className="transit-live-status" role="status">{liveStatus}</div>}
           {selectedStop && (
             <section
               className="selection-card transit-card"
@@ -703,6 +731,8 @@ export default function Atlas() {
           )}
           {activeLayers.length === 0 &&
             !parcelEnabled &&
+            !transit.liveEnabled &&
+            !transit.routesEnabled &&
             !overlayIds.length && (
               <div className="map-welcome">
                 <Layers3 size={24} />
@@ -963,6 +993,12 @@ export default function Atlas() {
               overlayError={overlayError}
               busLines={busLines}
               busLine={activeBusLine}
+              liveEnabled={transit.liveEnabled}
+              liveStatus={liveStatus}
+              routesEnabled={transit.routesEnabled}
+              routesStatus={transit.routesStatus}
+              onLive={() => transit.setLiveEnabled(!transit.liveEnabled)}
+              onRoutes={() => transit.setRoutesEnabled(!transit.routesEnabled)}
               status={status}
               outlines={outlines}
               parcels={parcels}
@@ -1107,6 +1143,12 @@ export default function Atlas() {
               </a>
             </article>
           ))}
+          <article className="source-card">
+            <h3><DatasetIcon name="bus" /> Transporte público · API oficial</h3>
+            <p>Posiciones GPS con línea, destino y hora de observación. Atlas consulta cada 30 segundos y muestra posiciones de los últimos 5 minutos. Los recorridos GTFS corresponden a la oferta programada.</p>
+            <p>El acceso es gratuito con registro en el portal de Montevideo. La conexión en vivo requiere habilitación del servicio en Atlas.</p>
+            <a href={transitApiDocs} target="_blank" rel="noreferrer">Documentación oficial <ExternalLink size={14} /></a>
+          </article>
           {parcels && (
             <article className="source-card">
               <h3>
