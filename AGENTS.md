@@ -15,3 +15,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## MCP coverage for public data
+
+Every public dataset Atlas exposes must be discoverable and retrievable through the read-only MCP. This includes map layers, historical series, live feeds, and derived results such as Hechos and the graph.
+
+When adding or changing data, update the source catalog and the MCP in the same change. Register the source and its reuse terms. Make the actual values and records queryable with the filters, units, and coverage shown in Atlas. For large datasets, provide paginated queries or a bulk export through the MCP. Use the same public snapshot or upstream feed as the app and preserve timestamps and provenance.
+
+Verify coverage by discovering the dataset and retrieving representative records with an MCP client. Check the returned values against the app's public data. Keep private data and source credentials out of MCP responses and exports.
