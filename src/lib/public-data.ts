@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AtlasGraph, SourceCatalog } from "./explorer";
+import { profileDataPath, type ProfileData } from "./profiles";
 
 const snapshots = new Map<string, Promise<unknown>>();
 
@@ -22,3 +23,4 @@ export function readPublicData<T>(path: string, cache = true): Promise<T> {
 
 export const loadCatalog = () => readPublicData<SourceCatalog>("/data/catalog.json");
 export const loadGraph = () => readPublicData<AtlasGraph>("/data/graph.json");
+export const loadProfiles = () => readPublicData<ProfileData>(profileDataPath);

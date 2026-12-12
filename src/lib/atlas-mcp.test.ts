@@ -4,6 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
 import { hasBusLine } from "./transit";
+import { profileSeries, type ProfileData } from "./profiles";
 
 const upstream = vi.hoisted(() => ({ loadLiveBuses: vi.fn() }));
 vi.mock("./transit-api", () => upstream);
@@ -62,5 +63,35 @@ describe("public STM data through an MCP client", () => {
     expect(response.isError).toBe(true);
     expect(JSON.stringify(response)).not.toContain("private upstream");
     expect(response.structuredContent).toBeUndefined();
+  });
+});
+
+describe("public neighborhood profiles through an MCP client", () => {
+  const profiles: ProfileData = JSON.parse(readFileSync("public/data/profiles.json", "utf8"));
+
+  it("discovers the profile data, new layers and all neighborhood profiles", async () => {
+    const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+    expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([
+      expect.objectContaining({ id: "profiles", file: "/data/profiles.json" }),
+      expect.objectContaining({ id: "health-centers", file: "/data/health-centers.geojson" }),
+      expect.objectContaining({ id: "public-spaces", file: "/data/public-spaces.geojson" }),
+    ]) });
+    const directory = await client.callTool({ name: "consultar_fichas", arguments: {} });
+    expect(directory.structuredContent).toMatchObject({ archivo: "/data/profiles.json", barrios: profiles.areas.map(({ id, name, slug }) => ({ id, name, slug })) });
+  });
+
+  it("returns the same matched months, counts, rates and evidence as the profile", async () => {
+    const area = profiles.areas.find((item) => item.slug === "cordon")!;
+    const report = profiles.reports.find((item) => item.id === "robbery")!;
+    const result = await client.callTool({ name: "consultar_fichas", arguments: { barrios: ["Cordón"], anio: 2025, indicador: "robbery" } });
+    expect(result.structuredContent).toMatchObject({ anio: 2025, insumos: profiles.inputs,
+      fichas: [{ barrio: area, series: [profileSeries(profiles, report, 2025, [area.id])] }] });
+  });
+
+  it.each(["health-centers", "public-spaces"])("retrieves the actual geometry and public fields for %s", async (source) => {
+    const inventory = JSON.parse(readFileSync(`public/data/${source}.geojson`, "utf8"));
+    const response = await client.callTool({ name: "extraer_dataset", arguments: { fuente: source, offset: 1, limite: 1 } });
+    expect(response.structuredContent).toMatchObject({ filas: [inventory.features[1]], total: inventory.features.length, siguiente: 2 });
+    expect(Object.keys(inventory.features[1].properties).sort()).toEqual(["assetId", "color", "detail", "kind", "title"]);
   });
 });

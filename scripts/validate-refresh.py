@@ -40,7 +40,7 @@ def compare(previous_path, previous_facts_path):
         results.append(f"- {new['label']}: {new['observedAt']} ({new['count']} puntos)")
 
     facts = load(ROOT / "facts.json")
-    for name in ("facts.json", "catalog.json", "graph.json"):
+    for name in ("facts.json", "catalog.json", "graph.json", "profiles.json"):
         artifact = facts if name == "facts.json" else load(ROOT / name)
         for entry in artifact["inputs"]:
             if hashlib.sha256((ROOT / entry["file"]).read_bytes()).hexdigest() != entry["sha256"]:

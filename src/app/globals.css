@@ -2637,6 +2637,12 @@ select {
   .explorer-header nav a { padding: 6px 7px; }
   .explorer-main { padding: 23px 14px 36px; }
 }
+
+@media (max-width: 420px) {
+  .explorer-home span, .map-brand > span { display: none; }
+  .map-header { padding-inline: 12px; gap: 0 8px; }
+  .map-header-actions :is(a, button) { padding-inline: 6px; }
+}
 .transit-live-status {
   position: absolute;
   top: 116px;

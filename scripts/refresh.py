@@ -23,6 +23,7 @@ def main():
     run("ingest.py", *source_args)
     run("ingest-context.py", *source_args)
     run("ingest-transit.py", *source_args)
+    run("ingest-amenities.py", *source_args)
     if args.gtfs:
         run("ingest-gtfs.py", *(source_args if args.offline else ["--refresh"]))
     if args.padrones:
@@ -30,6 +31,7 @@ def main():
         run("ingest-valuations.py")
     run("build-facts.py")
     run("build-explorer.py")
+    run("build-profiles.py")
 
 
 if __name__ == "__main__":

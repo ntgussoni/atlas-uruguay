@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileUp,
   Layers3,
+  MapPinned,
   Network,
   Plus,
   Share2,
@@ -561,8 +562,10 @@ export default function Atlas() {
           />
         )}
         <nav className="map-header-actions" aria-label="Acciones del mapa">
+          <Link className="facts-launcher" href="/barrios" aria-label="Barrios">
+            <MapPinned size={17} /> <span>Barrios</span>
+          </Link>
           <Link
-            className="facts-launcher"
             href={selected ? `/hechos?barrio=${selected}` : "/hechos"}
               aria-label="Hechos"
           >
@@ -829,6 +832,7 @@ export default function Atlas() {
                   <Clock3 size={15} /> Ver histórico
                 </button>
               )}
+              <Link className="selection-export" href={`/barrios/${current.id}?anio=${year}`}><MapPinned size={15} /> Ver ficha del barrio</Link>
             </section>
           )}
           {selectedParcel && parcels && (

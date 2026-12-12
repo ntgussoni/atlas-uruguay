@@ -13,6 +13,8 @@ OVERLAYS = {
     "recycling": ("Puntos de reciclaje", "Residuos", "Inventario municipal de recepción de residuos secos."),
     "rain": ("Estaciones de lluvia", "Ambiente", "Última lectura validada de cada estación municipal."),
     "bus-stops": ("Paradas y líneas STM", "Transporte", "Paradas urbanas vinculadas a las líneas que las sirven."),
+    "public-spaces": ("Espacios públicos", "Ambiente", "Puntos representativos de plazas, plazoletas, espacios libres y playas del inventario municipal."),
+    "health-centers": ("Unidades asistenciales de ASSE", "Salud", "Ubicaciones y niveles de atención de la red pública de ASSE en Montevideo."),
 }
 CATALOG_URLS = {
     "containers": "https://catalogodatos.gub.uy/dataset/contenedores-de-residuos-domiciliarios-ubicacion-circuitos-y-frecuencia-de-recoleccion/resource/40e4a8ed-ed23-4910-a71c-bcf5d109e097",
@@ -56,7 +58,8 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
     for overlay in atlas["overlays"]:
         ident = overlay["id"]
         title, group, description = OVERLAYS[ident]
-        add(ident, title, group, "Intendencia de Montevideo", CATALOG_URLS.get(ident, overlay["sourceUrl"]), DAG,
+        publisher = "ASSE" if ident == "health-centers" else "Intendencia de Montevideo"
+        add(ident, title, group, publisher, CATALOG_URLS.get(ident, overlay["sourceUrl"]), DAG,
             description, overlay["url"], overlay["observedAt"])
     transit_docs = "https://api.montevideo.gub.uy/apidocs/publictransport"
     add("stm-live", "Ómnibus STM en tiempo real", "Transporte", "Intendencia de Montevideo", transit_docs, None,
@@ -87,6 +90,9 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
         "/data/avaluos/manifest.json", valuations["period"])
     add("basemap", "Mapa base", "Cartografía", "OpenStreetMap · OpenFreeMap", "https://www.openstreetmap.org/copyright",
         "Open Database License (ODbL)", "Cartografía de referencia del mapa interactivo.")
+    add("profiles", "Fichas y comparador de barrios", "Datos derivados", "Atlas Uruguay", "/barrios/metodo", None,
+        "Series mensuales y fotografías fechadas por barrio. Las fichas y el MCP calculan los resultados con el mismo archivo.",
+        "/data/profiles.json")
     return sources
 
 

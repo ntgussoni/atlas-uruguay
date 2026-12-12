@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json"],
     "/grafo": ["./public/data/graph.json"],
+    "/barrios/*": ["./public/data/profiles.json"],
+    "/comparar": ["./public/data/profiles.json"],
   },
   async headers() {
     return [{

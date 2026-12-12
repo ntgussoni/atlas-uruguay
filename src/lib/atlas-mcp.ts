@@ -4,7 +4,8 @@ import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
-import { loadCatalog, loadGraph, readPublicData } from "./public-data";
+import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
+import { cityLabel, profileArea, profileDataPath, profileSeries, profileYear, profileYears, snapshotForArea } from "./profiles";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
 import { hasBusLine, maxBusAgeMs, type TransitRoutes } from "./transit";
@@ -82,6 +83,38 @@ export function createAtlasMcp() {
       cobertura: { desde: layer.periods[0], hasta: layer.periods.at(-1) }, filas });
   });
 
+  server.registerTool("consultar_fichas", {
+    description: "Consulta las fichas y el comparador de Atlas. Elegí hasta tres barrios por código, nombre o slug y un año. Devuelve conteos, tasas por 1.000, filas mensuales, censos, inventarios, límites compartidos y fuentes. Sin barrios devuelve el directorio, años e indicadores.",
+    annotations, inputSchema: { barrios: z.array(text).max(3).optional().default([]), anio: z.number().int().optional(), indicador: text.optional() },
+  }, async ({ barrios, anio, indicador }) => {
+    const data = await loadProfiles();
+    const years = profileYears(data);
+    if (anio !== undefined && !years.includes(anio)) return failure("El año solicitado no figura en las fichas.");
+    const year = profileYear(data, anio);
+    const areas = barrios.map((query) => profileArea(data, query));
+    if (areas.some((area) => !area)) return failure("Barrio desconocido. Consultá consultar_fichas sin barrios para ver el directorio.");
+    const reports = data.reports.filter((report) => !indicador || report.id === indicador);
+    const snapshots = data.snapshots.filter((item) => !indicador || item.id === indicador);
+    if (!reports.length && !snapshots.length) return failure("Indicador desconocido. Consultá consultar_fichas sin filtros.");
+    const ids = data.areas.map((area) => area.id);
+    const directory = data.areas.map(({ id, name, slug }) => ({ id, name, slug }));
+    const selected = [...new Set(areas.flatMap((area) => area ?? []))];
+    const metadata = { archivo: profileDataPath, metodologia: "/barrios/metodo", actualizado: data.generatedAt,
+      fuentes: data.sources.filter((source) => ["boundaries", "census-2011", "census-2023"].includes(source.id) ||
+        reports.some((item) => item.source === source.id) || snapshots.some((item) => item.source === source.id)), insumos: data.inputs };
+    if (!selected.length) return result({ ...metadata, barrios: directory, anios: years, anioPorDefecto: year,
+      indicadores: [...reports, ...snapshots].map(({ id, label, unit, source }) => ({ id, label, unit, source })) });
+    return result({ ...metadata, anio: year, referencia: { area: cityLabel,
+      censos: Object.fromEntries(Object.entries(data.census).map(([key, values]) => [key, ids.reduce((sum, id) => sum + values[id], 0)])),
+      inventarios: snapshots.map(({ id, total, date, unit, unmatched }) => ({ id, total, date, unit, unmatched })),
+    }, fichas: selected.map((area) => ({
+      barrio: area, url: `/barrios/${area.slug}?anio=${year}`,
+      censos: Object.fromEntries(Object.entries(data.census).map(([key, values]) => [key, values[area.id]])),
+      series: reports.map((report) => profileSeries(data, report, year, [area.id])),
+      inventarios: snapshots.map((item) => snapshotForArea(item, area.id)),
+    })) });
+  });
+
   server.registerTool("extraer_dataset", {
     description: "Extrae registros públicos paginados. Usá los identificadores de listar_fuentes. stm-live devuelve los mismos buses recientes del mapa, con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
@@ -123,6 +156,7 @@ export function createAtlasMcp() {
       }
     }
     if (!source?.file) return failure("Elegí un conjunto descargable del catálogo.");
+    if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: object[] }>(source.file);

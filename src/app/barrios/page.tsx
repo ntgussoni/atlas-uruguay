@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight, GitCompareArrows, MapPinned } from "lucide-react";
+import ExplorerNav from "@/components/explorer-nav";
+import NeighborhoodDirectory from "@/components/neighborhood-directory";
+import { compareNames } from "@/lib/explorer";
+import { loadProfiles } from "@/lib/public-data";
+import styles from "./profiles.module.css";
+
+export const metadata: Metadata = {
+  title: "Barrios de Montevideo · Atlas Uruguay",
+  description: "Buscá cualquiera de los 62 barrios estadísticos de Montevideo y explorá sus datos públicos.",
+};
+
+export default async function NeighborhoodsPage() {
+  const data = await loadProfiles();
+  const areas = data.areas.map(({ id, slug, name }) => ({ id, slug, name, residents: data.census[2023][id] }))
+    .sort((a, b) => compareNames(a.name, b.name));
+
+  return (
+    <div className="explorer-shell">
+      <ExplorerNav active="barrios" />
+      <main className="explorer-main">
+        <div className={styles.directoryHero}>
+          <div className="explorer-mark"><MapPinned size={23} /></div>
+          <h1>Tu barrio, en datos</h1>
+          <p>Explorá seguridad, servicios urbanos, transporte y población en los {areas.length} barrios estadísticos de Montevideo.</p>
+          <div className={styles.actions}>
+            <Link href="/comparar" className={styles.primary}><GitCompareArrows size={17} /> Comparar barrios</Link>
+            <Link href="/barrios/metodo" className="explorer-link">Cómo se calculan los datos <ArrowRight size={16} /></Link>
+          </div>
+        </div>
+        <NeighborhoodDirectory areas={areas} />
+      </main>
+    </div>
+  );
+}

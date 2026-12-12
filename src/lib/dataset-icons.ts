@@ -47,6 +47,8 @@ const pointIcons: Record<string, DatasetIconName> = {
   recycling: "recycle",
   rain: "rain",
   "bus-stops": "bus",
+  "public-spaces": "bench",
+  "health-centers": "health",
 };
 
 export function reportIcon(layer: {

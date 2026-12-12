@@ -37,7 +37,7 @@ export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; i
   const branches: Branch[] = inArea && area ? [
     ...graph.inventories.map((item): Branch => ({
       id: item.id, label: item.label, source: item.id, kind: item.id === "bus-stops" ? "stops" : "asset",
-      value: area.assets[item.id], description: `Puntos del inventario municipal dentro de ${area.name}. Fecha de referencia: ${item.date}.`,
+      value: area.assets[item.id], description: `Puntos del inventario dentro de ${area.name}. Fecha de referencia: ${item.date}.`,
     })),
     ...graph.indicators.map((item): Branch => ({
       id: item.id, label: item.label, source: item.source, kind: "report", value: area.reports[item.id],
@@ -108,9 +108,9 @@ export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; i
               </div>
               {branches.length > PAGE_SIZE && (
                 <div className={styles.pages}>
-                  <button type="button" aria-label="Barrios anteriores" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={17} /></button>
-                  <span>{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, branches.length)} de {branches.length} barrios</span>
-                  <button type="button" aria-label="Barrios siguientes" disabled={(page + 1) * PAGE_SIZE >= branches.length} onClick={() => setPage(page + 1)}><ChevronRight size={17} /></button>
+                  <button type="button" aria-label="Conexiones anteriores" disabled={!page} onClick={() => setPage(page - 1)}><ChevronLeft size={17} /></button>
+                  <span>{page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, branches.length)} de {branches.length} {inArea ? "conexiones" : "barrios"}</span>
+                  <button type="button" aria-label="Conexiones siguientes" disabled={(page + 1) * PAGE_SIZE >= branches.length} onClick={() => setPage(page + 1)}><ChevronRight size={17} /></button>
                 </div>
               )}
             </div>
@@ -143,6 +143,7 @@ export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; i
                 <div className={styles.evidence}>
                   <Link className="explorer-link" href={`/fuentes#${selected.source}`}>Ver fuente <ArrowRight size={15} /></Link>
                   <Link className="explorer-link" href={mapHref}>Ver en el mapa <ArrowRight size={15} /></Link>
+                  <Link className="explorer-link" href={`/barrios/${inArea ? center.id : selected.id}`}>Ver ficha del barrio <ArrowRight size={15} /></Link>
                 </div>
               </aside>
             )}
