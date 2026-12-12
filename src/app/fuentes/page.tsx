@@ -66,6 +66,7 @@ export default async function SourcesPage() {
                 <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
                 <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
+                <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
               </ul>
             </details>

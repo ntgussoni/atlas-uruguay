@@ -6,6 +6,8 @@ import { routesAt } from "./explorer";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { loadCatalog, loadGraph, readPublicData } from "./public-data";
 import { localizeDataset } from "./spanish";
+import { loadLiveBuses } from "./transit-api";
+import { hasBusLine, maxBusAgeMs, type TransitRoutes } from "./transit";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const page = {
@@ -81,15 +83,45 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae hasta 100 filas de un conjunto espacial, censal, de Hechos o catastral. Usá el identificador de listar_fuentes. Para Hechos usá hechos. Para padrones o avalúos podés pasar el número de padrón.",
-    annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(), ...page },
-  }, async ({ fuente, padron, offset, limite }) => {
+    description: "Extrae registros públicos paginados. Usá los identificadores de listar_fuentes. stm-live devuelve los mismos buses recientes del mapa, con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
+    annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
+      linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"), ...page },
+  }, async ({ fuente, padron, linea, tipo_gtfs, offset, limite }) => {
     const catalog = await loadCatalog();
     if (fuente === "hechos") {
       const { comparisons, ...metadata } = await readPublicData<{ comparisons: object[] }>("/data/facts.json");
       return result({ ...metadata, ...paginate(comparisons, offset, Math.min(3, limite)), archivo: "/data/facts.json" });
     }
     const source = catalog.sources.find((item) => item.id === fuente);
+    if (source && fuente === "stm-live") {
+      try {
+        const data = await loadLiveBuses();
+        const rows = data.features.filter((bus) => !linea || hasBusLine([bus.properties.line], linea));
+        return result({ fuente: source, actualizado: data.fetchedAt, unidad: "buses",
+          coordenadas: "EPSG:4326 · longitud, latitud", antiguedadMaximaSegundos: maxBusAgeMs / 1000,
+          descartadosPorFormato: data.rejected, linea: linea ?? null, ...paginate(rows, offset, limite) });
+      } catch {
+        return failure("El servicio de buses en vivo no está disponible. No se interpreta como una flota vacía.");
+      }
+    }
+    if (source && fuente === "stm-gtfs") {
+      if (linea && tipo_gtfs === "paradas") return failure("El filtro linea está disponible para recorridos o lineas GTFS. El inventario de paradas GTFS no declara sus líneas.");
+      try {
+        const manifest = await readPublicData<{ compiledAt: string; sha256: string; feed: object; counts: object;
+          routes: { id: string; line: string; name: string }[]; stops: object[] }>("/data/gtfs.json");
+        const metadata = { fuente: source, compilado: manifest.compiledAt, vigencia: manifest.feed,
+          sha256: manifest.sha256, conteos: manifest.counts, tipo: tipo_gtfs, linea: linea ?? null,
+          naturaleza: "Oferta programada GTFS; no son posiciones ni arribos en vivo." };
+        if (tipo_gtfs === "paradas") return result({ ...metadata, archivo: "/data/gtfs.json", ...paginate(manifest.stops, offset, limite) });
+        if (tipo_gtfs === "lineas") return result({ ...metadata, archivo: "/data/gtfs.json",
+          ...paginate(manifest.routes.filter((route) => !linea || hasBusLine([route.line], linea)), offset, limite) });
+        const routes = await readPublicData<TransitRoutes>("/data/gtfs-routes.geojson");
+        return result({ ...metadata, archivo: "/data/gtfs-routes.geojson",
+          ...paginate(routes.features.filter((route) => !linea || hasBusLine(route.properties.lines, linea)), offset, Math.min(20, limite)) });
+      } catch {
+        return failure("El GTFS oficial aún no está disponible en este despliegue.");
+      }
+    }
     if (!source?.file) return failure("Elegí un conjunto descargable del catálogo.");
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
     if (source.file.endsWith(".geojson")) {

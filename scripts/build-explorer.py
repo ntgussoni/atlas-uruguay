@@ -61,11 +61,13 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
     transit_docs = "https://api.montevideo.gub.uy/apidocs/publictransport"
     add("stm-live", "Ómnibus STM en tiempo real", "Transporte", "Intendencia de Montevideo", transit_docs, None,
         "Posiciones GPS, línea, destino y hora UTC. API gratuita con registro y credenciales de servidor. "
-        "Límite oficial: 10 llamadas por minuto. Atlas consulta cada 30 segundos y omite posiciones de más de 5 minutos.")
+        "Límite oficial: 10 llamadas por minuto. Atlas consulta cada 30 segundos y omite posiciones de más de 5 minutos. "
+        "MCP: extraer_dataset con fuente stm-live; admite filtro por línea y paginación.")
     add("stm-gtfs", "STM · GTFS estático", "Transporte", "Intendencia de Montevideo", transit_docs, None,
         "Archivo ZIP con rutas, paradas, viajes, horarios y trazados programados. "
         "Descarga autenticada: /buses/gtfs/static/latest/google_transit.zip. "
-        + ("Recorridos importados en Atlas; fecha de compilación en el archivo." if gtfs else "Pendiente de importación en Atlas."),
+        + ("Recorridos importados en Atlas; fecha de compilación en el archivo. MCP: extraer_dataset con fuente stm-gtfs "
+           "y tipo_gtfs recorridos, paradas o lineas." if gtfs else "Pendiente de importación en Atlas."),
         "/data/gtfs-routes.geojson" if gtfs else None,
         gtfs.get("feed", {}).get("validThrough") if gtfs else None,
         gtfs.get("feed", {}).get("validFrom") if gtfs else None)
