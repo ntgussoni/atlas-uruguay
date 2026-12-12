@@ -11,8 +11,9 @@ from zipfile import ZipFile
 from ingest import CACHE, PUBLIC, download
 
 DATASET = "direccion-nacional-de-catastro-padrones-urbanos-y-rurales"
+DATASET_ID = "a0ff3085-b886-454b-8e8b-88f59bd980cc"
 CATALOG = f"https://catalogodatos.gub.uy/dataset/{DATASET}"
-API = f"https://catalogodatos.gub.uy/api/3/action/package_show?id={DATASET}"
+API = f"https://catalogodatos.gub.uy/api/3/action/package_show?id={DATASET_ID}"
 OUTPUT = PUBLIC / "avaluos"
 
 
@@ -21,13 +22,30 @@ def load_json(path):
 
 
 def latest_release(offline):
-    catalog = load_json(download(API, "dnc-valuations-catalog.json", offline))
+    dataset = load_json(download(API, "dnc-valuations-catalog.json", offline))["result"]
+    if (
+        dataset["id"] != DATASET_ID
+        or dataset["organization"]["name"] != "direccion-nacional-de-catastro"
+        or dataset["state"] != "active"
+        or dataset["private"] is not False
+        or dataset["license_id"] != "odc-uy"
+    ):
+        raise ValueError("El conjunto de Catastro debe estar activo y publicado con la Licencia de Datos Abiertos de Uruguay")
     releases = []
-    for resource in catalog["result"]["resources"]:
+    for resource in dataset["resources"]:
         url = urlparse(resource["url"])
-        match = re.fullmatch(r"datosabiertosdnc(\d{4}-\d{2})\.zip", url.path.rsplit("/", 1)[-1], re.I)
-        if match and url.scheme == "https" and url.hostname == "catalogodatos.gub.uy":
-            releases.append((match[1], resource["url"], resource["id"]))
+        resource_id = resource["id"]
+        path_prefix = f"/dataset/{DATASET_ID}/resource/{resource_id}/download/"
+        if (
+            resource["state"] != "active"
+            or url.scheme != "https"
+            or url.netloc != "catalogodatos.gub.uy"
+            or not url.path.startswith(path_prefix)
+        ):
+            continue
+        filename = url.path.removeprefix(path_prefix)
+        if match := re.fullmatch(r"datosabiertosdnc(\d{4}-\d{2})\.zip", filename, re.I):
+            releases.append((match[1], resource["url"], resource_id))
     if not releases:
         raise ValueError("El catálogo no informó archivos mensuales de Catastro")
     return max(releases)

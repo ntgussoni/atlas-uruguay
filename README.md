@@ -119,6 +119,8 @@ Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refr
 
 ### Primary sources and reuse
 
+Atlas publishes official open data. For new sources, record the public catalog entry and confirm that its license permits reuse. Publish only fields needed for the map and keep personal information out of public snapshots. The cadastral refresh checks that the dataset is public, published by the Dirección Nacional de Catastro, and covered by Uruguay's open-data license before fetching a release.
+
 - [Ministerio del Interior · Delitos denunciados](https://catalogodatos.gub.uy/dataset/ministerio-del-interior-delitos_denunciados_en_el_uruguay) — quarterly publication; Licencia de DAG de Uruguay. [Field dictionary](https://catalogodatos.gub.uy/dataset/999f2edc-5ef5-4d41-bed7-824a5635ea8d/resource/13285391-71b7-4cf3-bec8-26031275aca4/download/metadatos_otrosdelitos.json).
 - [Intendencia de Montevideo · SUR](https://catalogodatos.gub.uy/dataset/intendencia-montevideo-reclamos-registrados-en-el-sistema-unico-de-reclamos-de-la-intendencia-d) — monthly overwritten snapshot; Licencia de DAG de Uruguay. Cleanliness includes service requests, rather than only uncollected trash. A finalized complaint does not necessarily mean physical resolution; status is not used in this version.
 - [INE 2011 neighborhood boundaries, published by IM](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/1277c8cd-3e7a-4afd-8289-aeae893ce0db) — free use under IM resolution 640/10. Display geometries are simplified at 0.00006 degrees. Crime neighborhood assignment follows the published source field; SUR assignment uses the downloaded polygons.
@@ -127,7 +129,7 @@ Source-specific coverage dates, attribution and modifications are retained in th
 
 ## Add a layer
 
-Use **Add your own layer** and upload a UTF-8 CSV:
+Use **Add your own layer** to read a UTF-8 CSV in your browser:
 
 ```csv
 barrio,fecha,valor
