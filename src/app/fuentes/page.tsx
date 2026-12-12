@@ -1,0 +1,77 @@
+import type { Metadata } from "next";
+import { ArrowDownToLine, ArrowUpRight, Database, Network, PlugZap } from "lucide-react";
+import ExplorerNav from "@/components/explorer-nav";
+import McpConnection from "@/components/mcp-connection";
+import { loadCatalog } from "@/lib/public-data";
+import styles from "./sources.module.css";
+
+export const metadata: Metadata = {
+  title: "Fuentes de datos · Atlas Uruguay",
+  description: "Fuentes oficiales, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Montevideo.",
+};
+
+export default async function SourcesPage() {
+  const catalog = await loadCatalog();
+
+  return (
+    <div className="explorer-shell">
+      <ExplorerNav active="fuentes" />
+      <main className="explorer-main">
+        <div className="explorer-intro">
+          <div className="explorer-mark"><Database size={22} /></div>
+          <h1>Fuentes de datos</h1>
+          <p>Consultá el origen, la cobertura y las condiciones de reutilización de cada conjunto que usa Atlas.</p>
+          <a className="explorer-link" href="#mcp"><PlugZap size={16} /> Conectar el MCP</a>
+        </div>
+
+        <div className={styles.directoryHeader}>
+          <h2>{catalog.sources.length} fuentes</h2>
+          <a className="explorer-link" href="/data/catalog.json" download><ArrowDownToLine size={16} /> Catálogo JSON</a>
+        </div>
+        <ul className={styles.directory}>
+          {catalog.sources.map((source) => (
+            <li className={styles.source} id={source.id} key={source.id}>
+              <span className={styles.group}>{source.group}</span>
+              <h3>{source.title}</h3>
+              <span className={styles.publisher}>{source.publisher}</span>
+              <p>{source.description}</p>
+              <dl className={styles.metadata}>
+                {source.date && <div><dt>{source.from ? "Período observado" : "Fecha de referencia"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
+                <div><dt>Reutilización</dt><dd>{source.license ?? "Consultar en la fuente"}</dd></div>
+              </dl>
+              <div className={styles.links}>
+                <a className="explorer-link" href={source.url} target="_blank" rel="noreferrer">Abrir fuente <ArrowUpRight size={15} /></a>
+                {source.file && <a className="explorer-link" href={source.file} download><ArrowDownToLine size={15} /> {source.file.endsWith("manifest.json") ? "Descargar índice" : "Descargar datos"}</a>}
+              </div>
+            </li>
+          ))}
+        </ul>
+
+        <section className={styles.exports} aria-labelledby="atlas-exports">
+          <h2 id="atlas-exports">Datos generados por Atlas</h2>
+          <a className="explorer-link" href="/data/facts.json" download><ArrowDownToLine size={16} /> Comparaciones de Hechos</a>
+          <a className="explorer-link" href="/data/graph.json" download><Network size={16} /> Relaciones del grafo</a>
+        </section>
+
+        <section className={styles.mcp} id="mcp" aria-labelledby="mcp-title">
+          <div className="explorer-mark"><PlugZap size={21} /></div>
+          <div>
+            <h2 id="mcp-title">Conectar el MCP de Atlas</h2>
+            <p>Agregá esta URL a un cliente MCP que admita Streamable HTTP. El acceso es público y de solo lectura.</p>
+            <McpConnection endpoint="https://atlas-uruguay.vercel.app/mcp" />
+            <details className={styles.tools}>
+              <summary>Qué podés consultar</summary>
+              <ul>
+                <li><code>listar_fuentes</code> Organismos, licencias, cobertura y descargas.</li>
+                <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
+                <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
+                <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
+                <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
+              </ul>
+            </details>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

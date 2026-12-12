@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  outputFileTracingIncludes: {
+    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json"],
+    "/grafo": ["./public/data/graph.json"],
+  },
   async headers() {
     return [{
       source: "/:path*",

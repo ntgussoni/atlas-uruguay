@@ -8,10 +8,12 @@ import {
   ChevronDown,
   CircleHelp,
   Clock3,
+  Database,
   Download,
   ExternalLink,
   FileUp,
   Layers3,
+  Network,
   Plus,
   Share2,
   TrendingUp,
@@ -540,16 +542,16 @@ export default function Atlas() {
           <Link
             className="facts-launcher"
             href={selected ? `/hechos?barrio=${selected}` : "/hechos"}
+              aria-label="Hechos"
           >
-            <TrendingUp size={17} /> Hechos
+              <TrendingUp size={17} /> <span>Hechos</span>
           </Link>
-          <button
-            onClick={() => openDialog("sources")}
-            aria-label="Fuentes y metodología"
-          >
-            <CircleHelp size={18} />
-            <span>Sobre los datos</span>
-          </button>
+            <Link href={selected ? `/grafo?barrio=${selected}` : "/grafo"} aria-label="Grafo">
+              <Network size={17} /> <span>Grafo</span>
+            </Link>
+            <Link href="/fuentes" aria-label="Fuentes de datos">
+              <Database size={17} /> <span>Fuentes</span>
+            </Link>
           <button onClick={share} aria-label="Compartir este mapa">
             <Share2 size={17} />
             <span>Compartir</span>
@@ -1010,6 +1012,7 @@ export default function Atlas() {
       )}
       {dialog === "sources" && dataset && (
         <Modal title="Fuentes de datos" onClose={() => setDialog(null)}>
+          <Link className="explorer-link" href="/fuentes">Ver todas las fuentes y descargas <ExternalLink size={14} /></Link>
           <p className="modal-lead">
             Registros oficiales agrupados por barrio. El catálogo conserva los
             códigos originales. Los cambios de clasificación pueden afectar las

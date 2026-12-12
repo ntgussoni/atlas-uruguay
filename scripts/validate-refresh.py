@@ -40,9 +40,11 @@ def compare(previous_path, previous_facts_path):
         results.append(f"- {new['label']}: {new['observedAt']} ({new['count']} puntos)")
 
     facts = load(ROOT / "facts.json")
-    for entry in facts["inputs"]:
-        if hashlib.sha256((ROOT / entry["file"]).read_bytes()).hexdigest() != entry["sha256"]:
-            raise ValueError("Los hechos se calcularon con una versión distinta de sus insumos")
+    for name in ("facts.json", "catalog.json", "graph.json"):
+        artifact = facts if name == "facts.json" else load(ROOT / name)
+        for entry in artifact["inputs"]:
+            if hashlib.sha256((ROOT / entry["file"]).read_bytes()).hexdigest() != entry["sha256"]:
+                raise ValueError(f"{name} se calculó con una versión distinta de sus insumos")
     previous_facts = load(previous_facts_path)
     old_comparisons = {c["id"]: c for c in previous_facts["comparisons"]}
     results.extend(["", "| Comparación | Tasas entre barrios anterior → nueva | Tasas de los 12 meses previos | Montevideo anterior → nueva |", "| --- | ---: | ---: | ---: |"])

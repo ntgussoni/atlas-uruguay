@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import {
-  ArrowLeft,
   ChevronDown,
   Download,
   ExternalLink,
   TrendingUp,
 } from "lucide-react";
 import { formatCount, MONTHS } from "@/lib/data";
+import ExplorerNav from "./explorer-nav";
 
 type Source = {
   name: string;
@@ -142,20 +141,8 @@ export default function Facts() {
         : data?.neighborhoods[scope];
   return (
     <div className="facts-shell">
-      <header className="facts-header">
-        <Link
-          className="facts-map-link"
-          href={
-            scopeName && scope !== "general" && scope !== "comparar"
-              ? `/?area=${scope}`
-              : "/"
-          }
-        >
-          <ArrowLeft size={17} /> Mapa
-        </Link>
-        <span>Atlas Uruguay</span>
-        <strong aria-current="page">Hechos</strong>
-      </header>
+      <ExplorerNav active="hechos" map={scopeName && scope !== "general" && scope !== "comparar" ? `/?area=${scope}` : "/"}
+        neighborhood={scopeName && scope !== "general" && scope !== "comparar" ? scope : undefined} />
       <main className="facts-main">
         <div className="facts-intro">
           <span className="facts-symbol">

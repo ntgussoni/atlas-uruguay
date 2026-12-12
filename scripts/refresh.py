@@ -26,6 +26,7 @@ def main():
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
     run("build-facts.py")
+    run("build-explorer.py")
 
 
 if __name__ == "__main__":

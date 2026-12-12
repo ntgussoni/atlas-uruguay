@@ -55,6 +55,14 @@ A completely zero layer contributes zero. Missing observations produce **no comp
 
 This is a relative **report-volume index**, not a safety score, risk prediction or population-adjusted rate. Population, visitors, access to reporting, reporting practices and service demand affect counts. Weights express a user's exploration preference, not an empirically validated causal model. Values are not comparable across different layer/period configurations. Totals across sources are not deduplicated and are not counts of unique people or necessarily unique physical problems.
 
+## Source catalog, graph, and MCP
+
+The [source catalog](https://atlas-uruguay.vercel.app/fuentes) lists the original publishers, coverage, reuse terms, and downloadable files. The [graph](https://atlas-uruguay.vercel.app/grafo) lets you follow lines between neighborhoods and inspect the stops that support each link. It also shows neighborhood inventory counts and recent reports. Each inventory keeps its reference date. Points outside or shared by multiple published neighborhood polygons remain unassigned.
+
+Connect a Streamable HTTP MCP client to `https://atlas-uruguay.vercel.app/mcp`. The endpoint is public and read-only. Use `listar_fuentes` and `listar_indicadores` to discover identifiers, `consultar_serie` for monthly counts, `extraer_dataset` for public rows, and `consultar_grafo` for neighborhood and STM line connections. For example, `consultar_serie` accepts `{"indicador":"robbery","barrio":"Centro","desde":"2025-01","hasta":"2025-12"}`. An uncovered month returns `null`. The route serves the same snapshots linked from the catalog.
+
+The scheduled refresh runs `python3 scripts/build-explorer.py` after updating Hechos. It writes `/data/catalog.json` and `/data/graph.json`, including hashes of the public inputs. The same command reproduces both files from any complete checked-in snapshot.
+
 ## Refresh official data
 
 GitHub Actions refreshes the report aggregates and context snapshots each Wednesday at 04:17 Uruguay time, with cadastral refreshes on the first Wednesday of the month. Official sources keep their own publication cadences. The historical census tables are updated when the INE publishes revisions. Building the app on Vercel uses the validated files in Git.
