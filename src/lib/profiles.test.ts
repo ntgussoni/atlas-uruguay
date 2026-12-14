@@ -36,4 +36,15 @@ describe("neighborhood profile calculations", () => {
       expect(profileArea(profiles, neighbor.id)?.neighbors).toContainEqual({ id: item.id, sharedMetres: neighbor.sharedMetres });
     }
   });
+
+  it("preserves every located space or ASSE record in its category subtotal", () => {
+    for (const id of ["public-spaces", "health-centers"]) {
+      const item = profiles.snapshots.find((snapshot) => snapshot.id === id)!;
+      expect(item.breakdown.length).toBeGreaterThan(1);
+      expect(item.breakdown.reduce((sum, part) => sum + part.total, 0)).toBe(item.total);
+      for (const neighborhood of profiles.areas) {
+        expect(item.breakdown.reduce((sum, part) => sum + part.values[neighborhood.id], 0)).toBe(item.values[neighborhood.id]);
+      }
+    }
+  });
 });

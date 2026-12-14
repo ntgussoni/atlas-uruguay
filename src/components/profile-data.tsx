@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowDownToLine, ExternalLink } from "lucide-react";
+import DatasetIcon from "./dataset-icon";
 import { formatCount, MONTHS } from "@/lib/data";
 import { cityLabel, profileCsv, seriesCoverage, type ProfileArea, type ProfileSeries } from "@/lib/profiles";
 import type { SourceEntry } from "@/lib/explorer";
@@ -7,6 +8,7 @@ import styles from "@/app/barrios/profiles.module.css";
 
 export const metricNumber = (value: number | null, digits = 1) => value === null ? "—" :
   new Intl.NumberFormat("es-UY", { maximumFractionDigits: digits }).format(value);
+export const metricRate = (value: number | null) => value !== null && value > 0 && value < 0.05 ? "< 0,1" : metricNumber(value);
 
 export function SourceAnchor({ id, sources }: { id: string; sources: SourceEntry[] }) {
   const source = sources.find((item) => item.id === id);
@@ -22,19 +24,24 @@ export function ReportDetail({ area, series, sources }: { area: ProfileArea; ser
   const difference = series.differenceFromCity;
   const diffText = difference === null ? "" : Math.abs(difference) < .05 ? " · igual a la referencia" :
     ` · ${metricNumber(Math.abs(difference))}% ${difference < 0 ? "menos" : "más"}`;
+  const scale = Math.max(series.rate ?? 0, series.cityRate ?? 0, 0.1);
 
   return (
     <details className={styles.report}>
       <summary>
-        <span><strong>{series.label}</strong><small>{seriesCoverage(series)}</small></span>
-        <span className={styles.amount}><b>{metricNumber(series.count, 0)}</b><small>{series.rate === null ? "Sin tasa" : `${metricNumber(series.rate)} por 1.000`}</small></span>
+        <span className={styles.reportTitle}><DatasetIcon name={series.icon} /><span><strong>{series.label}</strong><small>{seriesCoverage(series)}</small></span></span>
+        <span className={styles.amount}><b>{metricNumber(series.count, 0)}</b><small>{series.rate === null ? "Sin tasa" : `${metricRate(series.rate)} por 1.000`}</small></span>
       </summary>
       <div className={styles.reportBody}>
+        <p>{series.description}</p>
         {series.count === null ? <p>La fuente no tiene cobertura para este indicador en el año elegido.</p> : (
           <>
-            <p>{series.previous === null ? "Período anterior sin cobertura equivalente." : `${formatCount(series.previous)} ${series.unit} en los mismos meses de ${series.year - 1}.`}
-              {series.rate !== null && series.cityRate !== null && <> La referencia de los 62 barrios es {metricNumber(series.cityRate)} por 1.000{diffText} en {area.name}.</>}
-            </p>
+            {series.rate !== null && series.cityRate !== null && <figure className={styles.benchmark}>
+              <figcaption>{series.unit[0].toUpperCase() + series.unit.slice(1)} por 1.000 residentes{diffText && `${diffText} en ${area.name}`}</figcaption>
+              <div><span>{area.name}</span><i aria-hidden="true"><b style={{ width: `${series.rate / scale * 100}%` }} /></i><strong>{metricRate(series.rate)}</strong></div>
+              <div><span>Montevideo · 62 barrios</span><i aria-hidden="true"><b style={{ width: `${series.cityRate / scale * 100}%` }} /></i><strong>{metricRate(series.cityRate)}</strong></div>
+            </figure>}
+            <p>{series.previous === null ? "Período anterior sin cobertura equivalente." : `${formatCount(series.previous)} ${series.unit} en los mismos meses de ${series.year - 1}.`}</p>
             <div className={styles.chart} aria-hidden="true">
               {series.rows.map((row, i) => <div key={row.period} title={`${row.period}: ${row.count ?? "sin datos"}, período anterior: ${row.previous ?? "sin datos"}`}>
                 <span className={styles.bars}>

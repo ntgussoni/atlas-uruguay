@@ -69,6 +69,8 @@ The scheduled refresh runs `python3 scripts/build-explorer.py` after updating He
 
 The refresh downloads the official public-space and ASSE location inventories with `scripts/ingest-amenities.py`, projects them to the map, and runs `python3 scripts/build-profiles.py` after the graph. The public-space layer uses representative points for plazas, plazoletas, open spaces and beaches. The ASSE layer uses public facility names, classifications and coordinates. Both sources are available as GeoJSON and through MCP. For the same profile calculations in MCP, call `consultar_fichas` with `{"barrios":["cordon","pocitos"],"anio":2025,"indicador":"robbery"}`. Omit `indicador` to get all profile measures or omit `barrios` to discover the directory.
 
+Profiles group public records by topic. The comparison and MCP accept `tema` (for example `salud` or `seguridad`). Public-space and ASSE type subtotals use the same point-to-neighborhood join as the totals. Inventory CSV includes the original category alongside counts. Crime subtypes are already included in their parent totals.
+
 ## Refresh official data
 
 GitHub Actions refreshes the report aggregates and context snapshots each Wednesday at 04:17 Uruguay time, with cadastral refreshes on the first Wednesday of the month. Official sources keep their own publication cadences. The historical census tables are updated when the INE publishes revisions. Building the app on Vercel uses the validated files in Git.

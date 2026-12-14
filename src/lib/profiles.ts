@@ -1,9 +1,34 @@
 import type { SourceEntry } from "./explorer";
+import type { DatasetIconName } from "./dataset-icons";
 import { MONTHS, normalizeName } from "./data";
 import { residentPopulation } from "./population";
 
 export const profileDataPath = "/data/profiles.json";
 export const cityLabel = "Montevideo · 62 barrios";
+
+export const profileTopics = [
+  { id: "seguridad", label: "Seguridad", group: "Seguridad", icon: "shield", highlight: "robbery",
+    description: "Rapiñas, hurtos, lesiones y violencia doméstica registradas por la Policía.",
+    note: "Los desgloses de rapiñas y hurtos están incluidos en sus respectivos totales. La tasa divide las denuncias por los residentes de referencia, aunque entre los registros puede haber personas que estaban de paso." },
+  { id: "servicios", label: "Servicios urbanos", group: "Servicios urbanos", icon: "services", highlight: "lighting",
+    description: "Reclamos por residuos, baches, alumbrado y desagües, más los inventarios de contenedores y reciclaje.",
+    note: "Cada cifra mensual cuenta ingresos al sistema de reclamos. Un mismo problema físico puede generar más de un registro. Los inventarios describen las ubicaciones publicadas en su fecha de referencia." },
+  { id: "transporte", label: "Transporte", group: "Transporte", icon: "bus", highlight: "bus-stops",
+    description: "Paradas, líneas que tienen una parada en el barrio y reclamos por el servicio de ómnibus.",
+    note: "Cada línea cuenta una vez por barrio si tiene una parada STM identificada. La disponibilidad y la frecuencia del servicio cambian según la línea y el horario." },
+  { id: "ambiente", label: "Espacios y ambiente", group: "Ambiente", icon: "tree", highlight: "public-spaces",
+    description: "Plazas, plazoletas, espacios libres y playas registrados por la Intendencia, además de reclamos de arbolado.",
+    note: "Un espacio se ubica mediante un punto dentro de su polígono. El desglose cuenta registros por tipo. Los pluviómetros corresponden a estaciones con una lectura validada en el corte publicado." },
+  { id: "salud", label: "Salud pública", group: "Salud", icon: "health", highlight: "health-centers",
+    description: "Ubicaciones de la red ASSE, con un desglose por policlínicas, centros de salud, hospitales y otros tipos.",
+    note: "La fuente es el inventario georreferenciado de ASSE. Dos unidades asistenciales pueden compartir predio. Para ubicación y tipo de atención, consultá el registro de la fuente." },
+  { id: "educacion", label: "Educación y cuidados", group: "Educación", icon: "records", highlight: "schools",
+    description: "Centros de enseñanza y cuidados ubicados en el barrio según los inventarios oficiales publicados.",
+    note: "Cada cifra cuenta los locales de su inventario. La fecha, el alcance institucional y el nivel educativo se informan por fuente." },
+  { id: "poblacion", label: "Población y territorio", group: "Población", icon: "people", highlight: "census-2023",
+    description: "Residentes en los censos de 2011 y 2023, superficie del barrio y densidad poblacional.",
+    note: "La densidad divide los residentes ponderados del Censo 2023 por los kilómetros cuadrados del polígono de barrio publicado. El cambio entre censos usa los valores publicados para ambos años." },
+] as const satisfies readonly { id: string; label: string; group: string; icon: DatasetIconName; highlight: string; description: string; note: string }[];
 
 export type ProfileArea = {
   id: string;
@@ -17,17 +42,21 @@ export type ProfileReport = {
   id: string;
   label: string;
   group: string;
+  subgroup: string;
+  description: string;
+  icon: DatasetIconName;
   source: string;
   unit: string;
   periods: string[];
   values: Record<string, number[]>;
 };
 
-export type ProfileSnapshot = Omit<ProfileReport, "periods" | "values"> & {
+export type ProfileSnapshot = Pick<ProfileReport, "id" | "label" | "group" | "source" | "unit"> & {
   date: string;
   values: Record<string, number>;
   total: number;
   unmatched: number | null;
+  breakdown: { key: string; label: string; values: Record<string, number>; total: number }[];
 };
 
 export type ProfileData = {
@@ -41,6 +70,15 @@ export type ProfileData = {
   boundaryMinimumMetres: number;
   inputs: { file: string; sha256: string }[];
 };
+
+export function topicIncludes(topic: (typeof profileTopics)[number], group: string) {
+  return group === topic.group || (topic.id === "educacion" && group === "Cuidados");
+}
+
+export function availableProfileTopics(data: ProfileData) {
+  return profileTopics.filter((topic) => topic.id === "poblacion" ||
+    [...data.reports, ...data.snapshots].some((item) => topicIncludes(topic, item.group)));
+}
 
 export function profileArea(data: ProfileData, query: string) {
   const name = normalizeName(query);
@@ -89,7 +127,8 @@ export function profileSeries(data: ProfileData, report: ProfileReport, year: nu
   const rate = ratePerThousand(count, denominator?.residents ?? null);
   const cityRate = ratePerThousand(city, cityDenominator?.residents ?? null);
   return {
-    id: report.id, label: report.label, source: report.source, group: report.group, unit: report.unit, year,
+    id: report.id, label: report.label, source: report.source, group: report.group, subgroup: report.subgroup,
+    description: report.description, icon: report.icon, unit: report.unit, year,
     periods, count, previous, city, denominator, cityDenominator, rate, cityRate,
     change: changePercent(count, previous), differenceFromCity: changePercent(rate, cityRate), rows,
   };
@@ -98,8 +137,17 @@ export function profileSeries(data: ProfileData, report: ProfileReport, year: nu
 export type ProfileSeries = ReturnType<typeof profileSeries>;
 
 export function snapshotForArea(snapshot: ProfileSnapshot, area: string) {
-  const { values, ...metadata } = snapshot;
-  return { ...metadata, count: values[area] };
+  const { values, breakdown, ...metadata } = snapshot;
+  return { ...metadata, count: values[area], breakdown: breakdown.map(({ key, label, values, total }) => ({ key, label, count: values[area], total })) };
+}
+
+export function profilePopulation(data: ProfileData, area?: ProfileArea) {
+  const areas = area ? [area] : data.areas;
+  const censo2011 = areas.reduce((total, item) => total + data.census[2011][item.id], 0);
+  const censo2023 = areas.reduce((total, item) => total + data.census[2023][item.id], 0);
+  const superficieKm2 = areas.reduce((total, item) => total + item.areaM2, 0) / 1_000_000;
+  return { censo2011, censo2023, superficieKm2, densidad2023: censo2023 / superficieKm2,
+    cambioPorcentual: changePercent(censo2023, censo2011) };
 }
 
 export function seriesCoverage(series: ProfileSeries) {
@@ -124,12 +172,14 @@ export function profileCsv(seriesByArea: { area: ProfileArea; series: ProfileSer
   return csvDownload([header, ...rows]);
 }
 
-export function snapshotCsv(data: ProfileData, areas: ProfileArea[]) {
-  const header = ["barrio_id", "barrio", "indicador", "fecha", "unidad", "conteo", "conteo_62_barrios", "puntos_sin_barrio", "fuente"];
-  const rows = areas.flatMap((area) => data.snapshots.map((item) => [
-    area.id, area.name, item.id, item.date, item.unit, item.values[area.id], item.total, item.unmatched,
-    data.sources.find((source) => source.id === item.source)?.url,
-  ]));
+export function snapshotCsv(data: ProfileData, areas: ProfileArea[], snapshots = data.snapshots) {
+  const header = ["barrio_id", "barrio", "indicador", "categoria_original", "fecha", "unidad", "conteo", "conteo_62_barrios", "puntos_sin_barrio", "fuente"];
+  const rows = areas.flatMap((area) => snapshots.flatMap((item) => {
+    const source = data.sources.find((entry) => entry.id === item.source)?.url;
+    const base = [area.id, area.name, item.id];
+    const total = [...base, "", item.date, item.unit, item.values[area.id], item.total, item.unmatched, source];
+    return [total, ...item.breakdown.map((part) => [...base, part.key, item.date, item.unit, part.values[area.id], part.total, null, source])];
+  }));
   return csvDownload([header, ...rows]);
 }
 

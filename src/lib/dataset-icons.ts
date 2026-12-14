@@ -22,6 +22,12 @@ export type DatasetIconName =
   | "boundary"
   | "records"
   | "table"
+  | "walk"
+  | "store"
+  | "car"
+  | "route"
+  | "neighborhood"
+  | "density"
   | "accessibility";
 
 const reportCategories: Record<string, DatasetIconName> = {

@@ -5,7 +5,7 @@ import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
-import { cityLabel, profileArea, profileDataPath, profileSeries, profileYear, profileYears, snapshotForArea } from "./profiles";
+import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
 import { hasBusLine, maxBusAgeMs, type TransitRoutes } from "./transit";
@@ -84,32 +84,39 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("consultar_fichas", {
-    description: "Consulta las fichas y el comparador de Atlas. Elegí hasta tres barrios por código, nombre o slug y un año. Devuelve conteos, tasas por 1.000, filas mensuales, censos, inventarios, límites compartidos y fuentes. Sin barrios devuelve el directorio, años e indicadores.",
-    annotations, inputSchema: { barrios: z.array(text).max(3).optional().default([]), anio: z.number().int().optional(), indicador: text.optional() },
-  }, async ({ barrios, anio, indicador }) => {
+    description: "Consulta las fichas y el comparador de Atlas. Elegí hasta tres barrios, un año, tema o indicador. Devuelve tasas, filas mensuales, notas, inventarios por tipo, censos, densidad y fuentes. Sin barrios devuelve el directorio, temas, años e indicadores.",
+    annotations, inputSchema: { barrios: z.array(text).max(3).optional().default([]), anio: z.number().int().optional(), indicador: text.optional(),
+      tema: z.enum(profileTopics.map((topic) => topic.id)).optional() },
+  }, async ({ barrios, anio, indicador, tema }) => {
     const data = await loadProfiles();
     const years = profileYears(data);
     if (anio !== undefined && !years.includes(anio)) return failure("El año solicitado no figura en las fichas.");
     const year = profileYear(data, anio);
     const areas = barrios.map((query) => profileArea(data, query));
     if (areas.some((area) => !area)) return failure("Barrio desconocido. Consultá consultar_fichas sin barrios para ver el directorio.");
-    const reports = data.reports.filter((report) => !indicador || report.id === indicador);
-    const snapshots = data.snapshots.filter((item) => !indicador || item.id === indicador);
-    if (!reports.length && !snapshots.length) return failure("Indicador desconocido. Consultá consultar_fichas sin filtros.");
+    const topics = availableProfileTopics(data).filter((topic) => !tema || topic.id === tema);
+    if (tema && !topics.length) return failure("El tema solicitado no tiene inventarios ni series en las fichas publicadas.");
+    const inScope = (item: { id: string; group: string }) => (!indicador || item.id === indicador) && (!tema || topics.some((topic) => topicIncludes(topic, item.group)));
+    const reports = data.reports.filter(inScope);
+    const snapshots = data.snapshots.filter(inScope);
+    if (indicador && !reports.length && !snapshots.length) return failure("Indicador desconocido para esta consulta. Consultá consultar_fichas sin filtros.");
     const ids = data.areas.map((area) => area.id);
     const directory = data.areas.map(({ id, name, slug }) => ({ id, name, slug }));
     const selected = [...new Set(areas.flatMap((area) => area ?? []))];
-    const metadata = { archivo: profileDataPath, metodologia: "/barrios/metodo", actualizado: data.generatedAt,
+    const metadata = { archivo: profileDataPath, metodologia: "/barrios/metodo", actualizado: data.generatedAt, temas: topics,
       fuentes: data.sources.filter((source) => ["boundaries", "census-2011", "census-2023"].includes(source.id) ||
         reports.some((item) => item.source === source.id) || snapshots.some((item) => item.source === source.id)), insumos: data.inputs };
     if (!selected.length) return result({ ...metadata, barrios: directory, anios: years, anioPorDefecto: year,
-      indicadores: [...reports, ...snapshots].map(({ id, label, unit, source }) => ({ id, label, unit, source })) });
+      indicadores: [...reports, ...snapshots].map(({ id, label, unit, source, group }) => ({ id, label, unit, source, group })) });
     return result({ ...metadata, anio: year, referencia: { area: cityLabel,
+      poblacion: profilePopulation(data),
       censos: Object.fromEntries(Object.entries(data.census).map(([key, values]) => [key, ids.reduce((sum, id) => sum + values[id], 0)])),
-      inventarios: snapshots.map(({ id, total, date, unit, unmatched }) => ({ id, total, date, unit, unmatched })),
+      inventarios: snapshots.map(({ id, total, date, unit, unmatched, breakdown }) => ({ id, total, date, unit, unmatched,
+        desglose: breakdown.map(({ key, label, total }) => ({ key, label, total })) })),
     }, fichas: selected.map((area) => ({
       barrio: area, url: `/barrios/${area.slug}?anio=${year}`,
       censos: Object.fromEntries(Object.entries(data.census).map(([key, values]) => [key, values[area.id]])),
+      poblacion: profilePopulation(data, area),
       series: reports.map((report) => profileSeries(data, report, year, [area.id])),
       inventarios: snapshots.map((item) => snapshotForArea(item, area.id)),
     })) });

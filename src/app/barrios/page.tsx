@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, GitCompareArrows, MapPinned } from "lucide-react";
+import { ArrowRight, GitCompareArrows } from "lucide-react";
 import ExplorerNav from "@/components/explorer-nav";
+import DatasetIcon from "@/components/dataset-icon";
 import NeighborhoodDirectory from "@/components/neighborhood-directory";
 import { compareNames } from "@/lib/explorer";
 import { loadProfiles } from "@/lib/public-data";
@@ -22,7 +23,7 @@ export default async function NeighborhoodsPage() {
       <ExplorerNav active="barrios" />
       <main className="explorer-main">
         <div className={styles.directoryHero}>
-          <div className="explorer-mark"><MapPinned size={23} /></div>
+          <div className="explorer-mark"><DatasetIcon name="neighborhood" /></div>
           <h1>Tu barrio, en datos</h1>
           <p>Explorá seguridad, servicios urbanos, transporte y población en los {areas.length} barrios estadísticos de Montevideo.</p>
           <div className={styles.actions}>

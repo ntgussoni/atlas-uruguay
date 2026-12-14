@@ -30,7 +30,7 @@ export type GraphRoute = { id: string; stops: Record<string, string[]> };
 
 export type AtlasGraph = Snapshot & {
   neighborhoods: GraphNeighborhood[];
-  inventories: { id: string; label: string; date: string; count: number; unmatched: number }[];
+  inventories: { id: string; label: string; date: string; count: number; unmatched: number; categories: Record<string, Record<string, number>> }[];
   indicators: { id: string; label: string; source: string; periods: string[] }[];
   routes: GraphRoute[];
 };

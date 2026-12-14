@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
 import { hasBusLine } from "./transit";
-import { profileSeries, type ProfileData } from "./profiles";
+import { profileSeries, snapshotForArea, type ProfileData } from "./profiles";
 
 const upstream = vi.hoisted(() => ({ loadLiveBuses: vi.fn() }));
 vi.mock("./transit-api", () => upstream);
@@ -93,5 +93,13 @@ describe("public neighborhood profiles through an MCP client", () => {
     const response = await client.callTool({ name: "extraer_dataset", arguments: { fuente: source, offset: 1, limite: 1 } });
     expect(response.structuredContent).toMatchObject({ filas: [inventory.features[1]], total: inventory.features.length, siguiente: 2 });
     expect(Object.keys(inventory.features[1].properties).sort()).toEqual(["assetId", "color", "detail", "kind", "title"]);
+  });
+
+  it("filters by topic and returns the same ASSE category counts as the cards", async () => {
+    const area = profiles.areas.find((item) => item.slug === "cordon")!;
+    const inventory = profiles.snapshots.find((item) => item.id === "health-centers")!;
+    const response = await client.callTool({ name: "consultar_fichas", arguments: { barrios: [area.slug], tema: "salud" } });
+    expect(response.structuredContent).toMatchObject({ temas: [{ id: "salud" }],
+      fichas: [{ series: [], inventarios: [snapshotForArea(inventory, area.id)] }] });
   });
 });

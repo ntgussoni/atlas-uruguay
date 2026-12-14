@@ -118,6 +118,7 @@ def build_graph(root, atlas, features):
             raise ValueError(f"El inventario {ident} difiere del catálogo")
         inputs.append(filename)
         counts = defaultdict(int)
+        categories = defaultdict(lambda: defaultdict(int))
         unmatched = 0
         for feature in rows:
             matches = tree.query(shape(feature["geometry"]), predicate="covered_by")
@@ -126,6 +127,8 @@ def build_graph(root, atlas, features):
                 continue
             area_id = area_ids[int(matches[0])]
             counts[area_id] += 1
+            if ident in ("public-spaces", "health-centers"):
+                categories[feature["properties"]["kind"]][area_id] += 1
             if ident == "bus-stops":
                 attrs = feature["properties"]
                 for line in attrs["lines"]:
@@ -133,7 +136,8 @@ def build_graph(root, atlas, features):
         for area_id, area in neighborhoods.items():
             area["assets"][ident] = counts[area_id]
         inventories.append({"id": ident, "label": OVERLAYS[ident][0], "date": overlay["observedAt"],
-                            "count": len(rows), "unmatched": unmatched})
+                            "count": len(rows), "unmatched": unmatched,
+                            "categories": {kind: {area: values[area] for area in area_ids} for kind, values in sorted(categories.items())}})
 
     layer_by_id = {layer["id"]: layer for layer in atlas["layers"]}
     indicators = []
