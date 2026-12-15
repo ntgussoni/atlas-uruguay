@@ -143,6 +143,27 @@ python3 scripts/ingest-gtfs.py --archive /path/to/google_transit.zip
 
 The importer validates CSV headers, route/trip/stop references, shape coordinates and sequences before publishing `public/data/gtfs.json` (routes, stops, counts, input hash and compilation time) and `gtfs-routes.geojson` (shapes linked to lines). It preserves the publisher, version and published validity window from `feed_info.txt` when present. The original ZIP, including `stop_times.txt` and service calendars, stays in the ignored `.data-cache/stm-gtfs.zip`; Atlas does not yet calculate departures from those schedules. Compilation time is not an observation date or a claim that a scheduled bus is circulating. `python3 scripts/refresh.py --gtfs` includes authenticated GTFS ingestion in the regular refresh; it remains opt-in so missing credentials do not interrupt existing public sources. Check the API's terms before redistributing its data; the catalog links the official documentation without assuming the WFS open-data license also covers the API.
 
+### Education, CAIF and emergency-service locations
+
+Enable these inventories under **Capas → Lugares y límites**. They also appear in neighborhood profiles, the comparison view, the source catalog and the read-only MCP.
+
+| Inventory | Published locations | Source reference date |
+| --- | ---: | --- |
+| Public schools and kindergartens (DGEIP) | 356 | 2026-11-20 |
+| Public secondary schools (DGES) | 78 | 2026-11-20 |
+| UTU sites and annexes (DGETP) | 83 | 2026-11-20 |
+| Teacher training (CFE) | 4 | 2026-11-20 |
+| CAIF centers | 120 | 2025-07-12 |
+| Fire stations | 9 | 2024-10-14 |
+| Police stations | 25 | 2020-04-02 |
+| Domestic violence and gender units | 4 | 2020-09-30 |
+
+These are official records classified as Montevideo by their publishers. Each UTU annex remains a separate location, including sites sharing a RUEE center identifier. Points without a unique match to a published neighborhood remain in the downloadable inventory and map but are excluded from neighborhood totals; the graph and profile exports report `unmatched`. In this snapshot, one UTU site and the airport fire station are unmatched. Inventory counts do not measure capacity, enrollment or emergency response times.
+
+`scripts/ingest-services.py` verifies the ANEP and Ministerio del Interior catalog entries, pinned resource IDs and Uruguay open-data license before importing CSV/KML location records. CAIF comes from the [public SIG MIDES layer hosted by MVOT](https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/2); its date is the source's `FECHAACTUA`, parsed as day-month-year. The service does not declare a reuse license, so Atlas records `license: null` and the attribution and unspecified terms explicitly. The source catalog preserves original resource URLs, SHA-256 hashes, reference dates and separate download times. Only institution names, location/type and street addresses are published.
+
+Run `python3 scripts/ingest-services.py`, then `python3 scripts/build-explorer.py` and `python3 scripts/build-profiles.py`; the regular refresh includes these steps. Use `--offline` to reproduce cached downloads. To request a newer release locally, remove the corresponding `services-*` files from the ignored data cache before rerunning. The scheduled job uses a fresh checkout. Through MCP, discover these IDs with `listar_fuentes`, then use e.g. `extraer_dataset` with `fuente: "schools"`, `offset` and `limite`. The response contains the same GeoJSON records as the map, plus source metadata and the bulk file path. `consultar_fichas` with `tema: "educacion"` exposes the education and care topic and the same neighborhood inventories.
+
 ### Population denominators
 
 `public/data/population.json` joins the INE’s [2011 census table P 6 MVD BARRIOS](https://www.gub.uy/instituto-nacional-estadistica/datos-y-estadisticas/estadisticas/censo-2011) and [weighted 2023 census table 15](https://www.gub.uy/instituto-nacional-estadistica/politicas-y-gestion/tabulados-hogares-poblacion-censo-2023) to the map’s 62 statistical neighborhoods. The matched totals are 1,318,755 and 1,301,362 respectively. Rows with no assigned neighborhood are outside the map’s scope.
@@ -168,6 +189,38 @@ Atlas publishes official open data. For new sources, record the public catalog e
 - [INE 2011 neighborhood boundaries, published by IM](https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/1277c8cd-3e7a-4afd-8289-aeae893ce0db) — free use under IM resolution 640/10. Display geometries are simplified at 0.00006 degrees. Crime neighborhood assignment follows the published source field; SUR assignment uses the downloaded polygons.
 
 Source-specific coverage dates, attribution and modifications are retained in the data files and UI. Application code is MIT-licensed; that license does not replace the original data or basemap licenses.
+
+## Atlas Acción · public cases
+
+`/accion` shows reports associated with the nearest STM stop and includes a link for each case, e.g. `/accion?caso=441-4327`. The point is the public stop. The daily rows count reports by **filing date**, broken down by their state in the source snapshot. The case status records Atlas follow-up separately. The explanations use reviewed Claude Haiku 5.5 templates filled with deterministic counts.
+
+The Wednesday GitHub Actions refresh (07:17 UTC) builds `public/data/action.json` once after fetching SUR and the STM stop inventory. Each run starts from the latest default branch, compares against the committed case history and lists new, changed, returning and retired case IDs in the job summary. The summary describes proposed changes. Publication requires successful checks and a nonempty data patch. The manual workflow defaults to a dry run. The job needs no Anthropic key and creates no GitHub issues.
+
+The permanent key combines the SUR category and STM stop ID. A new filing, changed administrative status or return to the filter updates the same case. A different category or nearest stop is a distinct case. A change to a source timestamp or ZIP hash alone produces no case alert. Conflicting duplicate complaints, duplicate case IDs, backward coverage and missing history block publication.
+
+To rebuild separately, run these steps in the data environment with the public SUR ZIP:
+
+```sh
+python3 scripts/build-action.py --archive /path/to/reclamos.zip
+python3 scripts/build-explorer.py --catalog-only
+python3 scripts/build-profiles.py
+```
+
+Keep the previous public snapshot to retain first detection dates and cases outside the latest window. The generator does not read the operator ledger. To publish a verified action or response, append an event to the array for its case ID in `scripts/action-updates.json`, in date order. Use `date` (YYYY-MM-DD), `status` (Detectado, Verificado, Reportado, En curso, Escalado, Resuelto or Descartado) and `text` (public summary). Only mark Resuelto after verification. A later filing returns a resolved, dismissed or verified case to Detectado. Reportado, En curso and Escalado retain their open follow-up. For reviewed photographs, provide `photo` (a lowercase JPG, PNG or WebP filename under `public/accion/`), `alt` and `credit` including reuse terms. Publish only cleared, de-identified material without embedded location or personal metadata. Rebuild and include the reviewed files with the snapshots.
+
+Discover `accion` via `listar_fuentes`. Both `extraer_dataset` with `fuente: "accion"` and `consultar_accion` return the snapshot and paginated public rows. The latter supports `caso`, `buscar` (neighborhood, street, stop or ID), `motivo` (SUR code string), `estado`, `vigente`, `offset` and `limite`.
+
+## Atlas Acción · private monitoring
+
+Run `npm run monitor -- --published` from the project root on macOS or Linux with Node 22, Python 3.9+ and curl. This reads the deployed snapshot after the public refresh, without rescanning the archive. Until the first successful publication, HTTP 404 falls back to the municipal ZIP. After that, missing or invalid publications fail without replacing the private history. An OS file lock serializes overlapping scans and manual decisions.
+
+For a direct scan, `npm run monitor` downloads the municipal SUR ZIP and uses the project's STM inventory. Keep the stops current via the regular Atlas refresh. The scanner considers three months ending at the last observed month-end, omitting a trailing partial month. It groups open records (39 or 41) for potholes, blocked drains, broken containers and obstructing containers by type and nearest stop within 40 m. Two or more distinct filing dates trigger review. This is a screening rule. Neither proximity nor an administrative status proves a continuing defect or a repair.
+
+Read `.atlas-action/informe.md` locally. The ignored folder holds the cached municipal archive and private case history in `state.json`. Keep it out of public deployments, exports and MCP. Repeat with `npm run monitor -- --offline` or supply a ZIP with `--archive /path/to/reclamos.zip`. Use a separate checkout for historical experiments to avoid mixing case histories.
+
+Use `npm run monitor -- --mark TYPE-STOP consultado` with an ID from the report. Local decisions are `revisar`, `confirmado`, `consultado`, `reparado` or `descartado`. Verify repairs on site. Repeating a decision or returning to the filter preserves the record. A previously unseen filing date later than the decision and all prior filings reopens review, except for an existing consultation. No command sends complaints.
+
+The optional Vercel AI SDK step uses Claude Haiku 5.5 to draft four Spanish questions in one request. Set `ANTHROPIC_API_KEY` and, for organization keys, `ANTHROPIC_WORKSPACE_ID` in the shell or `.env.local`. Only category labels and aggregate counts enter the prompt. Unchanged prompt inputs reuse the stored draft. Offline runs, missing credentials or failed generations can use local wording. Review changes in stdout and check the coverage dates before acting.
 
 ## Add a layer
 

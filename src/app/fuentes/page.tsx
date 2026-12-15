@@ -37,7 +37,8 @@ export default async function SourcesPage() {
               <p>{source.description}</p>
               <dl className={styles.metadata}>
                 {source.date && <div><dt>{source.id === "stm-gtfs" ? "Vigencia publicada" : source.from ? "Período observado" : "Fecha de referencia"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
-                <div><dt>Reutilización</dt><dd>{source.license ?? "Consultar en la fuente"}</dd></div>
+                {source.fetchedAt && <div><dt>Fecha de descarga</dt><dd>{source.fetchedAt.slice(0, 10)}</dd></div>}
+                <div><dt>Reutilización</dt><dd>{source.reuseTerms ?? source.license ?? "Consultar en la fuente"}</dd></div>
               </dl>
               <div className={styles.links}>
                 <a className="explorer-link" href={source.url} target="_blank" rel="noreferrer">Abrir fuente <ArrowUpRight size={15} /></a>
@@ -49,6 +50,7 @@ export default async function SourcesPage() {
 
         <section className={styles.exports} aria-labelledby="atlas-exports">
           <h2 id="atlas-exports">Datos generados por Atlas</h2>
+          <a className="explorer-link" href="/data/action.json" download><ArrowDownToLine size={15} /> Casos de Atlas Acción</a>
           <a className="explorer-link" href="/data/facts.json" download><ArrowDownToLine size={16} /> Comparaciones de Hechos</a>
           <a className="explorer-link" href="/data/graph.json" download><Network size={16} /> Relaciones del grafo</a>
         </section>
@@ -69,6 +71,7 @@ export default async function SourcesPage() {
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
+                <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>
               </ul>
             </details>
           </div>

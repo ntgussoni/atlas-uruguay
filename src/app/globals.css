@@ -1621,6 +1621,9 @@ select {
   border-radius: 7px;
   font-size: 12px;
 }
+@media (max-width: 1190px) {
+  .map-header-actions :is(a, button) > span { display: none; }
+}
 @media (max-width: 1000px) {
   .map-header {
     grid-template-columns: auto minmax(200px, 1fr) auto;
@@ -2638,10 +2641,17 @@ select {
   .explorer-main { padding: 23px 14px 36px; }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 500px) {
   .explorer-home span, .map-brand > span { display: none; }
+  .explorer-header nav { gap: 0; font-size: 13px; }
+  .explorer-header nav a { padding-inline: 5px; }
   .map-header { padding-inline: 12px; gap: 0 8px; }
   .map-header-actions :is(a, button) { padding-inline: 6px; }
+}
+@media (max-width: 370px) {
+  .map-brand > strong { display: none; }
+  .explorer-header { gap: 3px; padding-inline: 8px; }
+  .explorer-header nav a { padding-inline: 4px; font-size: 12px; }
 }
 .transit-live-status {
   position: absolute;

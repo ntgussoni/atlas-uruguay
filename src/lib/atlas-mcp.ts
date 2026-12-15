@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { actionPath, filterCases, type ActionData } from "./action";
 import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
@@ -122,6 +123,18 @@ export function createAtlasMcp() {
     })) });
   });
 
+  server.registerTool("consultar_accion", {
+    description: "Casos de Atlas Acción con historial, fotos públicas y coordenadas de la parada. Filtros opcionales por caso, motivo (código SUR), estado de seguimiento, vigencia en el corte y búsqueda de barrio, calle o parada.",
+    annotations, inputSchema: { caso: text.optional(), motivo: text.optional(), estado: text.optional(),
+      buscar: text.optional(), vigente: z.boolean().optional(), ...page },
+  }, async ({ offset, limite, ...filters }) => {
+    const { cases, ...metadata } = await readPublicData<ActionData>(actionPath);
+    const catalog = await loadCatalog();
+    return result({ ...metadata, fuente: catalog.sources.find(s => s.id === "accion"), archivo: actionPath,
+      unidad: "Reclamos SUR por fecha de ingreso. Estado administrativo al corte.",
+      ...paginate(filterCases(cases, filters), offset, limite) });
+  });
+
   server.registerTool("extraer_dataset", {
     description: "Extrae registros públicos paginados. Usá los identificadores de listar_fuentes. stm-live devuelve los mismos buses recientes del mapa, con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
@@ -163,11 +176,17 @@ export function createAtlasMcp() {
       }
     }
     if (!source?.file) return failure("Elegí un conjunto descargable del catálogo.");
+    if (fuente === "accion") {
+      const { cases, ...metadata } = await readPublicData<ActionData>(actionPath);
+      return result({ ...metadata, fuente: source, archivo: actionPath, consulta: "consultar_accion",
+        ...paginate(cases, offset, limite) });
+    }
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: object[] }>(source.file);
-      return result({ fuente: source, ...paginate(data.features, offset, Math.min(50, limite)) });
+      return result({ fuente: source, archivo: source.file, coordenadas: "EPSG:4326 · longitud, latitud",
+        ...paginate(data.features, offset, Math.min(50, limite)) });
     }
     if (fuente.startsWith("census-")) {
       const data = await readPublicData<{ byYear: Record<string, Record<string, number>> }>(source.file);

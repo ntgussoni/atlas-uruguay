@@ -24,12 +24,14 @@ def main():
     run("ingest-context.py", *source_args)
     run("ingest-transit.py", *source_args)
     run("ingest-amenities.py", *source_args)
+    run("ingest-services.py", *source_args)
     if args.gtfs:
         run("ingest-gtfs.py", *(source_args if args.offline else ["--refresh"]))
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
     run("build-facts.py")
+    run("build-action.py")
     run("build-explorer.py")
     run("build-profiles.py")
 

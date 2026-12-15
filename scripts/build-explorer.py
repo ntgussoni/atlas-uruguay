@@ -57,10 +57,11 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
             "/data/atlas.json", source["observedThrough"], source["observedFrom"])
     for overlay in atlas["overlays"]:
         ident = overlay["id"]
-        title, group, description = OVERLAYS[ident]
-        publisher = "ASSE" if ident == "health-centers" else "Intendencia de Montevideo"
-        add(ident, title, group, publisher, CATALOG_URLS.get(ident, overlay["sourceUrl"]), DAG,
+        title, group, description = OVERLAYS.get(ident, (overlay["label"], overlay.get("group", "Servicios urbanos"), overlay["description"]))
+        publisher = overlay.get("publisher", "ASSE" if ident == "health-centers" else "Intendencia de Montevideo")
+        add(ident, title, group, publisher, CATALOG_URLS.get(ident, overlay["sourceUrl"]), overlay.get("license", DAG),
             description, overlay["url"], overlay["observedAt"])
+        sources[-1].update({key: overlay[key] for key in ("fetchedAt", "resourceUrl", "reuseTerms", "sha256") if key in overlay})
     transit_docs = "https://api.montevideo.gub.uy/apidocs/publictransport"
     add("stm-live", "Ómnibus STM en tiempo real", "Transporte", "Intendencia de Montevideo", transit_docs, None,
         "Posiciones GPS, línea, destino y hora UTC. API gratuita con registro y credenciales de servidor. "
@@ -135,7 +136,7 @@ def build_graph(root, atlas, features):
                     routes[line][area_id].add(attrs["stopId"])
         for area_id, area in neighborhoods.items():
             area["assets"][ident] = counts[area_id]
-        inventories.append({"id": ident, "label": OVERLAYS[ident][0], "date": overlay["observedAt"],
+        inventories.append({"id": ident, "label": OVERLAYS.get(ident, (overlay["label"],))[0], "date": overlay["observedAt"],
                             "count": len(rows), "unmatched": unmatched,
                             "categories": {kind: {area: values[area] for area in area_ids} for kind, values in sorted(categories.items())}})
 
@@ -168,9 +169,24 @@ def main():
     graph = None if args.catalog_only else build_graph(root, atlas, load(root, "neighborhoods.geojson")["features"])
     gtfs = load(root, "gtfs.json") if (root / "gtfs.json").exists() else None
     sources = catalog_sources(atlas, population, parcels, valuations, gtfs)
+    action = load(root, "action.json")
+    names = (*names, "action.json")
+    sources.append({
+        "id": "accion", "title": "Atlas Acción · seguimiento de reclamos", "group": "Datos derivados",
+        "publisher": "Atlas Uruguay · Intendencia de Montevideo", "url": "/accion",
+        "description": action["method"] + " La ubicación corresponde a la parada. Incluye historial y actualizaciones públicas.",
+        "file": "/data/action.json", "date": action["through"], "from": action["start"],
+        "license": None, "reuseTerms": "SUR y paradas STM · Licencia de Datos Abiertos de Uruguay. "
+        "Barrios · Resolución IM 640/10. Citá a Atlas Uruguay y las fuentes. Cada foto conserva sus condiciones de uso.",
+        "sha256": hashlib.sha256((root / "action.json").read_bytes()).hexdigest(),
+    })
     if gtfs:
         names = (*names, "gtfs.json", "gtfs-routes.geojson")
-    write(root, "catalog.json", {"version": 1, "generatedAt": atlas["generatedAt"],
+    names = (*names, *(overlay["url"].removeprefix("/data/") for overlay in atlas["overlays"]))
+    generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
+    if graph is not None:
+        graph["generatedAt"] = generated
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

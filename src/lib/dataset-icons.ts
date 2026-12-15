@@ -14,6 +14,9 @@ export type DatasetIconName =
   | "tree"
   | "bench"
   | "health"
+  | "school"
+  | "care"
+  | "fire"
   | "emergency"
   | "water"
   | "services"
@@ -55,6 +58,14 @@ const pointIcons: Record<string, DatasetIconName> = {
   "bus-stops": "bus",
   "public-spaces": "bench",
   "health-centers": "health",
+  schools: "school",
+  "high-schools": "school",
+  utu: "school",
+  "teacher-training": "school",
+  caif: "care",
+  "fire-stations": "fire",
+  "police-stations": "shield",
+  "domestic-violence-units": "shield",
 };
 
 export function reportIcon(layer: {

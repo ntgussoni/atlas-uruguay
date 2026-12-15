@@ -5,6 +5,10 @@ export type SourceEntry = {
   publisher: string;
   url: string;
   license: string | null;
+  reuseTerms?: string;
+  resourceUrl?: string;
+  fetchedAt?: string;
+  sha256?: string;
   description: string;
   file: string | null;
   from: string | null;

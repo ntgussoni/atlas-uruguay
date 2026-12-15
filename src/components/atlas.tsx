@@ -16,6 +16,7 @@ import {
   MapPinned,
   Network,
   Plus,
+  Radar,
   Share2,
   TrendingUp,
   X,
@@ -562,6 +563,9 @@ export default function Atlas() {
           />
         )}
         <nav className="map-header-actions" aria-label="Acciones del mapa">
+          <Link href="/accion" aria-label="Atlas Acción">
+            <Radar size={17} /> <span>Acción</span>
+          </Link>
           <Link className="facts-launcher" href="/barrios" aria-label="Barrios">
             <MapPinned size={17} /> <span>Barrios</span>
           </Link>
@@ -1124,6 +1128,7 @@ export default function Atlas() {
                 {overlay.label}
               </h3>
               <p>{overlay.description}</p>
+              {overlay.reuseTerms && <p>{overlay.reuseTerms}</p>}
               <dl>
                 <div>
                   <dt>

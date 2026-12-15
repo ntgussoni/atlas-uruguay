@@ -59,6 +59,8 @@ export default function LayerPanel(props: Props) {
   const { dataset, settings, areas, overlayIds, parcels } = props;
   const [tab, setTab] = useState<"reports" | "places">("reports");
   const active = dataset.layers.filter((layer) => settings[layer.id]?.enabled);
+  const safetyIds = new Set(["police-stations", "domestic-violence-units", "fire-stations"]);
+  const safetyOverlays = dataset.overlays?.filter((overlay) => safetyIds.has(overlay.id)) ?? [];
   return (
     <Modal title="Capas del mapa" panel onClose={props.onClose}>
       <div className="panel-tabs" role="tablist" aria-label="Tipo de capa">
@@ -85,6 +87,11 @@ export default function LayerPanel(props: Props) {
           <p className="panel-intro">
             Elegí qué muestran los colores del mapa.
           </p>
+          {!!safetyOverlays.length && (
+            <button className="panel-add" onClick={() => setTab("places")}>
+              <DatasetIcon name="shield" /> Ubicar policía y bomberos <ChevronRight size={16} />
+            </button>
+          )}
           <div className="active-report-list">
             {active.map((layer) => (
               <div className="active-report" key={layer.id}>
@@ -205,6 +212,23 @@ export default function LayerPanel(props: Props) {
             Agregá lugares y límites al mapa. Estas capas son independientes de
             los colores y del período de los registros.
           </p>
+          {!!safetyOverlays.length && (
+            <section aria-label="Policía y bomberos">
+              <h3>Policía y bomberos</h3>
+              {safetyOverlays.map((overlay) => (
+                <Toggle
+                  key={overlay.id}
+                  label={overlay.label}
+                  icon={pointIcon(overlay.id) ?? "shield"}
+                  detail={`${formatCount(overlay.count)} ubicaciones · ${overlay.observedAt}`}
+                  color={overlay.color}
+                  checked={overlayIds.includes(overlay.id)}
+                  onClick={() => props.onOverlay(overlay.id)}
+                />
+              ))}
+              <div className="panel-rule" />
+            </section>
+          )}
           <Toggle
             label="Padrones"
             icon="parcel"
@@ -244,7 +268,7 @@ export default function LayerPanel(props: Props) {
             </label>
           )}
           <p className="panel-intro"><a href={transitApiDocs} target="_blank" rel="noreferrer">Fuente oficial de transporte</a></p>
-          {dataset.overlays?.map((overlay) => (
+          {dataset.overlays?.filter((overlay) => !safetyIds.has(overlay.id)).map((overlay) => (
             <div key={overlay.id}>
               <Toggle
                 label={overlay.label}

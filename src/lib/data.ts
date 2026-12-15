@@ -6,7 +6,7 @@ export type Neighborhoods = FeatureCollection<Polygon | MultiPolygon, Neighborho
 export type Layer = { id: string; label: string; subtitle: string; description?: string; sourceId: string; color: string; periods: string[]; unit: string; category?: string; parentId?: string | null; completeCoverage?: boolean; scope?: string; snapshotTotal?: number; recordedFrom?: string; filters?: Record<string, string> };
 export type Source = { id: string; name: string; url: string; frequency: string; description: string; license: string; observedFrom: string; observedThrough: string; periods: string[]; diagnostics?: Record<string, number> };
 export type Values = Record<string, Record<string, Record<string, number>>>;
-export type ContextOverlay = { id: string; label: string; url: string; count: number; description: string; sourceUrl: string; observedAt: string; fetchedAt: string; color: string };
+export type ContextOverlay = { id: string; label: string; url: string; count: number; description: string; sourceUrl: string; observedAt: string; fetchedAt: string; color: string; publisher?: string; license?: string | null; reuseTerms?: string; resourceUrl?: string };
 export type ContextPoints = FeatureCollection<Point, { title: string; detail: string; color: string; icon?: DatasetIconName; marker?: string }>;
 export type Dataset = {
   version: number; generatedAt: string; geography: string; layers: Layer[]; sources: Source[]; values: Values; openValues?: Values;

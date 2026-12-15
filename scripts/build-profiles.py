@@ -45,6 +45,14 @@ INVENTORIES = (
     ("public-spaces", "Espacios públicos", "Ambiente", "registros"),
     ("rain", "Pluviómetros con lectura validada en el corte", "Ambiente", "estaciones"),
     ("health-centers", "Unidades asistenciales de ASSE", "Salud", "unidades"),
+    ("schools", "Escuelas y jardines públicos", "Educación", "centros"),
+    ("high-schools", "Liceos públicos", "Educación", "centros"),
+    ("utu", "UTU · sedes y anexos", "Educación", "locales"),
+    ("teacher-training", "Formación docente", "Educación", "centros"),
+    ("caif", "Centros CAIF", "Cuidados", "centros"),
+    ("fire-stations", "Destacamentos de bomberos", "Seguridad", "destacamentos"),
+    ("police-stations", "Comisarías", "Seguridad", "comisarías"),
+    ("domestic-violence-units", "Comisarías de violencia doméstica y género", "Seguridad", "comisarías"),
 )
 INVENTORY_CATEGORIES = {
     "Plaza": "Plazas", "Plazoleta": "Plazoletas", "Espacio libre": "Espacios libres", "Playa": "Playas",

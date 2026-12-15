@@ -8,7 +8,7 @@ export const cityLabel = "Montevideo · 62 barrios";
 
 export const profileTopics = [
   { id: "seguridad", label: "Seguridad", group: "Seguridad", icon: "shield", highlight: "robbery",
-    description: "Rapiñas, hurtos, lesiones y violencia doméstica registradas por la Policía.",
+    description: "Rapiñas, hurtos, lesiones y violencia doméstica registradas por la Policía, más ubicaciones de comisarías y bomberos.",
     note: "Los desgloses de rapiñas y hurtos están incluidos en sus respectivos totales. La tasa divide las denuncias por los residentes de referencia, aunque entre los registros puede haber personas que estaban de paso." },
   { id: "servicios", label: "Servicios urbanos", group: "Servicios urbanos", icon: "services", highlight: "lighting",
     description: "Reclamos por residuos, baches, alumbrado y desagües, más los inventarios de contenedores y reciclaje.",
@@ -22,9 +22,9 @@ export const profileTopics = [
   { id: "salud", label: "Salud pública", group: "Salud", icon: "health", highlight: "health-centers",
     description: "Ubicaciones de la red ASSE, con un desglose por policlínicas, centros de salud, hospitales y otros tipos.",
     note: "La fuente es el inventario georreferenciado de ASSE. Dos unidades asistenciales pueden compartir predio. Para ubicación y tipo de atención, consultá el registro de la fuente." },
-  { id: "educacion", label: "Educación y cuidados", group: "Educación", icon: "records", highlight: "schools",
-    description: "Centros de enseñanza y cuidados ubicados en el barrio según los inventarios oficiales publicados.",
-    note: "Cada cifra cuenta los locales de su inventario. La fecha, el alcance institucional y el nivel educativo se informan por fuente." },
+  { id: "educacion", label: "Educación y cuidados", group: "Educación", icon: "school", highlight: "schools",
+    description: "Escuelas y jardines, liceos, sedes y anexos de UTU, formación docente de ANEP y centros CAIF.",
+    note: "Los conteos representan locales de ANEP y centros CAIF del inventario SIG MIDES publicado por el MVOT. UTU conserva cada sede y anexo; varios registros pueden compartir dirección. Cada inventario conserva su fecha de referencia. No son cifras de matrícula ni de cupos disponibles." },
   { id: "poblacion", label: "Población y territorio", group: "Población", icon: "people", highlight: "census-2023",
     description: "Residentes en los censos de 2011 y 2023, superficie del barrio y densidad poblacional.",
     note: "La densidad divide los residentes ponderados del Censo 2023 por los kilómetros cuadrados del polígono de barrio publicado. El cambio entre censos usa los valores publicados para ambos años." },

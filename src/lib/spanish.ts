@@ -56,6 +56,14 @@ const victimTypes: Record<string, string> = {
 };
 
 const contextText: Record<string, { label: string; description: string }> = {
+  "police-stations": {
+    label: "Policía · comisarías",
+    description: "Ubicaciones de las comisarías del inventario oficial del Ministerio del Interior.",
+  },
+  "domestic-violence-units": {
+    label: "Policía · violencia doméstica y género",
+    description: "Ubicaciones de las comisarías especializadas en violencia doméstica y género del Ministerio del Interior.",
+  },
   containers: {
     label: "Contenedores y horarios de recolección",
     description:

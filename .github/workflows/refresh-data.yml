@@ -1,4 +1,4 @@
-name: Actualizar datos y reverificar Hechos
+name: Actualizar datos, Acción y Hechos
 
 on:
   schedule:
@@ -27,10 +27,20 @@ jobs:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      base: ${{ steps.baseline.outputs.base }}
+      changed: ${{ steps.patch.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
+          # A queued run must see the cases published by the preceding run.
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      - name: Conservar el historial de Acción
+        id: baseline
+        run: |
+          test -s public/data/action.json
+          echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -60,19 +70,24 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Preparar solo los datos publicados
+        id: patch
         run: |
           git add -- public/data
           git diff --cached --check
+          if git diff --cached --quiet -- public/data; then exit 0; fi
           git diff --cached --binary -- public/data > "$RUNNER_TEMP/datos-verificados.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        if: steps.patch.outputs.changed == 'true'
         with:
           name: datos-verificados
+          overwrite: true
           path: ${{ runner.temp }}/datos-verificados.patch
           if-no-files-found: error
           retention-days: 7
 
   publish:
-    if: github.event_name == 'schedule' || inputs.publicar
+    if: needs.refresh.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.publicar)
     needs: refresh
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,7 +96,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.refresh.outputs.base }}
       - uses: actions/download-artifact@v4
         with:
           name: datos-verificados
@@ -96,5 +111,5 @@ jobs:
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Actualizar datos y reverificar Hechos'
+          git commit -m 'Actualizar datos, Acción y Hechos'
           git push origin "HEAD:refs/heads/$TARGET_BRANCH"

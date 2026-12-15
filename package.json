@@ -12,6 +12,7 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "monitor": "python3 scripts/monitor.py",
     "data:refresh": "python3 scripts/refresh.py"
   },
   "dependencies": {
@@ -29,10 +30,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.120",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "ai": "^7.1.5",
     "typescript": "^5.9.3",
     "vitest": "^4.0.0"
   }
