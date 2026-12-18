@@ -4,4 +4,4 @@
 
 Map rendering uses MapLibre GL JS (BSD-3-Clause). Basemap styles and tiles use [OpenFreeMap](https://openfreemap.org/), based on OpenMapTiles and OpenStreetMap. Attribution is provided by the map style. Original geographic data licenses apply separately from the application's MIT license; see README.md and source metadata in `public/data/atlas.json`.
 
-All other package licenses remain in their corresponding npm packages. Application fonts use Google Fonts with system fallbacks.
+All other package licenses remain in their corresponding npm packages. Atlas serves Public Sans and Space Grotesk locally through Fontsource. Both fonts are distributed under the SIL Open Font License 1.1.

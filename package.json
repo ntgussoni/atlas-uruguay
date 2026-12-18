@@ -16,6 +16,8 @@
     "data:refresh": "python3 scripts/refresh.py"
   },
   "dependencies": {
+    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tailwindcss/postcss": "^4.3.5",
     "clsx": "^2.1.1",
