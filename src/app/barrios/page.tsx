@@ -7,11 +7,13 @@ import NeighborhoodDirectory from "@/components/neighborhood-directory";
 import { compareNames } from "@/lib/explorer";
 import { loadProfiles } from "@/lib/public-data";
 import styles from "./profiles.module.css";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Barrios de Montevideo · Atlas Uruguay",
-  description: "Buscá cualquiera de los 62 barrios estadísticos de Montevideo y explorá sus datos públicos.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Barrios de Montevideo: datos de los 62 barrios",
+  description: "Fichas de los 62 barrios estadísticos de Montevideo con seguridad, servicios urbanos, transporte y población, a partir de datos públicos oficiales.",
+  path: "/barrios",
+});
 
 export default async function NeighborhoodsPage() {
   const data = await loadProfiles();

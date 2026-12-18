@@ -4,17 +4,44 @@ import ExplorerNav from "@/components/explorer-nav";
 import McpConnection from "@/components/mcp-connection";
 import { loadCatalog } from "@/lib/public-data";
 import styles from "./sources.module.css";
+import { absoluteUrl, jsonLd, pageMetadata, siteName } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Fuentes de datos · Atlas Uruguay",
-  description: "Fuentes oficiales, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Montevideo.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Fuentes de datos abiertos de Montevideo",
+  description: "Fuentes oficiales, cobertura, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Montevideo.",
+  path: "/fuentes",
+});
 
 export default async function SourcesPage() {
   const catalog = await loadCatalog();
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "DataCatalog",
+    "@id": absoluteUrl("/fuentes#catalog"),
+    name: `${siteName}: fuentes de datos abiertos de Montevideo`,
+    url: absoluteUrl("/fuentes"),
+    inLanguage: "es-UY",
+    publisher: { "@id": absoluteUrl("/#organization") },
+    dateModified: catalog.generatedAt,
+    dataset: catalog.sources.map((source) => ({
+      "@type": "Dataset",
+      name: source.title,
+      description: `${source.description} Publicado por ${source.publisher}.`,
+      url: absoluteUrl(`/fuentes#${source.id}`),
+      sameAs: source.url,
+      isBasedOn: source.url,
+      creator: { "@type": "Organization", name: source.publisher },
+      keywords: [source.group, "Montevideo", "Uruguay", "datos abiertos"],
+      spatialCoverage: { "@type": "Place", name: "Montevideo, Uruguay" },
+      ...(source.from || source.date ? { temporalCoverage: source.from ? `${source.from}/${source.date ?? ".."}` : source.date } : {}),
+      ...(source.reuseTerms ?? source.license ? { license: source.reuseTerms ?? source.license } : {}),
+      ...(source.file ? { distribution: { "@type": "DataDownload", contentUrl: absoluteUrl(source.file), encodingFormat: source.file.endsWith(".geojson") ? "application/geo+json" : "application/json" } } : {}),
+    })),
+  };
 
   return (
     <div className="explorer-shell">
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
       <ExplorerNav active="fuentes" />
       <main className="explorer-main">
         <div className="explorer-intro">

@@ -8,6 +8,7 @@ import { TopicDetails, TopicOverview } from "@/components/profile-topics";
 import { formatCount } from "@/lib/data";
 import { loadProfiles } from "@/lib/public-data";
 import { profileArea, profileCsv, profileSeries, profileYear, profileYears, snapshotCsv } from "@/lib/profiles";
+import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/site";
 import styles from "../profiles.module.css";
 
 type Props = { params: Promise<{ barrio: string }>; searchParams: Promise<{ anio?: string }> };
@@ -15,7 +16,15 @@ type Props = { params: Promise<{ barrio: string }>; searchParams: Promise<{ anio
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [data, { barrio }] = await Promise.all([loadProfiles(), params]);
   const area = profileArea(data, barrio);
-  return area ? { title: `${area.name} · Perfil de barrio · Atlas Uruguay`, description: `Datos de seguridad, servicios y transporte de ${area.name}, Montevideo.` } : {};
+  if (!area) return {};
+  const residents = data.census[2023]?.[area.id];
+  return pageMetadata({
+    title: `${area.name}, Montevideo: datos del barrio`,
+    description: `Datos de ${area.name}, Montevideo: denuncias, reclamos municipales, ómnibus, servicios y población${residents ? ` (${formatCount(residents)} residentes en el Censo 2023)` : ""}. Series mensuales con fuentes oficiales y descarga en CSV.`,
+    path: `/barrios/${area.slug}`,
+    image: { url: `/barrios/${area.slug}/opengraph-image`, alt: `${area.name}, Montevideo, en Atlas Uruguay` },
+    keywords: [area.name, `${area.name} Montevideo`, `barrio ${area.name}`, "datos abiertos", "seguridad", "reclamos"],
+  });
 }
 
 export default async function NeighborhoodPage({ params, searchParams }: Props) {
@@ -28,8 +37,32 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
   const series = data.reports.map((report) => profileSeries(data, report, year, [area.id]));
   const map = `/?area=${area.id}&year=${year}`;
 
+  const url = absoluteUrl(`/barrios/${area.slug}`);
+  const residents = data.census[2023]?.[area.id];
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Place",
+        "@id": `${url}#place`,
+        name: area.name,
+        url,
+        containedInPlace: { "@type": "City", name: "Montevideo", addressCountry: "UY" },
+        ...(residents ? { additionalProperty: { "@type": "PropertyValue", name: "Residentes (Censo 2023)", value: residents } } : {}),
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Barrios", item: absoluteUrl("/barrios") },
+          { "@type": "ListItem", position: 2, name: area.name, item: url },
+        ],
+      },
+    ],
+  };
+
   return (
     <div className="explorer-shell">
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
       <ExplorerNav active="barrios" neighborhood={area.id} map={map} />
       <main className="explorer-main">
         <div className={styles.breadcrumb}><Link href="/barrios">Barrios</Link><span>/</span><span>{area.name}</span></div>

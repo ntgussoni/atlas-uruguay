@@ -6,11 +6,13 @@ import type { Neighborhoods } from "@/lib/data";
 import { readPublicData } from "@/lib/public-data";
 import { project } from "./project";
 import ActionExplorer from "./explorer";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Atlas Acción · Montevideo",
-  description: "Explorá reclamos que se repiten cerca de paradas de Montevideo y seguí las verificaciones de cada caso.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Atlas Acción: reclamos que se repiten en Montevideo",
+  description: "Explorá reclamos municipales que se repiten cerca de paradas de Montevideo y seguí las verificaciones semanales de cada caso.",
+  path: "/accion",
+});
 
 export default async function ActionPage({ searchParams }: {
   searchParams: Promise<{ caso?: string }>;

@@ -8,11 +8,13 @@ import { compareNames } from "@/lib/explorer";
 import { availableProfileTopics, cityLabel, profileArea, profileCsv, profilePopulation, profileSeries, profileYear, profileYears, seriesCoverage, snapshotCsv, topicIncludes } from "@/lib/profiles";
 import { loadProfiles } from "@/lib/public-data";
 import styles from "../barrios/profiles.module.css";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Comparar barrios · Atlas Uruguay",
-  description: "Compará barrios de Montevideo con el mismo período, los datos de origen y la referencia de la ciudad.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Comparar barrios de Montevideo",
+  description: "Compará hasta tres barrios de Montevideo lado a lado: denuncias, reclamos, transporte y población en el mismo período, con la referencia de toda la ciudad.",
+  path: "/comparar",
+});
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ barrio?: string | string[]; anio?: string; tema?: string }> }) {
   const [data, params] = await Promise.all([loadProfiles(), searchParams]);

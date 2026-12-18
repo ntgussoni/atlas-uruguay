@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import GraphExplorer from "@/components/graph-explorer";
 import { loadGraph } from "@/lib/public-data";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Grafo de Montevideo · Atlas Uruguay",
-  description: "Explorá cómo se conectan barrios, líneas de ómnibus e indicadores de Montevideo.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Grafo de Montevideo: barrios y líneas de ómnibus",
+  description: "Explorá cómo se conectan los barrios de Montevideo a través de las líneas de ómnibus del STM, sus paradas e indicadores de cada barrio.",
+  path: "/grafo",
+});
 
 export default async function GraphPage({ searchParams }: {
   searchParams: Promise<{ barrio?: string; linea?: string }>;
