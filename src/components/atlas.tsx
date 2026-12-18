@@ -42,6 +42,7 @@ import {
   neighborhoodNoData,
   neighborhoodRamp,
 } from "@/lib/map-colors";
+import AtlasBrand, { AtlasMark } from "./atlas-brand";
 import Modal from "./modal";
 import DatasetIcon from "./dataset-icon";
 import ParcelValuation from "./parcel-valuation";
@@ -539,17 +540,7 @@ export default function Atlas() {
     <div className="app-shell calm-map">
       <header className="map-header">
         <a className="map-brand" href="/" aria-label="Inicio de Atlas Uruguay">
-          <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="17" fill="currentColor" />
-            <path d="M16 43 29 16h7l13 27h-9l-7-17-8 17Z" fill="#c4e5a0" />
-            <path
-              d="M23 47h20"
-              stroke="#c4e5a0"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-          </svg>
-          <strong>atlas</strong>
+          <AtlasBrand />
           <span>Montevideo</span>
         </a>
         {dataset && (
@@ -566,7 +557,7 @@ export default function Atlas() {
           <Link href="/accion" aria-label="Atlas Acción">
             <Radar size={17} /> <span>Acción</span>
           </Link>
-          <Link className="facts-launcher" href="/barrios" aria-label="Barrios">
+          <Link href="/barrios" aria-label="Barrios">
             <MapPinned size={17} /> <span>Barrios</span>
           </Link>
           <Link
@@ -589,9 +580,7 @@ export default function Atlas() {
       </header>
       {!dataset || !geo ? (
         <main className="initial-loading">
-          <div className="loading-mark">
-            <Layers3 size={30} />
-          </div>
+          <AtlasMark size={56} />
           <h1>
             {loadError
               ? "No se pudieron cargar los datos"

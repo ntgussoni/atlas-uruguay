@@ -24,7 +24,7 @@ function Pin({ coordinates }: Pick<ActionCase, "coordinates">) {
   }, [isLoaded]);
   if (!isLoaded && delayed) return <p className={styles.notice}>El plano tarda en cargar. Podés volver a la vista de barrios.</p>;
   return <MapMarker longitude={coordinates[0]} latitude={coordinates[1]} anchor="bottom">
-    <MarkerContent><MapPin size={42} fill="#174e40" color="white" /></MarkerContent>
+    <MarkerContent><MapPin size={42} fill="var(--brand)" color="white" /></MarkerContent>
   </MapMarker>;
 }
 

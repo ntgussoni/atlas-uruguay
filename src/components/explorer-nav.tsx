@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import AtlasBrand from "./atlas-brand";
 
 export default function ExplorerNav({ active, map = "/", neighborhood }: {
   active: "hechos" | "fuentes" | "grafo" | "barrios" | "accion";
@@ -8,8 +8,9 @@ export default function ExplorerNav({ active, map = "/", neighborhood }: {
 }) {
   return (
     <header className="explorer-header">
-      <Link href={map} className="explorer-home" aria-label="Volver al mapa de Atlas Uruguay">
-        <ArrowLeft size={17} /> <span>Atlas Uruguay</span>
+      <Link href={map} className="map-brand explorer-home" aria-label="Volver al mapa de Atlas Uruguay">
+        <AtlasBrand />
+        <span>Uruguay</span>
       </Link>
       <nav aria-label="Explorar Atlas">
         <Link href="/barrios" aria-current={active === "barrios" ? "page" : undefined}>Barrios</Link>

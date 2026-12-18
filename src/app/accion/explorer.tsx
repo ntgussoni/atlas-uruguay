@@ -261,7 +261,7 @@ export default function ActionExplorer({ data, initial, children }: {
           </button>
           {street ? <Street item={current} /> : <>
             <svg viewBox="0 0 800 430" className={styles.chart} aria-hidden="true">
-              <g fill="#f3f5e9" stroke="#c3d3c7" strokeWidth="1.25">{children}</g>
+              <g fill="var(--paper)" stroke="var(--line-strong)" strokeWidth="1.25">{children}</g>
               <g className={styles.labels}>
                 <text x="113" y="106">PASO DE LA ARENA</text><text x="458" y="137">CASAVALLE</text>
                 <text x="258" y="315">CERRO</text><text x="591" y="316">MALVÍN</text>

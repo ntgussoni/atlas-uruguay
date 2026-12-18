@@ -220,7 +220,7 @@ function NeighborhoodLayers({
         type: "line",
         source: "districts",
         paint: {
-          "line-color": "#5c6872",
+          "line-color": "#415884",
           "line-width": 0.7,
           "line-opacity": 0.48,
         },
@@ -232,7 +232,7 @@ function NeighborhoodLayers({
       type: "line",
       source: "districts",
       filter: ["==", ["get", "id"], ""],
-      paint: { "line-color": "#182f3a", "line-width": 2.8 },
+      paint: { "line-color": "#10234a", "line-width": 2.8 },
     });
     map.addLayer({
       id: "neighborhood-names",
@@ -247,7 +247,7 @@ function NeighborhoodLayers({
         "text-padding": 12,
       },
       paint: {
-        "text-color": "#354850",
+        "text-color": "#172e55",
         "text-halo-color": "rgba(255,255,255,0.9)",
         "text-halo-width": 1.6,
       },

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import "@fontsource-variable/public-sans";
+import "@fontsource-variable/space-grotesk";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 

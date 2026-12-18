@@ -1,10 +1,10 @@
 export const neighborhoodRamp = [
-  "#eaf2fa",
-  "#cddff1",
-  "#a5c4e5",
-  "#739ed1",
-  "#4478b6",
-  "#174a86",
+  "#eef6ff",
+  "#c8e4ff",
+  "#89c5ff",
+  "#4a99fc",
+  "#235fe9",
+  "#17369c",
 ];
 
 export const neighborhoodNoData = "#c9ced3";
