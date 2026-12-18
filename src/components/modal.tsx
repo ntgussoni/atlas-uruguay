@@ -7,11 +7,14 @@ export default function Modal({
   children,
   onClose,
   panel = false,
+  footer,
 }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
   panel?: boolean;
+  /** Stays visible below the scrolling body. */
+  footer?: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -20,7 +23,7 @@ export default function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal ${panel ? "layer-panel" : ""}`}
+      className={`modal ${panel ? "layer-panel" : ""} ${footer ? "modal-with-footer" : ""}`}
       aria-labelledby="modal-title"
       onCancel={onClose}
       onClick={(event) => {
@@ -34,6 +37,7 @@ export default function Modal({
         </button>
       </div>
       <div className="modal-body">{children}</div>
+      {footer && <div className="modal-footer">{footer}</div>}
     </dialog>
   );
 }

@@ -1624,15 +1624,25 @@ select {
   font-size: 12px;
   color: var(--muted);
 }
-.catalog-done {
-  position: sticky;
-  bottom: -28px;
-  background: #fff;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--line);
-  margin-top: 20px;
+/* Modals with a footer scroll only their body, so the action stays in view. */
+.modal-with-footer[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.catalog-done button {
+.modal-with-footer .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.modal-footer {
+  flex-shrink: 0;
+  padding: 14px 28px 18px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.catalog-done {
   display: block;
   width: 100%;
   padding: 12px;
@@ -1890,6 +1900,9 @@ select {
   .modal-body {
     padding: 21px;
   }
+  .modal-footer {
+    padding: 12px 21px 16px;
+  }
   .catalog-tools {
     flex-direction: column;
   }
@@ -1901,9 +1914,6 @@ select {
   }
   .catalog-label strong {
     font-size: 12px;
-  }
-  .catalog-done {
-    bottom: -21px;
   }
   .source-card dl > div {
     flex-direction: column;
