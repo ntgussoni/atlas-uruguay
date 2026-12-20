@@ -20,7 +20,7 @@ export default async function SourcesPage() {
         <div className="explorer-intro">
           <div className="explorer-mark"><Database size={22} /></div>
           <h1>Fuentes de datos</h1>
-          <p>Consultá el origen, la cobertura y las condiciones de reutilización de cada conjunto que usa Atlas.</p>
+          <p>De dónde sale cada dato de Atlas, qué período cubre y cómo podés volver a usarlo.</p>
           <a className="explorer-link" href="#mcp"><PlugZap size={16} /> Conectar el MCP</a>
         </div>
 
@@ -36,13 +36,14 @@ export default async function SourcesPage() {
               <span className={styles.publisher}>{source.publisher}</span>
               <p>{source.description}</p>
               <dl className={styles.metadata}>
-                {source.date && <div><dt>{source.id === "stm-gtfs" ? "Vigencia publicada" : source.from ? "Período observado" : "Fecha de referencia"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
-                {source.fetchedAt && <div><dt>Fecha de descarga</dt><dd>{source.fetchedAt.slice(0, 10)}</dd></div>}
-                <div><dt>Reutilización</dt><dd>{source.reuseTerms ?? source.license ?? "Consultar en la fuente"}</dd></div>
+                {source.date && <div><dt>{source.id === "stm-gtfs" ? "Horario válido" : source.from ? "Período" : "Fecha del dato"}</dt><dd>{source.from ? `${source.from} a ${source.date}` : source.date}</dd></div>}
+                {source.fetchedAt && <div><dt>Descargado el</dt><dd>{source.fetchedAt.slice(0, 10)}</dd></div>}
+                <div><dt>Condiciones de uso</dt><dd>{source.reuseTerms ?? source.license ?? "Consultar en la fuente"}</dd></div>
+                {source.mcp && <div><dt>En el MCP</dt><dd><code>{source.mcp}</code></dd></div>}
               </dl>
               <div className={styles.links}>
                 <a className="explorer-link" href={source.url} target="_blank" rel="noreferrer">Abrir fuente <ArrowUpRight size={15} /></a>
-                {source.id === "calor-inversion" && <a className="explorer-link" href={source.resourceUrl} download><ArrowDownToLine size={15} /> Red vehicular</a>}
+                {source.id === "calor-inversion" && <a className="explorer-link" href={source.resourceUrl} download><ArrowDownToLine size={15} /> Calles para vehículos</a>}
                 {source.file && <a className="explorer-link" href={source.file} download><ArrowDownToLine size={15} /> {source.file.endsWith("manifest.json") ? "Descargar índice" : "Descargar datos"}</a>}
               </div>
             </li>
@@ -50,7 +51,7 @@ export default async function SourcesPage() {
         </ul>
 
         <section className={styles.exports} aria-labelledby="atlas-exports">
-          <h2 id="atlas-exports">Datos generados por Atlas</h2>
+          <h2 id="atlas-exports">Datos calculados por Atlas</h2>
           <a className="explorer-link" href="/data/action.json" download><ArrowDownToLine size={15} /> Casos de Atlas Acción</a>
           <a className="explorer-link" href="/data/facts.json" download><ArrowDownToLine size={16} /> Comparaciones de Hechos</a>
           <a className="explorer-link" href="/data/graph.json" download><Network size={16} /> Relaciones del grafo</a>
@@ -60,7 +61,7 @@ export default async function SourcesPage() {
           <div className="explorer-mark"><PlugZap size={21} /></div>
           <div>
             <h2 id="mcp-title">Conectar el MCP de Atlas</h2>
-            <p>Agregá esta URL a un cliente MCP que admita Streamable HTTP. El acceso es público y de solo lectura.</p>
+            <p>El MCP permite que un asistente de inteligencia artificial consulte estos mismos datos. Para conectarlo, agregá esta URL a un cliente MCP que admita Streamable HTTP. El acceso es público y de solo lectura.</p>
             <McpConnection endpoint="https://atlas-uruguay.vercel.app/mcp" />
             <details className={styles.tools}>
               <summary>Qué podés consultar</summary>
@@ -71,7 +72,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
-                <li><code>consultar_calor</code> Brechas urbanas, recorridos a pie, simulación de cobertura con umbrales y ahorro de tiempo, tendencias de reclamos, frecuencia, servicio nocturno, líneas cercanas, distancias a servicios, avalúos, reclamos y denuncias por mes, recolección, densidad y cambio de población.</li>
+                <li><code>consultar_calor</code> Los mapas de calor: servicios que faltan, ómnibus por hora y de noche, líneas y distancias a servicios, valor del terreno, reclamos y denuncias por mes, recolección de basura, población y la simulación de dónde sumar un servicio.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
                 <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>
               </ul>

@@ -258,10 +258,10 @@ export default function HeatMap(props: Props) {
     {preview && !props.selected && props.view?.escala === "inversion" &&
       <div className={styles.preview} aria-label="Vista previa de inversión">
         <b>#{preview.puesto} · {preview.nombre}</b> · {props.view.filtros.minutos} min
-        <p><strong>{preview.valor.toLocaleString("es-UY")}</strong> {props.view.filtros.orden === "tiempo" ? "minutos en total" :
-          props.view.filtros.orden === "mejora" ? "personas ahorrarían tiempo" : "personas más"}</p>
+        <p><strong>{preview.valor.toLocaleString("es-UY")}</strong> {props.view.filtros.orden === "tiempo" ? "minutos ahorrados en total" :
+          props.view.filtros.orden === "mejora" ? "personas ahorrarían " + props.view.filtros.ahorro + " min o más" : "personas se sumarían"}</p>
         <p>{resultExplanation(preview, props.view.filtros)}</p>
-        <span>En verde, las zonas que se cuentan · Clic para fijar</span>
+        <span>En verde, las zonas que se cuentan. Tocá para ver el detalle.</span>
       </div>}
     <button className={styles.reset} onClick={() => ref.current?.fitBounds(home, { padding: 18 })}>Montevideo</button>
     {base === null && <small className={styles.offline}>Solo límites de barrios</small>}

@@ -10,6 +10,8 @@ export type SourceEntry = {
   fetchedAt?: string;
   sha256?: string;
   description: string;
+  /** Technical hint: the MCP tool call that returns this source. */
+  mcp?: string;
   file: string | null;
   from: string | null;
   date: string | null;

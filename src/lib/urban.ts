@@ -61,8 +61,8 @@ export function trends(data: ProfileData, query: HeatFilters): HeatView {
   const ciudad = compare(report.periods.map((_, i) => data.areas.reduce((n, a) => n + report.values[a.id][i], 0)));
   const rango = (i: number) => report.periods[i - meses] + " a " + report.periods[i - 1];
   return {
-    unidad: "cambio en cantidad de reclamos", fecha: rango(end), filtros: { indicador, mes, meses },
-    detalle: "Se comparan los mismos meses del año anterior. Varios reclamos pueden corresponder a un mismo problema.",
+    unidad: "diferencia de reclamos con el año anterior", fecha: rango(end), filtros: { indicador, mes, meses },
+    detalle: "Comparamos con los mismos meses del año anterior. A veces hay varios reclamos por un mismo problema.",
     escala: "tendencias", cortes: [-Number.MAX_SAFE_INTEGER, -49, -9, 0, 1, 10, 50],
     cobertura: { generatedAt: data.generatedAt, anterior: rango(end - 12), ciudad,
       indicadores: reports.map(r => ({ id: r.id, nombre: r.label, desde: trendPeriods(r, meses)[0], hasta: r.periods.at(-1) })) },
@@ -78,8 +78,8 @@ export type Metric = typeof metricKeys[number];
 export const modelKeys = ["general", "primaria", "lunes8", "domingo22", "vehiculo"] as const;
 export type Model = typeof modelKeys[number];
 export const metricLabels = { acceso: "Cubrir a más personas", mejora: "Acortar recorridos", tiempo: "Ahorrar tiempo total" };
-export const modelLabels = { general: "Todos los puntos · a pie", primaria: "Primer nivel · ASSE",
-  lunes8: "Lunes 8 h · ≥6 salidas/h", domingo22: "Domingo 22 h · ≥6 salidas/h", vehiculo: "En vehículo" };
+export const modelLabels = { general: "Todos los puntos, a pie", primaria: "Solo primer nivel de ASSE",
+  lunes8: "Lunes a las 8, ómnibus frecuente", domingo22: "Domingo a las 22, ómnibus frecuente", vehiculo: "En vehículo" };
 
 // Editable scenario assumptions, not official planning targets.
 const defaults: Record<Facility, number> = {
@@ -256,8 +256,8 @@ function investmentView(data: Urban, query: HeatFilters): HeatView {
     const scores = filas.map(r => r.sensibilidad![i]).sort((a, b) => b.valor - a.valor);
     scores.forEach((score, j) => { score.puesto = j && score.valor === scores[j - 1].valor ? scores[j - 1].puesto : j + 1; });
   }
-  const unit = { acceso: base ? "residentes adicionales dentro del umbral" : "residentes que pasan a estar dentro del umbral",
-    mejora: "residentes ya cubiertos que ahorrarían ≥" + ahorro + " min", tiempo: "minutos-persona de ahorro acotado" };
+  const unit = { acceso: base ? "personas que sumaría el segundo lugar" : "personas que se sumarían",
+    mejora: "personas que ahorrarían " + ahorro + " min o más", tiempo: "minutos ahorrados en total" };
   const criterion = { acceso: "Solo suma quien pasa de más de " + minutos + " min a " + minutos + " min o menos.",
     mejora: "Solo quienes ya tenían acceso y ahorrarían al menos " + ahorro + " min.",
     tiempo: "Una ida por residente dentro del umbral. El recorrido previo se limita a " + (drive ? 5 : 15) + " min. No proyecta viajes diarios." };
@@ -278,17 +278,17 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
   const clock = { dia, hora };
   const views = {
     transporte: {
-      unidad: "salidas por hora", filtros: clock, cortes: [0, 1, 2, 3, 6, 12, 24],
-      detalle: "La parada con más salidas programadas a 400 m en línea recta del punto de la zona. Se suman todas sus líneas y destinos.",
+      unidad: "ómnibus por hora", filtros: clock, cortes: [0, 1, 2, 3, 6, 12, 24],
+      detalle: "Para cada zona buscamos la parada con más ómnibus por hora a 400 m o menos, en línea recta. Sumamos todas las líneas y destinos de esa parada, según el horario previsto.",
     },
     caminata: {
       unidad: "servicios a 15 min a pie", filtros: {}, cortes: [0, 1, 2, 3, 4, 5, 6],
-      detalle: "Categorías a 1.200 m o menos por la red de calles. Se estiman 80 m por minuto, sin verificar veredas, cruces ni horarios.",
+      detalle: "Contamos qué servicios quedan a 15 minutos a pie o menos, caminando por la calle. Suponemos 80 metros por minuto: 15 minutos son 1.200 m. No revisamos veredas, cruces ni horarios.",
     },
     brechas: {
-      unidad: "carencias de acceso", filtros: { ...clock, factores: selected },
+      unidad: "servicios que faltan", filtros: { ...clock, factores: selected },
       cortes: Array.from({ length: selected.length + 1 }, (_, i) => i),
-      detalle: "Cada factor suma uno si supera 15 min a pie. El ómnibus suma uno con menos de 6 salidas por hora en la mejor parada a 400 m en línea recta.",
+      detalle: "Cada servicio suma uno si queda a más de 15 minutos a pie. El ómnibus suma uno si la mejor parada a 400 m o menos, en línea recta, tiene menos de 6 ómnibus por hora.",
     },
   };
   const filas: HeatRow[] = [];

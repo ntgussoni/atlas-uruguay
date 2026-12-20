@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { facilities, investmentImpact, urbanView, type Urban, type Zone } from "./urban";
-import { heatKeys, heatGroups, type HeatRow } from "./heatmaps";
+import { heatKeys, heatGroups, heatLabels, type HeatRow } from "./heatmaps";
 import type { ActionData } from "./action";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
@@ -203,7 +203,7 @@ describe("heatmaps through a read-only MCP client", () => {
     for (const mapa of heatKeys) {
       const fuente = "calor-" + mapa;
       expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([expect.objectContaining({
-        id: fuente, reuseTerms: expect.any(String), file: expect.any(String),
+        id: fuente, title: heatLabels[mapa], reuseTerms: expect.any(String), file: expect.any(String), mcp: "consultar_calor · mapa " + mapa,
       })]) });
       const first = await request(mapa);
       expect(first.structuredContent).toMatchObject({ mapa, siguiente: 1, unidad: expect.any(String) });

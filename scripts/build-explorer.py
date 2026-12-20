@@ -8,13 +8,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "public/data"
 DAG = "Licencia de Datos Abiertos de Uruguay"
 OVERLAYS = {
-    "containers": ("Contenedores domiciliarios", "Residuos", "Ubicaciones y horarios programados."),
-    "collection": ("Recolección de contenedores", "Residuos", "Último registro de levante por circuito y posición."),
-    "recycling": ("Puntos de reciclaje", "Residuos", "Inventario municipal de recepción de residuos secos."),
-    "rain": ("Estaciones de lluvia", "Ambiente", "Última lectura validada de cada estación municipal."),
-    "bus-stops": ("Paradas y líneas STM", "Transporte", "Paradas urbanas vinculadas a las líneas que las sirven."),
-    "public-spaces": ("Espacios públicos", "Ambiente", "Puntos representativos de plazas, plazoletas, espacios libres y playas del inventario municipal."),
-    "health-centers": ("Unidades asistenciales de ASSE", "Salud", "Ubicaciones y niveles de atención de la red pública de ASSE en Montevideo."),
+    "containers": ("Contenedores domiciliarios", "Residuos", "Dónde está cada contenedor de basura y cada cuánto está previsto que pase el camión."),
+    "collection": ("Recolección de contenedores", "Residuos", "La última vez que el camión vació cada contenedor."),
+    "recycling": ("Puntos de reciclaje", "Residuos", "Lugares de la Intendencia donde se pueden dejar residuos secos para reciclar."),
+    "rain": ("Estaciones de lluvia", "Ambiente", "La última medición revisada de cada estación de lluvia de la Intendencia."),
+    "bus-stops": ("Paradas y líneas STM", "Transporte", "Las paradas de ómnibus de la ciudad y las líneas que pasan por cada una."),
+    "public-spaces": ("Espacios públicos", "Ambiente", "Plazas, plazoletas, espacios libres y playas de la lista de la Intendencia. Cada uno se marca con un punto."),
+    "health-centers": ("Unidades asistenciales de ASSE", "Salud", "Dónde están los centros de salud públicos de ASSE en Montevideo y qué nivel de atención dan."),
+}
+# Plain catalog text for inventories whose description comes from atlas.json.
+DESCRIPTIONS = {
+    "schools": "Escuelas y jardines públicos de Montevideo, según la lista oficial de ANEP.",
+    "high-schools": "Liceos públicos de Montevideo, según la lista oficial de ANEP.",
+    "utu": "Sedes y anexos de UTU en Montevideo. Un mismo centro puede tener varios locales.",
+    "teacher-training": "Centros públicos de formación docente en Montevideo, según la lista oficial de ANEP.",
+    "fire-stations": "Destacamentos de bomberos en Montevideo, según la lista oficial del Ministerio del Interior.",
+    "police-stations": "Comisarías de Montevideo, según la lista oficial del Ministerio del Interior.",
+    "domestic-violence-units": "Comisarías especializadas en violencia doméstica y género en Montevideo, según la lista oficial del Ministerio del Interior.",
+    "caif": "Centros CAIF (Centros de Atención a la Infancia y la Familia) en Montevideo. La lista es del SIG MIDES y la publica el MVOT.",
+    "ev-chargers": "Cargadores de autos eléctricos de UTE en Montevideo, tal como aparecen en el mapa del MIEM. Incluye dirección, "
+                   "si son de uso público o para taxis, tipo de conector y potencia en kW. No muestra si están libres en este momento "
+                   "y puede no estar completo. La fecha indica cuándo consultamos el mapa.",
 }
 CATALOG_URLS = {
     "containers": "https://catalogodatos.gub.uy/dataset/contenedores-de-residuos-domiciliarios-ubicacion-circuitos-y-frecuencia-de-recoleccion/resource/40e4a8ed-ed23-4910-a71c-bcf5d109e097",
@@ -41,15 +55,16 @@ def hashes(root, names):
 def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
     sources = []
 
-    def add(ident, title, group, publisher, url, license_name, description, file=None, date=None, start=None):
+    def add(ident, title, group, publisher, url, license_name, description, file=None, date=None, start=None, mcp=None):
         sources.append({
             "id": ident, "title": title, "group": group, "publisher": publisher, "url": url,
             "license": license_name, "description": description, "file": file, "date": date, "from": start,
+            **({"mcp": mcp} if mcp else {}),
         })
 
     series = {
-        "crime": ("Delitos denunciados", "Seguridad", "Conteos por barrio y mes de ocurrencia."),
-        "sur": ("Sistema Único de Reclamos", "Servicios urbanos", "Reclamos por categoría, barrio y mes de ingreso."),
+        "crime": ("Delitos denunciados", "Seguridad", "Cuántas denuncias de delitos hubo en cada barrio, mes a mes, según la fecha del hecho."),
+        "sur": ("Sistema Único de Reclamos", "Servicios urbanos", "Cuántos reclamos recibió la Intendencia en cada barrio, mes a mes, por tipo de problema."),
     }
     for source in atlas["sources"]:
         title, group, description = series[source["id"]]
@@ -60,39 +75,41 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
         title, group, description = OVERLAYS.get(ident, (overlay["label"], overlay.get("group", "Servicios urbanos"), overlay["description"]))
         publisher = overlay.get("publisher", "ASSE" if ident == "health-centers" else "Intendencia de Montevideo")
         add(ident, title, group, publisher, CATALOG_URLS.get(ident, overlay["sourceUrl"]), overlay.get("license", DAG),
-            description, overlay["url"], overlay["observedAt"])
+            DESCRIPTIONS.get(ident, description), overlay["url"], overlay["observedAt"])
         sources[-1].update({key: overlay[key] for key in ("fetchedAt", "resourceUrl", "reuseTerms", "sha256") if key in overlay})
     transit_docs = "https://api.montevideo.gub.uy/apidocs/publictransport"
     add("stm-live", "Ómnibus STM en tiempo real", "Transporte", "Intendencia de Montevideo", transit_docs, None,
-        "Posiciones GPS, línea, destino y hora UTC. API gratuita con registro y credenciales de servidor. "
-        "Límite oficial: 10 llamadas por minuto. Atlas consulta cada 30 segundos y omite posiciones de más de 5 minutos. "
-        "MCP: extraer_dataset con fuente stm-live; admite filtro por línea y paginación.")
-    add("stm-gtfs", "STM · GTFS estático", "Transporte", "Intendencia de Montevideo", transit_docs, None,
-        "Archivo ZIP con rutas, paradas, viajes, horarios y trazados programados. "
-        "Descarga autenticada: /buses/gtfs/static/latest/google_transit.zip. "
-        + ("Recorridos importados en Atlas; fecha de compilación en el archivo. MCP: extraer_dataset con fuente stm-gtfs "
-           "y tipo_gtfs recorridos, paradas o lineas." if gtfs else "Pendiente de importación en Atlas."),
+        "Dónde está cada ómnibus del STM ahora, con su línea, destino y hora (UTC). Atlas consulta cada 30 segundos "
+        "y solo muestra posiciones de los últimos 5 minutos. Para desarrolladores: la API es gratuita, pide registro "
+        "y credenciales de servidor, y permite 10 consultas por minuto.",
+        mcp="extraer_dataset · fuente stm-live · filtro por línea y paginación")
+    add("stm-gtfs", "Horarios y recorridos del STM (GTFS)", "Transporte", "Intendencia de Montevideo", transit_docs, None,
+        "El horario previsto de todos los ómnibus del STM: recorridos, paradas, viajes y horarios. "
+        "Para descargar el archivo oficial (google_transit.zip) hace falta registrarse en la Intendencia. "
+        + ("Atlas usa este archivo para los mapas de ómnibus; la fecha en que lo procesó está en el archivo."
+           if gtfs else "Todavía no está cargado en Atlas."),
         "/data/gtfs-routes.geojson" if gtfs else None,
         gtfs.get("feed", {}).get("validThrough") if gtfs else None,
-        gtfs.get("feed", {}).get("validFrom") if gtfs else None)
+        gtfs.get("feed", {}).get("validFrom") if gtfs else None,
+        mcp="extraer_dataset · fuente stm-gtfs · tipo_gtfs recorridos, paradas o lineas" if gtfs else None)
     bounds = atlas["boundaries"]
     add("boundaries", "Límites de barrios", "Territorio", "INE · Intendencia de Montevideo", bounds["url"],
-        "Libre reutilización · Resolución IM 640/10", "Geometrías simplificadas de los 62 barrios estadísticos.",
+        "Libre reutilización · Resolución IM 640/10", "El contorno simplificado de cada uno de los 62 barrios que usa el INE.",
         "/data/neighborhoods.geojson", "2011")
     for source in census["sources"]:
         year = str(source["year"])
         add(f"census-{year}", f"Censo {year}", "Población", "Instituto Nacional de Estadística", source["url"], None,
-            f"Población por barrio publicada en {source['table']}.", "/data/population.json", year)
-    add("parcels", "Geometría de padrones", "Catastro", parcels["attribution"], parcels["sourceUrl"],
-        "Libre reutilización · Resolución IM 640/10", "Geometría y atributos catastrales de Montevideo.",
+            f"Cuántas personas vivían en cada barrio en {year}. Tabla del INE: {source['table']}.", "/data/population.json", year)
+    add("parcels", "Mapa de padrones", "Catastro", parcels["attribution"], parcels["sourceUrl"],
+        "Libre reutilización · Resolución IM 640/10", "El dibujo de cada padrón (terreno) de Montevideo, con sus datos de Catastro.",
         "/data/padrones/manifest.json", parcels["fetchedAt"][:10])
     add("valuations", "Avalúos fiscales", "Catastro", valuations["attribution"], valuations["sourceUrl"], DAG,
-        "Valores de terreno, mejoras y total en pesos uruguayos para padrones comunes verificados.",
+        "El valor oficial de cada terreno, de lo construido y del total, en pesos. Solo padrones comunes con datos verificados, no apartamentos.",
         "/data/avaluos/manifest.json", valuations["period"])
     add("basemap", "Mapa base", "Cartografía", "OpenStreetMap · OpenFreeMap", "https://www.openstreetmap.org/copyright",
-        "Open Database License (ODbL)", "Cartografía de referencia del mapa interactivo.")
-    add("profiles", "Fichas y comparador de barrios", "Datos derivados", "Atlas Uruguay", "/barrios/metodo", None,
-        "Series mensuales y fotografías fechadas por barrio. Las fichas y el MCP calculan los resultados con el mismo archivo.",
+        "Open Database License (ODbL)", "El mapa de fondo, con calles y nombres de lugares.")
+    add("profiles", "Fichas y comparador de barrios", "Calculados por Atlas", "Atlas Uruguay", "/barrios/metodo", None,
+        "Los datos de cada barrio mes a mes y cuántos servicios tenía en una fecha dada. Las fichas, el comparador y el MCP usan este mismo archivo.",
         "/data/profiles.json")
     return sources
 
@@ -172,9 +189,10 @@ def main():
     action = load(root, "action.json")
     names = (*names, "action.json")
     sources.append({
-        "id": "accion", "title": "Atlas Acción · seguimiento de reclamos", "group": "Datos derivados",
+        "id": "accion", "title": "Atlas Acción · seguimiento de reclamos", "group": "Calculados por Atlas",
         "publisher": "Atlas Uruguay · Intendencia de Montevideo", "url": "/accion",
-        "description": action["method"] + " La ubicación corresponde a la parada. Incluye historial y actualizaciones públicas.",
+        "description": "Reclamos que se repiten cerca de una parada de ómnibus. El lugar que se muestra es la parada. "
+                       "Incluye el historial y las novedades públicas. Criterio: " + action["method"],
         "file": "/data/action.json", "date": action["through"], "from": action["start"],
         "license": None, "reuseTerms": "SUR y paradas STM · Licencia de Datos Abiertos de Uruguay. "
         "Barrios · Resolución IM 640/10. Citá a Atlas Uruguay y las fuentes. Cada foto conserva sus condiciones de uso.",
@@ -199,70 +217,81 @@ def main():
         raise ValueError("Redes de distintas fechas")
     names = (*names, "urban.json", "urban-drive.json", "urban-census.geojson", "urban-streets.geojson")
     for ident, title, org, uuid, terms, description in [
-        ("urban-census", "Población por zona censal 2023", "INE", "4066deb1-cd58-4b37-a898-e66f310ea806",
-         "Uso libre con cita al INE.", "Polígonos, código de zona y personas (POB_TOT_23). Los totales difieren del censo por barrios."),
-        ("urban-streets", "Ejes de calles para estimar recorridos", "Intendencia de Montevideo", "14264354-5ed5-4ecf-86e8-7d2188af59bc",
-         "Uso libre · Resolución IM 640/10.", "Tramos con geometría, rutas nacionales solo en vehículo, sin vías proyectadas, carriles exclusivos ni ejes ajenos a Montevideo.")]:
+        ("urban-census", "Población por zona del censo 2023", "INE", "4066deb1-cd58-4b37-a898-e66f310ea806",
+         "Uso libre con cita al INE.", "Cuántas personas viven en cada zona del Censo 2023 (campo POB_TOT_23), con su contorno y código. "
+         "Sumadas, no dan exactamente el total por barrio del censo."),
+        ("urban-streets", "Calles para calcular recorridos", "Intendencia de Montevideo", "14264354-5ed5-4ecf-86e8-7d2188af59bc",
+         "Uso libre · Resolución IM 640/10.", "Las calles de Montevideo que usamos para calcular cuánto se tarda a pie o en vehículo. "
+         "Las rutas nacionales solo cuentan en vehículo. No incluye calles proyectadas, carriles exclusivos ni calles fuera de Montevideo.")]:
         filename = ident + ".geojson"
         data = load(root, filename)
-        sources.append({"id": ident, "title": title, "publisher": org, "group": "Brechas urbanas",
+        sources.append({"id": ident, "title": title, "publisher": org, "group": "Población" if ident == "urban-census" else "Territorio",
                         "url": "https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/" + uuid,
                         "file": "/data/" + filename, "date": "2023" if ident == "urban-census" else None,
                         "from": None, "license": None, "reuseTerms": terms, "description": description,
                         **{k: data[k] for k in ("resourceUrl", "fetchedAt", "sha256", "received", "published")}})
     parents = ["urban-census", "urban-streets", "boundaries", *access["dates"]]
-    walking = (" INE 2023. Un punto interior por zona, hasta 200 m de conexión a la red principal de calles por extremo. "
-               "15 min equivalen a 1.200 m. Sin verificar veredas, cruces ni capacidad. Se omiten zonas sin conexión.")
+    walking = (" Usamos el Censo 2023 y un punto dentro de cada zona, unido a la calle más cercana por hasta 200 m. "
+               "Caminando, 15 minutos son 1.200 m. No revisamos veredas, cruces ni cupos. Las zonas que no se conectan con las calles quedan fuera.")
     layers = [
-        ("tendencias", "Problemas en aumento", "profiles.json", "Diferencia de reclamos SUR en 3, 6 o 12 meses contra los mismos meses del año anterior. Incluye meses en alza y contexto municipal.",
+        ("tendencias", "Reclamos en aumento", "profiles.json", "Cuántos reclamos más o menos recibió la Intendencia en los últimos 3, 6 o 12 meses, comparando con los mismos meses del año anterior. Muestra en cuántos meses subieron y el total de la ciudad.",
          sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
-        ("transporte", "Brechas de transporte", "urban.json", "Zonas con población INE 2023. Máximo de salidas STM en una parada hasta 400 m en línea recta del punto interior. Comparación con lunes a las 8.",
+        ("transporte", "Zonas con pocos ómnibus", "urban.json", "Cuántos ómnibus por hora pasan por la mejor parada a 400 m o menos de cada zona, en línea recta, según el horario previsto. Se compara con el lunes a las 8. Usa las zonas con personas del Censo 2023.",
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["urban-census", "stm-gtfs", "boundaries"]),
-        ("brechas", "Carencias acumuladas", "urban.json", "Falta de servicios en 15 min y de una parada con 6 salidas por hora a 400 m en línea recta. Cada factor elegido pesa uno." + walking,
+        ("brechas", "Servicios que faltan", "urban.json", "Qué servicios quedan a más de 15 minutos a pie y si falta una parada con 6 ómnibus por hora o más a 400 m en línea recta. Cada servicio elegido suma uno." + walking,
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), [*parents, "stm-gtfs"]),
-        ("caminata", "Ciudad de 15 minutos", "urban.json", "Categorías alcanzables a pie desde zonas habitadas." + walking,
+        ("caminata", "Servicios a 15 minutos a pie", "urban.json", "Cuántos tipos de servicio quedan a 15 minutos a pie o menos desde cada zona con personas." + walking,
          None, urban["streets"][:10], parents),
-        ("inversion", "Dónde invertir", "urban.json",
-         "Simulación por zona censal INE 2023 con umbrales editables. A pie de 1 a 15 min a 80 m/min. En vehículo de 1 a 5 min a 24 km/h en red bidireccional sin vías peatonales, sin tránsito ni tiempos de despacho. Conexiones rectas hasta 200 m. "
-         "Ordená por nueva cobertura geográfica, menor recorrido con acceso previo (ahorro mínimo de 1 a 5 min) o minutos-persona ahorrados en una ida por residente dentro del umbral. "
-         "Todas las edades. Ambos destinos sobre el eje vial. Se limita el trayecto previo a 15 min a pie o 5 en vehículo para el ahorro. Con base se mide el aporte marginal de un segundo sitio. Sensibilidad del puesto y valor a un minuto de diferencia. Los valores iniciales son supuestos de Atlas. "
-         "Por defecto se comparan todos los puntos ASSE. Primer nivel excluye nombres con PPL. La variante STM exige al menos seis salidas programadas en la hora elegida. "
-         "Solo cargadores UTE públicos y contenedores sin inactividad declarada. Vistas puntos y excluidos por servicio y modelo. En salud se compara la cobertura nueva con los dos inventarios de ASSE.",
+        ("inversion", "Dónde sumar un servicio", "urban.json",
+         "Simula, zona por zona y con el Censo 2023, dónde convendría sumar un servicio nuevo. Podés elegir el tiempo máximo: de 1 a 15 minutos a pie (80 m por minuto) "
+         "o de 1 a 5 minutos en vehículo (24 km/h, sin tránsito ni tiempo de salida, con todas las calles en ambos sentidos y sin calles peatonales). "
+         "Desde la zona hasta la calle se mide en línea recta, hasta 200 m, y los servicios se ubican sobre la calle. "
+         "Hay tres objetivos: cubrir a más personas (las que hoy están lejos y pasarían a estar cerca), acortar recorridos (quienes ya están cerca y ahorrarían de 1 a 5 minutos) "
+         "y ahorrar tiempo total (los minutos que ahorra cada persona en un viaje de ida). Para el ahorro, el recorrido de hoy se cuenta hasta 15 minutos a pie o 5 en vehículo. "
+         "Se cuentan personas de todas las edades. Si ya elegiste un primer lugar, se mide lo que suma un segundo. También se muestra cómo cambian el valor y el puesto con un minuto más o menos. "
+         "Los valores iniciales son supuestos de Atlas, no metas oficiales. En salud se comparan todos los centros de ASSE o solo el primer nivel, sin las unidades con PPL en el nombre, "
+         "que atienden a personas privadas de libertad; también se muestra el resultado con la otra lista. En paradas, la opción del STM pide 6 ómnibus por hora o más en la hora elegida. "
+         "Solo se cuentan cargadores públicos de UTE y contenedores que no figuran como fuera de uso. Hay vistas de los lugares que ya existen y de los que no se pudieron calcular.",
          None, urban["streets"][:10], ["urban-census", "urban-streets", "boundaries", "stm-gtfs", *urban["dates"]]),
-        ("frecuencia", "Frecuencia de ómnibus", "frequency.json", "Salidas por hora y parada GTFS. Semana regular desde el lunes, 168 horas locales. Excluye finales de viaje. La vista zonas muestra el máximo por parada en cuadros de unos 400 m de lado.",
+        ("frecuencia", "Ómnibus por hora", "frequency.json", "Cuántos ómnibus salen de cada parada en cada una de las 168 horas de una semana normal, de lunes a domingo, según el horario previsto. No cuenta los ómnibus que terminan su viaje en la parada. En el mapa, cada cuadrado de unos 400 m de lado muestra la parada con más ómnibus.",
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["stm-gtfs"]),
-        ("suelo", "Valor del suelo", "land.json", "Mediana del avalúo fiscal del terreno por m² catastral en celdas de 250 m. Padrón común asignado por centro de su rectángulo envolvente.",
+        ("suelo", "Valor del terreno", "land.json", "Cuánto vale un metro cuadrado de terreno según el avalúo oficial, en cuadrados de 250 m. Usamos el valor del medio de cada cuadrado. No es el precio de venta. Cada padrón común se ubica por el centro del rectángulo que lo contiene.",
          None, land["period"], ["valuations", "parcels"]),
-        ("servicios", "Acceso a servicios", "access.json", "Distancia en metros desde el centro de cada celda de 250 m al punto más cercano de cada categoría. Fechas por inventario en el archivo.",
+        ("servicios", "Servicios cerca", "access.json", "A cuántos metros en línea recta está el servicio más cercano de cada tipo, desde el centro de cada cuadrado de 250 m. Cada lista de servicios tiene su propia fecha en el archivo.",
          min(access["dates"].values()), max(access["dates"].values()), [*access["dates"], "boundaries"]),
-        ("delitos", "Evolución del delito", "profiles.json", "Denuncias por barrio, indicador y mes de ocurrencia en las fichas.",
+        ("delitos", "Denuncias de delitos", "profiles.json", "Cuántas denuncias hubo en cada barrio, mes a mes, por tipo de delito y según la fecha del hecho. Son las mismas series de las fichas de barrio.",
          crime["observedFrom"], crime["observedThrough"], ["crime", "boundaries"]),
-        ("recoleccion", "Recolección de residuos", "collection.geojson", "Días desde el último levante registrado por circuito y posición.",
+        ("recoleccion", "Recolección de basura", "collection.geojson", "Cuántos días pasaron desde que el camión vació cada contenedor por última vez.",
          None, collection["observedAt"], ["collection"]),
-        ("poblacion", "Densidad de población", "profiles.json", "Residentes por km² de barrio en cada censo. Poblaciones y superficies en las fichas.",
+        ("poblacion", "Densidad de población", "profiles.json", "Cuántas personas viven por kilómetro cuadrado en cada barrio, en cada censo. La población y la superficie están en las fichas de barrio.",
          "2011", "2023", ["census-2011", "census-2023", "boundaries"]),
-        ("nocturno", "Ómnibus de noche", "frequency.json", "Cantidad de franjas de una hora con salidas programadas de 22 a 5, por noche de inicio y zona de unos 400 m.",
+        ("nocturno", "Ómnibus de noche", "frequency.json", "En cuántas de las horas entre las 22 y las 5 pasa al menos un ómnibus, según el horario previsto, para cada noche de la semana y en cuadrados de unos 400 m.",
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["stm-gtfs"]),
-        ("lineas", "Líneas cercanas", "access.json", "Líneas STM distintas a 400, 800 o 1200 m del centro de la celda. El archivo agrupa líneas por el menor radio que las alcanza.",
+        ("lineas", "Líneas cercanas", "access.json", "Cuántas líneas distintas del STM tienen una parada a 400, 800 o 1.200 m en línea recta del centro de cada cuadrado de 250 m. El archivo agrupa cada línea según la distancia más corta a la que aparece.",
          None, access["dates"]["bus-stops"], ["bus-stops", "boundaries"]),
-        ("cambio", "Cambio de población", "profiles.json", "Variación porcentual de residentes entre los censos de 2011 y 2023 por barrio.",
+        ("cambio", "Cambio de población", "profiles.json", "Cuánto creció o bajó, en porcentaje, la cantidad de personas de cada barrio entre los censos de 2011 y 2023.",
          "2011", "2023", ["census-2011", "census-2023", "boundaries"]),
-        ("reclamos", "Reclamos municipales", "profiles.json", "Reclamos SUR por barrio, motivo y mes de ingreso. Las series tienen distintas fechas de inicio.",
+        ("reclamos", "Reclamos a la Intendencia", "profiles.json", "Cuántos reclamos recibió la Intendencia en cada barrio, mes a mes, por tipo de problema. Cada tipo empieza en una fecha distinta.",
          sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
     ]
-    for key, category in [("paradas", "Ómnibus"), ("salud", "Salud (ASSE)"), ("educacion", "Educación"),
-                          ("caif", "CAIF"), ("espacios", "Espacios públicos"), ("reciclaje", "Reciclaje")]:
+    for key, category, name, nearest in [
+            ("paradas", "Ómnibus", "paradas", "la parada de ómnibus del STM más cercana"),
+            ("salud", "Salud (ASSE)", "centros de ASSE", "el centro de ASSE más cercano"),
+            ("educacion", "Educación", "centros educativos", "el centro educativo público más cercano (escuela, jardín, liceo o UTU)"),
+            ("caif", "CAIF", "centros CAIF", "el centro CAIF más cercano"),
+            ("espacios", "Espacios públicos", "espacios públicos", "la plaza, playa u otro espacio público más cercano"),
+            ("reciclaje", "Reciclaje", "reciclaje", "el punto de reciclaje de residuos secos más cercano")]:
         parents = access["categories"][category]
         dates = sorted(access["dates"][source] for source in parents)
-        layers.append((key, f"Distancia · {category}", "access.json",
-                       "Metros en línea recta desde el centro de cada celda de 250 m al punto más cercano del inventario.",
+        layers.append((key, f"Distancia a {name}", "access.json",
+                       f"A cuántos metros en línea recta está {nearest}, desde el centro de cada cuadrado de 250 m.",
                        dates[0] if dates[0] != dates[-1] else None, dates[-1], [*parents, "boundaries"]))
     for key, title, filename, description, start, end, parents in layers:
         terms = sorted({s.get("reuseTerms") or s["license"] or f'Consultar a {s["publisher"]}'
                         for s in sources if s["id"] in parents})
         sources.append({"id": "calor-" + key, "title": title, "group": "Mapas de calor",
                         "publisher": "Atlas Uruguay", "url": "/calor?mapa=" + key,
-                        "description": description + " MCP · consultar_calor con mapa " + key + ".",
+                        "description": description, "mcp": "consultar_calor · mapa " + key,
                         "file": "/data/" + filename, "date": end, "from": start, "license": None,
                         "reuseTerms": " · ".join(terms), "parents": parents})
     investment = next(s for s in sources if s["id"] == "calor-inversion")

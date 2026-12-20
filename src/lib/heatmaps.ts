@@ -5,7 +5,7 @@ const distanceKeys = ["paradas", "salud", "educacion", "caif", "espacios", "reci
 export const heatKeys = ["frecuencia", "nocturno", "lineas", "suelo", "servicios", "delitos", "reclamos",
   "recoleccion", "poblacion", "cambio", ...distanceKeys, ...urbanKeys] as const;
 export const heatGroups = {
-  "Brechas urbanas": urbanKeys,
+  Necesidades: urbanKeys,
   Transporte: ["frecuencia", "nocturno", "lineas", "paradas"],
   Cercanía: ["servicios", "salud", "educacion", "caif", "espacios", "reciclaje"],
   Barrios: ["poblacion", "cambio", "suelo"],
@@ -27,14 +27,15 @@ export const heatFiles = {
   frecuencia: "/data/frequency.json", suelo: "/data/land.json", servicios: "/data/access.json",
   delitos: "/data/profiles.json", recoleccion: "/data/collection.geojson", poblacion: "/data/profiles.json",
 };
+// Same names as the calor-* titles in scripts/build-explorer.py, so the map and Fuentes agree.
 export const heatLabels = {
-  tendencias: "Problemas en aumento", transporte: "Brechas de transporte", brechas: "Carencias acumuladas",
-  caminata: "Ciudad de 15 minutos", inversion: "Dónde invertir",
-  nocturno: "Ómnibus de noche", lineas: "Líneas cercanas", cambio: "Cambio de población", reclamos: "Reclamos municipales",
-  salud: "Centros de ASSE", educacion: "Centros educativos", espacios: "Espacios públicos", caif: "Centros CAIF",
-  reciclaje: "Puntos de reciclaje", paradas: "Distancia a paradas",
-  frecuencia: "Frecuencia de ómnibus", suelo: "Valor del suelo", servicios: "Acceso a servicios",
-  delitos: "Evolución del delito", recoleccion: "Recolección de residuos", poblacion: "Densidad de población",
+  tendencias: "Reclamos en aumento", transporte: "Zonas con pocos ómnibus", brechas: "Servicios que faltan",
+  caminata: "Servicios a 15 minutos a pie", inversion: "Dónde sumar un servicio",
+  nocturno: "Ómnibus de noche", lineas: "Líneas cercanas", cambio: "Cambio de población", reclamos: "Reclamos a la Intendencia",
+  salud: "Distancia a centros de ASSE", educacion: "Distancia a centros educativos", espacios: "Distancia a espacios públicos", caif: "Distancia a centros CAIF",
+  reciclaje: "Distancia a reciclaje", paradas: "Distancia a paradas",
+  frecuencia: "Ómnibus por hora", suelo: "Valor del terreno", servicios: "Servicios cerca",
+  delitos: "Denuncias de delitos", recoleccion: "Recolección de basura", poblacion: "Densidad de población",
 };
 
 type Cell = { id: string; area: string | null; corners: number[][] };
@@ -98,8 +99,8 @@ export function frequencyZones(view: HeatView): HeatView {
   const filas = groupStops(view.filas);
   for (const zone of filas) zone.paradas!.sort((a, b) => b.valor - a.valor);
   return { ...view, filas, filtros: { ...view.filtros, vista: "zonas" },
-    unidad: "máximo de salidas por hora en una parada",
-    detalle: "Cada cuadro de unos 400 × 400 m toma el valor de la parada con más salidas programadas. Se ocultan las zonas sin salidas.",
+    unidad: "ómnibus por hora en la parada con más servicio",
+    detalle: "Cada cuadrado mide unos 400 m de lado. Su color muestra la parada con más ómnibus por hora, según el horario previsto. Los cuadrados sin ómnibus en esa hora quedan sin color.",
     cobertura: { ...view.cobertura, ladoAproximadoMetros: 400, paradas: view.filas.length,
       conServicio: view.filas.filter(stop => stop.valor > 0).length } };
 }
@@ -115,13 +116,13 @@ function nightView(data: Frequency, dia: typeof days[number]): HeatView {
   })));
   const counts = new Map(data.stops.map(stop => [stop.id, stop.departures]));
   return {
-    unidad: "franjas con servicio de 22 a 5", fecha: scheduleDates(data), filtros: { dia },
+    unidad: "horas con ómnibus entre las 22 y las 5", fecha: scheduleDates(data), filtros: { dia },
     cobertura: { feed: data.feed, calendar: data.calendar, compiledAt: data.compiledAt, sha256: data.sha256, ladoAproximadoMetros: 400, horas: nightHours, diaSiguiente: days[(days.indexOf(dia) + 1) % 7] },
-    detalle: "Se toma el horario programado del STM desde las 22 hasta las 5 del día siguiente. Tocá un cuadro de 400 m para ver en qué horas hay servicio.",
+    detalle: "Usamos el horario previsto del STM, desde las 22 hasta las 5 de la mañana siguiente. Cada cuadrado mide unos 400 m de lado. Tocá un cuadrado para ver en qué horas pasa algún ómnibus.",
     escala: "noche", cortes: [0, 1, 2, 3, 4, 5, 6, 7],
     filas: zones.map(({ id, esquinas, paradas }) => {
       const horas = nightHours.filter((_, offset) => paradas!.some(stop => counts.get(stop.id)![(start + offset) % 168] > 0));
-      return { id, esquinas, nombre: "Zona de " + paradas![0].nombre, horas, valor: horas.length };
+      return { id, esquinas, nombre: "Cerca de " + paradas![0].nombre, horas, valor: horas.length };
     }),
   };
 }
@@ -132,13 +133,13 @@ function distanceView(key: keyof typeof categories, data: Access): HeatView {
   const sources = data.categories[label];
   const dates = Object.fromEntries(sources.map(s => [s, data.dates[s]]));
   const sorted = Object.values(dates).sort();
-  const target = { salud: "un centro de ASSE", educacion: "un centro educativo público (escuela, jardín, liceo o UTU)",
-    caif: "un centro CAIF", paradas: "una parada urbana de STM", espacios: "un punto de plaza, playa u otro espacio público",
-    reciclaje: "un punto de recepción de residuos secos" }[key];
+  const target = { salud: "el centro de ASSE más cercano", educacion: "el centro educativo público más cercano (escuela, jardín, liceo o UTU)",
+    caif: "el centro CAIF más cercano", paradas: "la parada de ómnibus del STM más cercana", espacios: "la plaza, playa u otro espacio público más cercano",
+    reciclaje: "el punto de reciclaje de residuos secos más cercano" }[key];
   return {
     unidad: "metros en línea recta", fecha: sorted[0] === sorted.at(-1) ? sorted[0] : sorted[0] + " a " + sorted.at(-1),
     filtros: {}, cobertura: { dates, categoria: label, celdaMetros: 250 }, escala: "distancia",
-    detalle: "Distancia mínima desde el centro de cada celda de 250 m hasta " + target + ". La distancia a pie puede ser mayor.",
+    detalle: "Cada cuadrado mide 250 m de lado. El color muestra la distancia en línea recta desde el centro del cuadrado hasta " + target + ". Caminando, el recorrido suele ser más largo.",
     cortes: [0, 200, 400, 800, 1200, 2000, 3000],
     filas: data.cells.map(c => ({ id: c.id, nombre: c.area ?? label, esquinas: c.corners,
       valor: c.metres[i], cercano: data.places[c.nearest[i]] })),
@@ -169,9 +170,9 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
     const index = lineRadii.indexOf(radio);
     if (index < 0) throw new Error("Radio fuera de cobertura.");
     const fecha = dates["bus-stops"];
-    return { unidad: "líneas distintas", fecha, filtros: { radio }, escala: "lineas",
+    return { unidad: "líneas de ómnibus", fecha, filtros: { radio }, escala: "lineas",
       cobertura: { fecha, radios: lineRadii, celdaMetros: 250 }, cortes: [0, 1, 3, 6, 12, 24, 48],
-      detalle: "Líneas STM con una parada dentro del radio elegido, en línea recta desde el centro de cada celda de 250 m. Cada línea cuenta una vez, sin considerar horarios.",
+      detalle: "Cada cuadrado mide 250 m de lado. Contamos cuántas líneas del STM tienen una parada a la distancia elegida o menos, en línea recta desde el centro del cuadrado. Cada línea cuenta una vez, pase seguido o no.",
       filas: cells.map(c => {
         const lineas = c.lineBands.slice(0, index + 1).flat();
         return { id: c.id, nombre: c.area ?? "Líneas cercanas", esquinas: c.corners, valor: lineas.length, lineas };
@@ -182,8 +183,8 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
     const dia = query.dia ?? "lunes", hora = query.hora ?? 8;
     const index = days.indexOf(dia) * 24 + hora;
     const view: HeatView = {
-      unidad: "salidas por hora", fecha: scheduleDates(data as Frequency),
-      detalle: "Salidas programadas por parada en una semana regular del STM. Se excluyen los finales de viaje y las excepciones de calendario.",
+      unidad: "ómnibus por hora", fecha: scheduleDates(data as Frequency),
+      detalle: "Cuántos ómnibus salen de cada parada en esa hora, según el horario previsto del STM para una semana normal. No incluye feriados ni cambios especiales. No contamos los ómnibus que terminan su viaje en esa parada.",
       filtros: { dia, hora, vista: "paradas" }, cobertura: { feed, calendar, compiledAt, sha256 }, cortes: [0, 1, 2, 3, 6, 12, 24],
       filas: stops.map(stop => ({ id: stop.id, nombre: stop.name, coordenadas: stop.coordinates, valor: stop.departures[index] })),
     };
@@ -192,8 +193,8 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
   if (key === "suelo") {
     const { period, parcelDate, cells } = data as Land;
     return {
-      unidad: "UYU por m²", fecha: period, filtros: {}, cobertura: { period, parcelDate, celdaMetros: 250 },
-      detalle: "Mediana del valor fiscal del terreno por m² catastral en celdas de 250 m. Solo padrones comunes verificados. Las zonas sin avalúos quedan sin pintar.",
+      unidad: "pesos por m²", fecha: period, filtros: {}, cobertura: { period, parcelDate, celdaMetros: 250 },
+      detalle: "Cada cuadrado mide 250 m de lado. El color muestra cuánto vale un metro cuadrado de terreno según el avalúo oficial. No es el precio de venta. Usamos el valor del medio: la mitad de los terrenos del cuadrado vale más y la otra mitad, menos. Solo contamos terrenos comunes con avalúo verificado, no apartamentos. Los cuadrados sin avalúos quedan sin color.",
       cortes: [0, 250, 500, 1000, 2500, 5000, 10000],
       filas: cells.map(c => ({ id: c.id, nombre: c.area ?? "Valor fiscal del suelo", esquinas: c.corners, valor: c.value, padrones: c.count })),
     };
@@ -204,9 +205,9 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
     const radio = query.radio ?? 800;
     const sorted = Object.values(dates).sort();
     return {
-      unidad: "categorías cercanas", fecha: sorted[0] + " a " + sorted.at(-1), filtros: { radio },
+      unidad: "tipos de servicio cerca", fecha: sorted[0] + " a " + sorted.at(-1), filtros: { radio },
       cobertura: { dates, categories, celdaMetros: 250 },
-      detalle: "Se cuentan ómnibus, salud, educación, CAIF, espacios públicos y reciclaje dentro del radio elegido. Distancia en línea recta desde el centro de la celda de 250 m.",
+      detalle: "Cada cuadrado mide 250 m de lado. Contamos cuántos de estos seis servicios hay a la distancia elegida o menos: ómnibus, salud, educación, CAIF, espacios públicos y reciclaje. Medimos en línea recta desde el centro del cuadrado.",
       cortes: labels.map((_, i) => i).concat(labels.length),
       filas: cells.map(c => ({ id: c.id, nombre: c.area ?? "Servicios cercanos", esquinas: c.corners,
         valor: c.metres.filter(m => m <= radio).length, metros: Object.fromEntries(labels.map((label, i) => [label, c.metres[i]])) })),
@@ -216,8 +217,8 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
     const { features } = data as Collection;
     const fecha = features[0].properties.snapshotAt;
     return {
-      unidad: "días desde el levante", fecha, filtros: {}, cobertura: { snapshotAt: fecha },
-      detalle: "Tiempo desde el último levante registrado en cada posición al momento del corte. El dato no indica si el contenedor está lleno.",
+      unidad: "días desde la última recolección", fecha, filtros: {}, cobertura: { snapshotAt: fecha },
+      detalle: "Cuántos días pasaron desde que el camión vació cada contenedor por última vez, contados hasta el día en que bajamos los datos. No sabemos si el contenedor está lleno.",
       cortes: [0, 1, 2, 3, 4, 5, 7],
       filas: features.map(({ geometry, properties: p }) => ({ id: p.circuit + "/" + p.position,
         nombre: "Circuito " + p.circuit + " · posición " + p.position, coordenadas: geometry.coordinates, valor: p.daysSinceCollection })),
@@ -227,7 +228,7 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
   if (key === "cambio") {
     return { unidad: "cambio de población (%)", fecha: "2011 a 2023", filtros: {}, escala: "cambio",
       cobertura: { censos: [2011, 2023], generatedAt }, cortes: [-100, -10, -5, -1, 1, 5, 10],
-      detalle: "Cambio porcentual de residentes respecto al censo de 2011. La franja central incluye cambios desde −1 % hasta menos de 1 %.",
+      detalle: "Cuánto creció o bajó la cantidad de personas de cada barrio entre el censo de 2011 y el de 2023. El color del medio son los barrios que casi no cambiaron: entre −1 % y 1 %.",
       filas: areas.map(({ id, name }) => {
         const censo2011 = census[2011][id], censo2023 = census[2023][id];
         return { id, nombre: name, censo2011, censo2023, valor: 100 * (censo2023 - censo2011) / censo2011 };
@@ -236,8 +237,8 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
   if (key === "poblacion") {
     const anio = query.anio ?? 2023;
     return {
-      unidad: "residentes por km²", fecha: "Censo " + anio, filtros: { anio }, cobertura: { censos: Object.keys(census), generatedAt },
-      detalle: "Población del censo dividida por la superficie completa de cada barrio, incluidas las áreas sin viviendas.",
+      unidad: "personas por km²", fecha: "Censo " + anio, filtros: { anio }, cobertura: { censos: Object.keys(census), generatedAt },
+      detalle: "Cuántas personas viven en cada kilómetro cuadrado del barrio, según el censo. Usamos toda la superficie del barrio, también las partes sin viviendas, como parques.",
       cortes: [0, 1000, 3000, 6000, 9000, 12000, 18000],
       filas: areas.map(({ id, name, areaM2 }) => {
         const residentes = census[anio][id], superficieKm2 = areaM2 / 1e6;
@@ -255,7 +256,7 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
   const step = Math.max(1, Math.round(max / 30));
   return {
     unidad: key === "reclamos" ? "reclamos por mes" : "denuncias por mes", fecha: report.periods[0] + " a " + end,
-    detalle: key === "reclamos" ? "Reclamos registrados por la Intendencia según el mes de ingreso. Varios reclamos pueden referirse al mismo problema." : "Denuncias registradas por barrio y mes de ocurrencia. El volumen depende de la población, la circulación de personas y la propensión a denunciar.",
+    detalle: key === "reclamos" ? "Reclamos que recibió la Intendencia en cada mes. A veces hay varios reclamos por un mismo problema." : "Denuncias que registró la Policía, según el mes del hecho. Un barrio con más gente, comercios o visitantes suele tener más denuncias. Y no todas las personas denuncian.",
     filtros: { indicador: report.id, mes }, cobertura: { generatedAt, indicadores: reports.map(r => ({
       id: r.id, nombre: r.label, desde: r.periods[0], hasta: r.periods.at(-1),
     })) },

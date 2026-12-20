@@ -5,7 +5,7 @@ import styles from "./heat.module.css";
 
 export const metadata: Metadata = {
   title: "Mapas de calor de Montevideo · Atlas Uruguay",
-  description: "Compará frecuencias de ómnibus, avalúos del suelo, servicios, denuncias, recolección y densidad de población.",
+  description: "Mirá en el mapa cuántos ómnibus pasan, cuánto vale el terreno, qué servicios quedan cerca, las denuncias, la recolección de basura y cuánta gente vive en cada barrio.",
 };
 
 export default async function HeatPage({ searchParams }: {

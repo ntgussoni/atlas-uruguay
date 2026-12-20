@@ -31,9 +31,9 @@ export function InvestmentControls({ base, missing, filters, change, inventory, 
       {metricKeys.map(key => <option value={key} key={key}>{metricLabels[key]}</option>)}
     </select></label>
     <details className={styles.settings}>
-      <summary><SlidersHorizontal size={15}/>Ajustes <span>{minutos} min {vehicle ? "en vehículo" : "a pie"}{orden === "mejora" && " · ahorro ≥" + ahorro + " min"}</span></summary>
+      <summary><SlidersHorizontal size={15}/>Ajustes <span>{minutos} min {vehicle ? "en vehículo" : "a pie"}{orden === "mejora" && " · ahorro de " + ahorro + " min o más"}</span></summary>
       <div>
-    {models.length > 1 && <label>Referencia<select aria-label="Modelo de referencia" value={modelo}
+    {models.length > 1 && <label>Cómo medir<select aria-label="Modelo de referencia" value={modelo}
       onChange={e => {
         const next = models[e.target.selectedIndex];
         change({ base: undefined, modelo: next, minutos: next === "vehiculo" ? Math.min(minutos, 5) : minutos });
@@ -49,23 +49,23 @@ export function InvestmentControls({ base, missing, filters, change, inventory, 
       {[1, 2, 3, 4, 5].map(i => <option value={i} key={i}>{i} min · {(i * rate).toLocaleString("es-UY")} m</option>)}
     </select></label>}
     <div className={styles.assumptions}>
-      <span>{vehicle ? "24 km/h en ambos sentidos, sin tránsito." : "80 m por minuto a pie."} Podés cambiar el tiempo máximo.</span>
+      <span>{vehicle ? "En vehículo suponemos 24 km/h, sin tránsito." : "A pie suponemos 80 metros por minuto."} Podés cambiar el tiempo máximo.</span>
       <button onClick={() => { setShowPoints(false); change({ ...scenario({ servicio }), base: undefined }); }}>Restablecer</button>
       <label className={styles.inventory}>
         <input type="checkbox" checked={showPoints} onChange={e => setShowPoints(e.target.checked)} />
-        Mostrar puntos · {inventory.conectados.toLocaleString("es-UY")} de {inventory.total.toLocaleString("es-UY")} · {inventory.fecha}
+        Ver los que ya existen: {inventory.conectados.toLocaleString("es-UY")} de {inventory.total.toLocaleString("es-UY")} · {inventory.fecha}
       </label>
       {missing.length > 0 && <details className={styles.missing}>
-        <summary>{missing.length === 1 ? "1 punto excluido" : missing.length + " puntos excluidos"}</summary>
-        <div>{missing.map(p => <p key={p.source + p.id}>{p.name} · {p.id} · {p.offsetMetres} m al eje · {p.reason === "distancia" ? "supera 200 m" : "red desconectada"}</p>)}</div>
+        <summary>{missing.length === 1 ? "1 lugar sin calcular" : missing.length + " lugares sin calcular"}</summary>
+        <div>{missing.map(p => <p key={p.source + p.id}>{p.name} · {p.id} · a {p.offsetMetres} m de la calle · {p.reason === "distancia" ? "más de 200 m de la calle" : "calle sin conexión con el resto"}</p>)}</div>
       </details>}
     </div>
     <a href="/fuentes#calor-inversion">Fuentes y método</a>
     <a href={investmentFile(filters)} download>Descargar datos</a>
     </div>
     </details>
-    {base && <div className={styles.first}><span><b>● Primero · {base.nombre}</b> · +{base.nuevoAcceso.toLocaleString("es-UY")}</span>
-      <button onClick={() => change({base: undefined})}>Quitar primero</button></div>}
+    {base && <div className={styles.first}><span><b>● Primer lugar: {base.nombre}</b> · +{base.nuevoAcceso.toLocaleString("es-UY")} personas</span>
+      <button onClick={() => change({base: undefined})}>Quitar el primer lugar</button></div>}
   </div>;
 }
 
@@ -75,10 +75,10 @@ export function InvestmentGuide({ view }: { view: HeatView }) {
   const time = minutos + " min " + travel;
   return <section className={styles.guide} aria-label="Cómo leer el mapa">
     <h2><BookOpen size={16}/>Cómo leer el mapa</h2>
-    <p>{base ? "Cada zona propone un segundo sitio. " : "Elegí una zona para simular un nuevo servicio. "}
-      {orden === "acceso" ? <>Los colores más oscuros indican que más vecinos pasarían de estar lejos a quedar a <b>{time} o menos</b>.</> :
-        orden === "mejora" ? <>El color indica cuántos vecinos que ya están a {time} o menos ahorrarían al menos <b>{ahorro} min</b>.</> :
-        <>Se suman los minutos que ahorrarían los vecinos a {time} o menos en un viaje de ida. Si 10 personas ahorran 2 minutos cada una, el mapa suma <b>20 minutos</b>.</>}</p>
+    <p>{base ? "Ahora el mapa muestra lo que sumaría un segundo lugar. " : "Tocá una zona para probar qué pasaría si abriera ahí un servicio nuevo. "}
+      {orden === "acceso" ? <>Cuanto más oscuro, más personas que hoy están lejos quedarían a <b>{time} o menos</b>.</> :
+        orden === "mejora" ? <>El color muestra cuántas personas que ya tienen el servicio a {time} o menos ahorrarían <b>{ahorro} min o más</b>.</> :
+        <>Sumamos los minutos que ahorraría cada persona a {time} o menos, en un viaje de ida. Si 10 personas ahorran 2 minutos cada una, el mapa suma <b>20 minutos</b>.</>}</p>
     <small>{investmentCaveat(view.filtros)}</small>
   </section>;
 }

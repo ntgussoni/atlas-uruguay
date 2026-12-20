@@ -18,6 +18,9 @@ const icons = { tendencias: ChartNoAxesCombined, brechas: Layers, transporte: Bu
 const number = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 2 });
 const hour = (value: number) => String(value).padStart(2, "0") + ":00";
 const month = (value: string) => MONTHS[Number(value.slice(5)) - 1] + " " + value.slice(0, 4);
+// One plain name for what each map counts, so lists and footers use the same word.
+const rowNoun = (key: HeatKey, zones: boolean) => key === "recoleccion" ? "contenedores" : key === "frecuencia" ? "paradas"
+  : ["cambio", "poblacion", "reclamos", "delitos", "tendencias"].includes(key) ? "barrios" : zones ? "zonas" : "cuadrados";
 
 function useFile<T>(path?: string) {
   const [file, setFile] = useState<{ path: string; data?: T }>();
@@ -59,64 +62,65 @@ function slot(h: number) {
 function Legend({ view, proposal }: { view: HeatView; proposal?: HeatRow }) {
   if (proposal?.sitio) return <div className={styles.legend}>
     <strong>{serviceLabels[view.filtros.servicio!]} · {proposal.nombre}</strong>
-    <div><span style={{ borderColor: "#ffb322" }}>Sitio simulado</span>
-      <span style={{ borderColor: "#0a9980" }}>{view.filtros.orden === "tiempo" ? "Con ahorro" : view.filtros.orden === "mejora" ? "Ahorro ≥" + view.filtros.ahorro + " min" : "Nueva cobertura"}</span>
-      <span style={{ borderColor: "#cdd6df" }}>Fuera del criterio</span></div>
+    <div><span style={{ borderColor: "#ffb322" }}>Lugar propuesto</span>
+      <span style={{ borderColor: "#0a9980" }}>{view.filtros.orden === "tiempo" ? "Ahorrarían tiempo" : view.filtros.orden === "mejora" ? "Ahorrarían " + view.filtros.ahorro + " min o más" : "Se sumarían"}</span>
+      <span style={{ borderColor: "#cdd6df" }}>No se cuentan</span></div>
 
   </div>;
   if (view.filtros.vista === "zonas") {
     const { dia, hora } = view.filtros;
     return <div className={styles.legend}>
-      <strong>Salidas programadas · {dia} {slot(hora!)}</strong>
+      <strong>Ómnibus por hora · {dia} {slot(hora!)}</strong>
       <div>{view.cortes.slice(1).map((value, i) => {
         const next = view.cortes[i + 2];
         return <span key={value} style={{ borderColor: busRamp[i + 1] }}>
           {!next ? value + "+" : next === value + 1 ? value : value + "–" + (next - 1)}
         </span>;
       })}</div>
-      <p className={styles.hint}>Cada cuadro de 400 m muestra la parada con más salidas. Tocá el cuadro para comparar las paradas.</p>
+      <p className={styles.hint}>Cada cuadrado de 400 m muestra la parada con más ómnibus. Tocá un cuadrado para ver todas sus paradas.</p>
     </div>;
   }
   const ramp = heatColors(view);
-  const trend = ["≤−50", "−49…", "−9…", "0", "+1…", "+10…", "≥50"];
-  const changes = ["<−10", "−10", "−5", "−1", "+1", "+5", "≥10"];
+  // Each chip shows the change closest to zero in its band, read outward: −50 means 50 or more fewer.
+  const trend = ["−50", "−10", "−1", "0", "+1", "+10", "+50"];
+  const changes = ["−10", "−5", "−1", "0", "+1", "+5", "+10"];
   return <div className={styles.legend}>
     <strong>{view.escala === "inversion" ? view.filtros.orden === "tiempo" ? "Minutos ahorrados en total" :
-      view.filtros.orden === "mejora" ? "Personas que ahorrarían tiempo" : "Personas que se sumarían" : view.unidad}</strong>
+      view.filtros.orden === "mejora" ? "Personas que ahorrarían " + view.filtros.ahorro + " min o más" : "Personas que se sumarían" : view.unidad}</strong>
     <div>{view.cortes.map((value, i) => <span key={value} style={{ borderColor: ramp[i] }}>
       {view.escala === "tendencias" ? trend[i] : view.escala === "cambio" ? changes[i] : view.escala === "inversion" && value >= 1000 ? value / 1000 + " mil" : number.format(value)}
       {i === view.cortes.length - 1 && !["noche", "cambio", "tendencias", "brechas", "caminata"].includes(view.escala ?? "") && (!view.filtros.radio || view.escala === "lineas") && "+"}
     </span>)}</div>
     {view.escala && view.escala !== "inversion" && <p className={styles.hint}>{{
-      tendencias: "Verde · menos reclamos. Rojo · más reclamos que en los mismos meses del año anterior.",
-      transporte: "Rojo · pocas salidas a 400 m. Verde · servicio frecuente. Tocá una zona para comparar con el lunes a las 8.",
-      brechas: "Rojo · más carencias. Cada factor elegido cuenta una vez. Tocá una zona para ver qué falta.",
-      caminata: "Verde · más servicios cerca. Tocá una zona para ver los tiempos estimados a pie.",
-      cambio: "Naranja · menos residentes. Azul · más residentes.",
-      noche: "Cada cuadro muestra cuántas de las 7 horas tienen al menos una salida.",
-      distancia: "Más oscuro significa más lejos. Tocá un cuadro para ver el punto más cercano.",
-      lineas: "Cada línea cuenta una vez. Tocá un cuadro para ver cuáles pasan cerca.",
+      tendencias: "Verde: menos reclamos que en los mismos meses del año anterior. Rojo: más reclamos.",
+      transporte: "Rojo: pocos ómnibus cerca. Verde: muchos ómnibus. Tocá una zona para compararla con el lunes a las 8.",
+      brechas: "Rojo: faltan más servicios. Cada servicio que elegiste cuenta uno. Tocá una zona para ver qué le falta.",
+      caminata: "Verde: más servicios cerca. Tocá una zona para ver cuántos minutos hay a pie hasta cada uno.",
+      cambio: "Naranja: el barrio perdió gente. Azul: el barrio ganó gente.",
+      noche: "Cada cuadrado muestra en cuántas de las 7 horas pasa al menos un ómnibus.",
+      distancia: "Más oscuro es más lejos. Tocá un cuadrado para ver cuál es el más cercano.",
+      lineas: "Cada línea cuenta una vez. Tocá un cuadrado para ver qué líneas pasan cerca.",
     }[view.escala]}</p>}
     {view.escala !== "inversion" && <UrbanSummary view={view}/>}
   </div>;
 }
 
-function RecordList({ view, choose }: { view: HeatView; choose: (row: HeatRow) => void }) {
+function RecordList({ view, noun, choose }: { view: HeatView; noun: string; choose: (row: HeatRow) => void }) {
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(50);
   const rows = useMemo(() => view.filas.filter(r => normalizeName([r.nombre, r.calle, r.id, r.cercano?.name].join(" ")).includes(normalizeName(filter)))
     .sort((a, b) => view.escala === "inversion" ? 0 : (view.escala === "transporte" ? a.valor - b.valor : b.valor - a.valor) || (b.poblacion ?? 0) - (a.poblacion ?? 0)), [view, filter]);
   return <section className={styles.records}>
-    <input aria-label="Buscar registro" placeholder="Buscar por nombre o código" value={filter}
+    <input aria-label="Buscar en la lista" placeholder="Buscar por nombre o código" value={filter}
       onChange={e => { setFilter(e.target.value); setLimit(50); }} />
-    <p>{number.format(rows.length)} {view.escala === "inversion" ? "alternativas" : "registros"} · {view.unidad}
-      {view.escala === "inversion" && <>. Cada fila es una alternativa. No sumes sus resultados.</>}</p>
+    <p>{number.format(rows.length)} {view.escala === "inversion" ? "lugares posibles" : noun} · {view.unidad}
+      {view.escala === "inversion" && <>. Cada fila es una opción distinta. No sumes los resultados de varias filas.</>}</p>
     {rows.slice(0, limit).map(row => <button key={row.id} onClick={() => choose(row)}>
       <span>{row.puesto && "#" + number.format(row.puesto) + " · "}{row.nombre} <small>{row.calle} {row.id}</small>
         {!!row.puesto && row.puesto <= 10 && row.sensibilidad?.filter(s => s.puesto > 10).map(s =>
           <small key={s.minutos} className={styles.unstable}>Con {s.minutos} min baja al puesto {number.format(s.puesto)}</small>)}
-        {view.filtros.orden === "acceso" && row.nuevaCoberturaAlternativa !== undefined && <small>{view.filtros.modelo === "primaria" ? "Toda ASSE" : "Primer nivel"} · {number.format(row.nuevaCoberturaAlternativa)} con nueva cobertura</small>}
-        {view.filtros.orden === "acceso" && row.nuevasZonas?.length === 1 && <small>Nueva cobertura en una sola zona</small>}</span><b>{number.format(row.valor)}</b>
+        {view.filtros.orden === "acceso" && row.nuevaCoberturaAlternativa !== undefined && <small>Con {view.filtros.modelo === "primaria" ? "toda ASSE" : "solo primer nivel"} se sumarían {number.format(row.nuevaCoberturaAlternativa)}</small>}
+        {view.filtros.orden === "acceso" && row.nuevasZonas?.length === 1 && <small>Todas las personas que se sumarían viven en una sola zona</small>}</span><b>{number.format(row.valor)}</b>
     </button>)}
     {rows.length > limit && <button onClick={() => setLimit(limit + 50)}>Ver más</button>}
   </section>;
@@ -222,21 +226,21 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           {keys.map(id => <option key={id} value={id}>{heatLabels[id]}</option>)}
         </optgroup>)}
       </select>
-      {adjusted && adjusted.length > 0 && <p className={styles.warning} role="alert">Enlace incompatible. Revisá los valores ajustados de {adjusted.map(([k]) => k).join(", ")}.</p>}
+      {adjusted && adjusted.length > 0 && <p className={styles.warning} role="alert">Algunos valores del enlace no se podían usar y los cambiamos: {adjusted.map(([k]) => k).join(", ")}.</p>}
         {filters && inventory && <InvestmentControls base={(view.cobertura as {base?: FirstSite}).base}
           missing={(data as Urban).unmatched[inventory.clave]} filters={filters} inventory={inventory} change={change}
           showPoints={showPoints} setShowPoints={setShowPoints} />}
       {view && mapView && <><Legend view={list ? view : mapView} proposal={list ? undefined : row} />
         {investment ? (!row || list) && <InvestmentGuide view={view}/> : <div className={styles.about}>
           {key === "frecuencia" && !list ? <>
-            <p>En esta hora, <b>{number.format(view.filas.filter(stop => stop.valor > 0).length)} de {number.format(view.filas.length)} paradas</b> tienen servicio. Las zonas sin salidas quedan sin pintar.</p>
-            <small>Horario habitual del STM · {view.fecha}</small>
+            <p>En esta hora pasan ómnibus por <b>{number.format(view.filas.filter(stop => stop.valor > 0).length)} de {number.format(view.filas.length)} paradas</b>. Los cuadrados sin ómnibus quedan sin color.</p>
+            <small>Horario previsto del STM · {view.fecha}</small>
           </> : <><p>{view.detalle}</p>
-            {needsZones && <p>INE · Censo 2023 por zona. Sin ajustar al total barrial. Zonas sin datos suficientes quedan sin pintar.</p>}
-            <small>{view.fecha} · {number.format(view.filas.length)} registros</small></>}
+            {needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}
+            <small>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</small></>}
           <div>
             <a href={"/fuentes#calor-" + key}><CircleHelp size={15}/> Fuente y método</a>
-            <a href={path} download><ArrowDownToLine size={15}/> Datos</a>
+            <a href={path} download><ArrowDownToLine size={15}/> Descargar datos</a>
           </div>
         </div>}</>}
     </aside>
@@ -248,7 +252,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
         </button>}
         {failure ? <div className={styles.message} role="alert">No se pudieron cargar los datos. <button onClick={() => location.reload()}>Reintentar</button></div>
           : (!view || !geo?.data || (needsZones && !census?.data)) && <div className={styles.message} role="status">Cargando datos…</div>}
-        {view && list && <RecordList key={investment ? JSON.stringify(filters) : key} view={view} choose={showStop} />}
+        {view && list && <RecordList key={investment ? JSON.stringify(filters) : key} view={view} noun={rowNoun(key, needsZones)} choose={showStop} />}
         {view && row && !list && <section className={styles.info} data-investment={!!row.sitio} aria-label="Detalle del mapa">
           <button aria-label={row.sitio ? "Volver a explorar" : "Cerrar detalle"} onClick={() => select(null)}><X size={17}/></button>
           <h2>{row.puesto && "#" + number.format(row.puesto) + " · "}{row.nombre}</h2>
@@ -258,36 +262,36 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
             <div className={styles.stopList}>
               {row.paradas.map(stop => <button key={stop.id} onClick={() => showStop(stop)}>
                 <span>{stop.nombre}<small>Parada {stop.id}</small></span>
-                <b>{stop.valor} {stop.valor === 1 ? "salida" : "salidas"}</b>
+                <b>{stop.valor} ómnibus</b>
               </button>)}
             </div>
-          </> : key === "cambio" ? <><strong>{row.valor > 0 && "+"}{number.format(row.valor)} %</strong> entre censos</>
+          </> : key === "cambio" ? <><strong>{row.valor > 0 && "+"}{number.format(row.valor)} %</strong> entre 2011 y 2023</>
             : row.comparacion ? <><strong>{row.valor > 0 && "+"}{number.format(row.valor)}</strong> reclamos</>
-            : <><strong>{number.format(row.valor)}</strong> {key === "frecuencia" ? (row.valor === 1 ? "salida programada" : "salidas programadas") : view.unidad}</>}
+            : <><strong>{number.format(row.valor)}</strong> {key === "frecuencia" ? "ómnibus en esta hora" : view.unidad}</>}
           <UrbanDetails row={row} view={view}/>
           {row.sitio && !filters?.base && <button className={styles.release} onClick={() => {
             change({base: row.id}); select(null); setFocus(null); setList(true);
-          }}>Buscar un segundo sitio</button>}
+          }}>Buscar un segundo lugar</button>}
 
           {row.cercano && <p><b>{row.cercano.name}</b>{key === "paradas" && " · Parada " + row.cercano.id}</p>}
-          {row.lineas && <p>{row.lineas.length ? row.lineas.join(" · ") : "Sin líneas en este radio."}</p>}
+          {row.lineas && <p>{row.lineas.length ? row.lineas.join(" · ") : "No hay líneas a esta distancia."}</p>}
           {row.horas && <>
-            <p>Noche del {filters!.dia}. Elegí una hora para ver las salidas.</p>
+            <p>Noche del {filters!.dia}. Elegí una hora para ver los ómnibus.</p>
             <div className={styles.hours}>{nightHours.map(h => {
               const dia = h < 5 ? days[(days.indexOf(filters!.dia!) + 1) % 7] : filters!.dia!;
               const active = row.horas!.includes(h);
               return <button key={h} title={dia + " " + slot(h)} onClick={() => {
                 choose("frecuencia"); setOptions({ dia, hora: h }); select(row.id);
-              }}>{hour(h)} <b>{active ? "Con servicio" : "Sin servicio"}</b></button>;
+              }}>{hour(h)} <b>{active ? "Con ómnibus" : "Sin ómnibus"}</b></button>;
             })}</div>
           </>}
-          {row.censo2011 !== undefined && <p>2011 · {number.format(row.censo2011)} residentes<br/>2023 · {number.format(row.censo2023!)} residentes</p>}
-          {row.padrones && <p>{row.padrones} {row.padrones === 1 ? "padrón" : "padrones"} con avalúo</p>}
+          {row.censo2011 !== undefined && <p>2011 · {number.format(row.censo2011)} personas<br/>2023 · {number.format(row.censo2023!)} personas</p>}
+          {row.padrones && <p>{row.padrones} {row.padrones === 1 ? "terreno" : "terrenos"} con avalúo</p>}
           {row.metros && Object.entries(row.metros).map(([name, metres]) =>
             <p key={name}>{name} · {number.format(metres)} m {metres <= filters!.radio! && "✓"}</p>)}
-          {row.residentes !== undefined && <p>{number.format(row.residentes)} residentes · {number.format(row.superficieKm2!)} km²</p>}
+          {row.residentes !== undefined && <p>{number.format(row.residentes)} personas · {number.format(row.superficieKm2!)} km²</p>}
           {key === "frecuencia" && !row.paradas && <p>Parada {row.id} · {filters!.dia} {slot(index)}</p>}
-          {row.esquinas && !row.paradas && !row.horas && !row.cercano && <small>Celda {row.id}</small>}
+          {row.esquinas && !row.paradas && !row.horas && !row.cercano && <small>Cuadrado {row.id}</small>}
         </section>}
       </section>
       {view && filters && !investment && <div className={styles.controls}>
@@ -316,14 +320,14 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           <button aria-label="Siguiente" onClick={() => seek(index + 1)}><ChevronRight size={17}/></button>
           <output>{currentLabel}</output>
         </div>}
-        {(key === "servicios" || key === "lineas") && <>Radio {radii.map(r => <button key={r} aria-pressed={filters.radio === r}
+        {(key === "servicios" || key === "lineas") && <>Distancia {radii.map(r => <button key={r} aria-pressed={filters.radio === r}
           onClick={() => change({ radio: r })}>{r} m</button>)}</>}
         {key === "poblacion" && <>Censo {[2011, 2023].map(y => <button key={y} aria-pressed={filters.anio === y}
           onClick={() => change({ anio: y })}>{y}</button>)}</>}
-        {!timeline && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {key === "recoleccion" ? "posiciones" : key === "cambio" ? "barrios" : needsZones ? "zonas" : "celdas"}</span>}
+        {!timeline && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
       </div>}
       {view && !investment && <details className={styles.mobileAbout}><summary>Cómo se calcula · {view.fecha}</summary>
-        <p>{mapView?.detalle}</p>{needsZones && <p>INE 2023 por zona, sin ajuste al total barrial. Se omiten zonas sin datos suficientes.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>
+        <p>{mapView?.detalle}</p>{needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>
       </details>}
     </div>
   </main>;
