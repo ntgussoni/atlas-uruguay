@@ -46,7 +46,16 @@ export default function LayerCatalog({
     [layers, category, query],
   );
   return (
-    <Modal title="Agregar capas de registros" onClose={onClose}>
+    <Modal
+      title="Agregar capas de registros"
+      onClose={onClose}
+      footer={
+        <button className="catalog-done" onClick={onClose}>
+          Listo · {layers.filter((layer) => settings[layer.id]?.enabled).length}{" "}
+          seleccionadas
+        </button>
+      }
+    >
       <p className="modal-lead">
         Buscá entre {layers.length} capas de denuncias y reclamos.
       </p>
@@ -161,12 +170,6 @@ export default function LayerCatalog({
           No encontramos capas. Probá con otro término o categoría.
         </p>
       )}
-      <div className="catalog-done">
-        <button onClick={onClose}>
-          Listo · {layers.filter((layer) => settings[layer.id]?.enabled).length}{" "}
-          seleccionadas
-        </button>
-      </div>
     </Modal>
   );
 }

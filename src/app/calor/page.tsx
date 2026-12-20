@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import ExplorerNav from "@/components/explorer-nav";
 import HeatExplorer from "./heat-explorer";
 import styles from "./heat.module.css";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: "Mapas de calor de Montevideo · Atlas Uruguay",
+export const metadata: Metadata = pageMetadata({
+  title: "Mapas de calor de Montevideo",
   description: "Mirá en el mapa cuántos ómnibus pasan, cuánto vale el terreno, qué servicios quedan cerca, las denuncias, la recolección de basura y cuánta gente vive en cada barrio.",
-};
+  path: "/calor",
+});
 
 export default async function HeatPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;

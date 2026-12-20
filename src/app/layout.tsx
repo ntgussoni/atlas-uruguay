@@ -1,15 +1,60 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "@fontsource-variable/public-sans";
 import "@fontsource-variable/space-grotesk";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import { absoluteUrl, indexable, jsonLd, repositoryUrl, siteDescription, siteName, siteTagline, siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Atlas Uruguay · Datos abiertos de Montevideo",
-  description:
-    "Explorá delitos denunciados, reclamos y datos catastrales por barrio de Montevideo.",
-  robots: { index: false, follow: false },
+  metadataBase: new URL(siteUrl),
+  title: { default: `${siteName} · ${siteTagline}`, template: `%s · ${siteName}` },
+  description: siteDescription,
+  applicationName: siteName,
+  keywords: [
+    "Montevideo", "Uruguay", "datos abiertos", "barrios de Montevideo", "mapa de delitos",
+    "denuncias", "reclamos municipales", "seguridad", "ómnibus STM", "padrones", "catastro", "censo 2023",
+  ],
+  category: "datos abiertos",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    locale: "es_UY",
+    siteName,
+    url: "/",
+    title: `${siteName} · ${siteTagline}`,
+    description: siteDescription,
+  },
+  twitter: { card: "summary_large_image", title: `${siteName} · ${siteTagline}`, description: siteDescription },
+  robots: indexable
+    ? { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } }
+    : { index: false, follow: false },
+  formatDetection: { telephone: false, address: false, email: false },
+};
+
+export const viewport: Viewport = { themeColor: "#174FE4" };
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": absoluteUrl("/#website"),
+      url: absoluteUrl("/"),
+      name: siteName,
+      description: siteDescription,
+      inLanguage: "es-UY",
+      publisher: { "@id": absoluteUrl("/#organization") },
+    },
+    {
+      "@type": "Organization",
+      "@id": absoluteUrl("/#organization"),
+      name: siteName,
+      url: absoluteUrl("/"),
+      logo: absoluteUrl("/icon.svg"),
+      sameAs: [repositoryUrl],
+    },
+  ],
 };
 
 export default function RootLayout({
@@ -18,6 +63,7 @@ export default function RootLayout({
   return (
     <html lang="es-UY">
       <body>
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
         {children}
         <Script id="google-tag-manager-gtag" strategy="afterInteractive">
           {`window.dataLayer = window.dataLayer || [];
