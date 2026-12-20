@@ -39,6 +39,18 @@ class GTFSChecks(unittest.TestCase):
         self.assertEqual(geo["features"][0]["properties"]["lines"], ["522"])
         self.assertEqual(geo["features"][0]["geometry"]["coordinates"], [[-56.18, -34.9], [-56.19, -34.91]])
 
+    def test_regular_week_uses_clock_day_and_excludes_terminal_and_no_pickup(self):
+        calendar = [dict.fromkeys(gtfs.DAYS, "0")]
+        calendar[0].update(service_id="sun", sunday="1")
+        def departure(sequence, time, pickup="0"):
+            return dict(trip_id="t", stop_id="s", stop_sequence=str(sequence), departure_time=time, pickup_type=pickup)
+        rows = [departure(4, "25:15:00"), departure(1, "23:55:00"),
+                departure(3, "25:10:00"), departure(2, "24:05:00", "1")]
+        result = gtfs.weekly_schedule(calendar, {"t": "sun"}, {"s": {"id": "s"}}, rows)
+        counts = result["stops"][0]["departures"]
+        self.assertEqual(len(counts), 168)
+        self.assertEqual((counts[167], counts[1], sum(counts)), (1, 1, 2))
+
     def test_missing_required_table(self):
         with self.assertRaisesRegex(ValueError, "Falta shapes.txt"):
             self.build(missing="shapes.txt")

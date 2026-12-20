@@ -261,7 +261,9 @@ function NeighborhoodLayers({
       type: "circle",
       source: "context-points",
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.5, 14, 5],
+        "circle-radius": ["interpolate", ["linear"], ["zoom"],
+          10, ["case", ["==", ["get", "icon"], "charger"], 4.5, 2.5],
+          14, ["case", ["==", ["get", "icon"], "charger"], 7, 5]],
         "circle-color": ["get", "color"],
         "circle-stroke-color": "#ffffff",
         "circle-stroke-width": 0.7,
@@ -427,6 +429,7 @@ function NeighborhoodLayers({
   }, [selected, ready, geo, map, mapLib]);
 
   useEffect(() => {
+    setContextHover(null);
     if (ready && map?.getSource("context-points"))
       (map.getSource("context-points") as GeoJSONSource).setData(overlays);
   }, [map, ready, overlays]);

@@ -8,6 +8,31 @@ spec.loader.exec_module(services)
 
 
 class ServiceInventoryTest(unittest.TestCase):
+    def test_charger_locations_exclude_routes_and_preserve_access_and_connectors(self):
+        body = """<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+            <Placemark><LineString><coordinates>-56.1,-34.9 -56.2,-34.9</coordinates></LineString></Placemark>
+            <Placemark><ExtendedData><Data name="Departamento"><value>Rocha</value></Data></ExtendedData></Placemark>
+            <Placemark><name>Estación</name><description>unpublished HTML</description><ExtendedData>
+            <Data name="Departamento"><value>Montevideo</value></Data>
+            <Data name="Direccion"><value>Calle 1</value></Data>
+            <Data name="Uso exclusivo para taxis"><value>Uso exclusivo para taxis</value></Data>
+            <Data name="Tipo"><value>AC Tipo 2 - 22 kW
+            CC CCS2 - 50 kW</value></Data>
+            <Data name="Potencia"><value>22 kW, 50 kW</value></Data>
+            <Data name="Tiene Cable"><value>Si</value></Data></ExtendedData>
+            <Point><coordinates>-56.18,-34.9,0</coordinates></Point></Placemark></Document></kml>""".encode()
+        row, = services.charger_rows(body, "#097866")
+        props = row["properties"]
+        self.assertEqual(row["geometry"]["coordinates"], [-56.18, -34.9])
+        self.assertEqual(props["connectors"], ["AC Tipo 2 - 22 kW", "CC CCS2 - 50 kW"])
+        self.assertEqual(props["power"], "22 kW, 50 kW")
+        self.assertEqual(props["kind"], "Uso exclusivo para taxis")
+        self.assertIn(props["kind"], props["detail"])
+        self.assertNotIn("unpublished HTML", str(row))
+        for invalid in [body.replace(b"-56.18", b"nan"), body.replace(b">Uso exclusivo para taxis<", b"><")]:
+            with self.assertRaises(ValueError):
+                services.charger_rows(invalid, "#097866")
+
     def test_utu_preserves_annexes_of_one_centre_and_excludes_other_departments(self):
         body = ("ruee,cod_reparticion,nom_reparticion,nom_centro,tipo_reparticion,depto,long,lat,calle,no_puerta\n"
                 "123,1,Escuela,Escuela,SEDE CENTRAL,MONTEVIDEO,-56.18,-34.9,Calle,10\n"

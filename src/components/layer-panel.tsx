@@ -282,6 +282,13 @@ export default function LayerPanel(props: Props) {
                 checked={overlayIds.includes(overlay.id)}
                 onClick={() => props.onOverlay(overlay.id)}
               />
+              {overlay.id === "ev-chargers" && overlayIds.includes(overlay.id) && (
+                <p className="panel-intro">
+                  El mapa del MIEM es parcial e incluye puntos exclusivos para taxis.
+                  Consultá la disponibilidad en tiempo real en{" "}
+                  <a href="https://www.ute.com.uy/ute-mueve" target="_blank" rel="noreferrer">UTE Mueve</a>.
+                </p>
+              )}
               {overlay.id === busStopsOverlayId && !props.liveEnabled && !props.routesEnabled &&
                 overlayIds.includes(overlay.id) && (
                   <label className="panel-bus-filter">

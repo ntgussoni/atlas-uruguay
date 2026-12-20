@@ -3,6 +3,7 @@ export const contextMarkerLayers = ["context-symbols", "context-markers"];
 
 export type DatasetIconName =
   | "bus"
+  | "charger"
   | "trash"
   | "collection"
   | "recycle"
@@ -56,6 +57,7 @@ const pointIcons: Record<string, DatasetIconName> = {
   recycling: "recycle",
   rain: "rain",
   "bus-stops": "bus",
+  "ev-chargers": "charger",
   "public-spaces": "bench",
   "health-centers": "health",
   schools: "school",

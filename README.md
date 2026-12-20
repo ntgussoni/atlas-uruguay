@@ -63,6 +63,75 @@ Connect a Streamable HTTP MCP client to `https://atlas-uruguay.vercel.app/mcp`. 
 
 The scheduled refresh runs `python3 scripts/build-explorer.py` after updating Hechos. It writes `/data/catalog.json` and `/data/graph.json`, including hashes of the public inputs. The same command reproduces both files from any complete checked-in snapshot.
 
+## Mapas de calor
+
+Open [Mapas de calor](/src/app/calor/page.tsx) at `/calor`. The current map and filters stay in the URL. Click a feature for details, or search the list and choose a record to center the map. Colors represent bands with fixed lower bounds for each metric across playback.
+
+| Map | Measurement | Filters for `consultar_calor` |
+| --- | --- | --- |
+| `tendencias` | Difference in SUR reports for the same months a year apart, city total and months with increases | `indicador`, ending `mes`, `meses` (3, 6, 12) |
+| `transporte` | Maximum hourly departures at any one stop within 400 m, compared with Monday 08:00 | `dia`, `hora` |
+| `brechas` | Number of selected access gaps, each weighted equally | `dia`, `hora`, `factores` (array of frecuencia, salud, educacion, caif, espacios, reciclaje) |
+| `caminata` | Number of categories within 15 minutes by street network | Single snapshot |
+| `inversion` | Rank first or additional sites by geographic coverage, shorter trips, or capped savings | `servicio` (paradas, salud, educacion, caif, espacios, reciclaje, policia, bomberos, genero, escuelas, liceos, utu, docentes, cargadores, contenedores), `modelo`, `minutos`, `orden`, `ahorro` |
+| `frecuencia` | Scheduled departures per stop and local clock hour | `dia` from `lunes` to `domingo`, `hora` from 0 to 23, `vista` of `paradas` (default) or `zonas` |
+| `suelo` | Median of fiscal land value in UYU divided by cadastral area in m² for verified common parcels | Single snapshot |
+| `servicios` | Number of service categories within a straight-line radius of a cell center | `radio` of 400, 800 or 1200 meters |
+| `delitos` | Reported offenses by neighborhood and month of occurrence | `indicador` from the crime profiles and `mes` in YYYY-MM |
+| `recoleccion` | Days since recorded collection at the snapshot time, by route and position | Single snapshot |
+| `poblacion` | Census residents divided by total neighborhood area in km² | `anio` of 2011 or 2023 |
+| `cambio` | Population change from 2011 to 2023 as a percentage of 2011 residents | Both censuses |
+| `reclamos` | Municipal reports by neighborhood and month of submission | `indicador` from the SUR profiles and `mes` in YYYY-MM |
+| `nocturno` | Number of hourly intervals with at least one scheduled departure in a 400 m square from 22:00 to 04:59 the next day | `dia` when the night begins |
+| `lineas` | Distinct STM lines at any stop within a straight-line radius of a 250 m cell center | `radio` of 400, 800 or 1200 meters |
+| `paradas`, `salud`, `educacion`, `caif`, `espacios`, `reciclaje` | Straight-line distance in meters to the closest point of the selected inventory, including its identifier, name and coordinates | Single snapshot per inventory |
+
+For municipal complaints, zero has its own color. The six other bands start at 1 and at the 20th, 40th, 65th, 85th and 97th percentiles of positive neighborhood-month counts for the selected indicator. Tied lower bounds advance to the next integer. Each indicator keeps a fixed scale across its timeline.
+
+The bus overview groups stops into fixed squares approximately 400 m across, using degree lengths at Montevideo’s latitude. A square shows the largest departure count at any one stop, so a bus passing several stops is never summed across the square. Select a square to inspect all its stops. The map hides zero-service squares. The list and MCP keep zero counts.
+
+Discover the 21 `calor-*` entries with `listar_fuentes`. Call `consultar_calor` with e.g. `{"mapa":"frecuencia","dia":"domingo","hora":22,"limite":10}`. Each response includes the underlying file, coverage, units, thresholds and paginated records. Use `siguiente` as the next `offset`. The same function computes the values on the map and in MCP.
+
+Run `python3 scripts/build-heatmaps.py` before building the catalog and profiles when parcel, service or boundary files change. The regular refresh does this automatically. The land and access grids use 250 m squares in EPSG:32721. The cell ID encodes its southwest corner in meters. Neighborhood labels follow the cell center. Land values use parcel bounding-box midpoints and omit cells without verified observations. They represent fiscal assessments, excluding improvements. Access uses the nearest published point for transit, ASSE, schools/liceos/UTU, CAIF, public spaces and recycling. Distances are rounded to 0.1 m and ignore walking routes, capacity and hours. Only centers inside the published neighborhoods are sampled for access. In `access.json`, the `nearest` indexes refer to `places` in the same category order as `metres`. Each `lineBands` array adds the lines first reached at the corresponding radius in `lineRadii`. The reach calculation uses the STM stop inventory independently of the schedule.
+
+### Brechas urbanas
+
+Open `/calor?mapa=brechas`. The optional string `zona` in the URL or MCP selects a census zone by CODCOMP, or a neighborhood ID for `tendencias`. For example, `{"mapa":"inversion","servicio":"salud","zona":"0118111005"}` retrieves one proposed ASSE site with its coordinates, population gain and newly reached zones. Trend colors show absolute changes. Percentage change is null when the reference count is zero. Reporting patterns and repeat reports affect these counts.
+
+In **Dónde invertir**, hover to preview added coverage, click or tap to pin it, and press Escape or close the card to resume exploring. Only pinned selections update the share URL. Under Ajustes, enable navy icons for existing connected sites. The initial view shows the service and goal, with the current time and travel mode in the settings summary. Zoom in to separate nearby icons. Use `consultar_calor` with `{"mapa":"inversion","servicio":"bomberos","vista":"puntos"}` to page through those sites. The scenario response includes source IDs, connected counts and reference dates under `cobertura.inventario`. Police and fire scenarios default to a simplified vehicle network. The walking version remains available. Emergency response, staffing, demand and jurisdiction are outside the model. EV locations exclude taxi-only stations, and container locations exclude entries flagged as inactive. In `urban.json`, `sources` lists the inventories in the order of the `metres` array. The first six entries match the categories used in the separate door-to-door walking distances in `doorMetres`. `inventory` groups connected records by source as [id, name, longitude, latitude].
+
+Run `python3 scripts/urban.py` after building the heatmaps and before rebuilding the catalog and profiles. Use `--offline` to read cached WFS responses, or `--reuse-public` to regenerate the model from the published inputs. The script publishes [INE census zones](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/4066deb1-cd58-4b37-a898-e66f310ea806) (credit INE) and [IM street axes](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/14264354-5ed5-4ecf-86e8-7d2188af59bc) (IM resolution 640/10) in WGS84. Use `extraer_dataset` with `urban-census` or `urban-streets` to page through those inputs. The catalog records download timestamps, WFS URLs and upstream hashes. `urban.json` includes the hashes of the normalized inputs, inventory dates and GTFS provenance.
+
+Each zone uses a single interior point and the published POB_TOT_23 count. The zone totals differ from the neighborhood census series and are kept separate. Service counts use a regular GTFS week and straight-line distances in EPSG:32721. The transport summary flags fewer than three departures and shows how many of those residents had six or more on Monday at 08:00. The combined view flags fewer than six departures and one gap for each chosen service over 15 minutes away. This measures proximity across all ages, without testing personal eligibility, trip direction or service capacity.
+
+Walking estimates use shortest paths on bidirectional street centerlines joined at common endpoints (0.1 m precision). The model excludes national highways, planned roads, exclusive lanes and non-city axes. Origin and destination connectors to the closest street are straight and capped at 200 m. Only the main connected component is used. `matched` gives connected and total destinations by category. Blank areas can represent zones with zero recorded population or missing connections. Times round up at 80 m/min. Crossings, accessibility, sidewalks and opening hours remain unverified. For each candidate site on the street nearest the zone point, `nearby` lists indexes into `zones` reached within 1,200 m. For each `nearby` index, `walkMetres` stores the corresponding distance from the residential zone to the simulated street point, rounded up to whole meters like the existing service distances. The vehicle variant in `urban-drive.json` uses `roadMetres` within 2,000 m, excludes pedestrian-only axes and paths, and snaps sites separately. It assumes 24 km/h on bidirectional streets, without one-way rules, congestion, incident demand or dispatch delays. These are exploratory travel estimates. All thresholds and speeds are Atlas assumptions.
+
+#### Investment scenarios
+
+Both the share URL and `consultar_calor` accept `minutos` (1–15 walking or 1–5 driving), `ahorro` (minimum improvement of 1–5 minutes, initially 1), `modelo` and `orden`. The first visit to a service uses the defaults below. Use `modelo=general&minutos=15` to recreate the original walking radius.
+
+| Service | Initial limit | Reference inventory |
+| --- | --- | --- |
+| Containers | 3 min | Locations with no declared inactivity |
+| Recycling | 5 min | Dry recycling inventory |
+| Bus stops | 5 min | `lunes8` or `domingo22` requires six scheduled departures in the selected hour across all lines at a stop. The proposed stop is assumed to qualify. `general` includes all connected stops. |
+| CAIF, primary schools, combined education, public spaces | 10 min | All residents, without age or eligibility filters |
+| ASSE | 15 min | `general` uses all listed ASSE sites by default, including specialized services. Select `primaria` to restrict the comparison to first-level sites and exclude names containing PPL. |
+| Secondary schools, UTU, teacher training, gender and domestic violence units | 15 min | Connected inventory |
+| Police, fire, public chargers | 5 min | `vehiculo` by default, `general` for walking |
+
+In investment scenarios, existing and proposed destinations both start on their projected street, keeping only the residential connector. National routes are included for vehicles. A proposed point represents a search area with an approximate street name, without checking land availability. The model uses the listed inventories within the study area, so missing providers or border effects can inflate gaps. Use `vista=excluidos` for omitted records, distance to the street in meters and reason. Each network has a revision derived from its inputs and the routing and scoring source files. Rebuild both networks after changing either file.
+
+Use `base` with a connected zone ID to fix a first site. The second site's baseline is the shorter of the existing and first-site journeys. `solapamiento` counts newly covered residents common to the two standalone proposals. `totalCombinado` counts their union. The ordering is conditional on the chosen first site. It does not optimize the pair globally. Each row's `sensibilidad` shows value and rank one minute either side where available. Ties share rank and use zone code for display order. Health rows also report `nuevaCoberturaAlternativa` for the other ASSE reference, keeping the proposed site and cutoff fixed.
+
+The walking file's `variants` field identifies the extra distance columns and connected IDs for filtered reference inventories. For both networks, the selected cutoff defines the proposed catchment. `alcance` equals `nuevoAcceso` plus `conAccesoPrevio`. The ranking and green highlights follow the selected measure.
+
+- `orden=acceso` counts residents crossing from above the limit to at or below it.
+- `orden=mejora` counts already covered residents saving at least `ahorro` minutes.
+- `orden=tiempo` sums positive distance reductions (prior journey capped at 1,200 m walking or 2,000 m driving) times residents divided by meters per minute, including newly reached residents. This assumes one one-way journey each. It is not a forecast of trips per day.
+
+MCP returns `valor` for the chosen measure and all three separate values, sorted descending before paging. Without a base, each candidate is independent. Counts from different candidate sites can overlap. Census populations include all ages even for services such as CAIF. Small differences may fall within the positional uncertainty of representative zone points.
+
 ## Neighborhood profiles and comparison
 
 [Barrios](https://atlas-uruguay.vercel.app/barrios) gives each of the 62 statistical neighborhoods a shareable profile. [Comparar](https://atlas-uruguay.vercel.app/comparar) compares up to three neighborhoods with the total of the same 62 neighborhoods. Each series shows its covered months and uses those exact months for the previous-year and city comparisons. Rates use the census population for the selected year. The city rate divides the sum of records by the sum of residents. The [method page](https://atlas-uruguay.vercel.app/barrios/metodo) has the formula, source files and their SHA-256 hashes. The UI offers CSV for series and inventories.
@@ -103,6 +172,7 @@ The map also offers dated context markers, independent of the historical period 
 - **9,705 route/position collection records**, using the latest downloaded source snapshot (11 December 2026 08:00). The value is days since a recorded collection; 3+ days is colored orange for exploration, not asserted to violate a collection schedule. It is not a map of individual truck movements.
 - **835 dry recycling reception points**, without verified opening hours or public-access guarantees.
 - **16 rainfall stations**, latest validated observation per station; values are not summed or interpolated and are not flood warnings.
+- **EV charging locations** from the UTE Ruta Eléctrica map embedded on [MIEM’s charging network page](https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga). The [GeoJSON](public/data/ev-chargers.geojson) counts one point per Montevideo site and excludes driving routes. It preserves the published power and connector descriptions, including multi-connector stations. Coverage is partial. The date is the retrieval date, and live availability is unknown. The map export specifies no reuse license. Use MCP `extraer_dataset` with `{"fuente":"ev-chargers","acceso":"publico"}` for public access, `"taxis"` for taxi-only locations, or omit `acceso` for both. The Transporte profiles show neighborhood totals by access.
 - **4,923 urban STM bus stops linked to 142 lines** in the initial snapshot. Enable them under **Capas → Lugares y límites**, filter by line, or search for a stop by street name or code. Each stop lists the lines in the official inventory and links to Cómo Ir for arrivals and schedules.
 
 Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every overlay's actual source timestamp or fetch date is visible in the sidebar and source dialog. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
@@ -116,6 +186,10 @@ Additional source URLs:
 - Bus stops and line membership: [Intendencia's open transit catalogue](https://ckan.montevideo.gub.uy/dataset/transporte-colectivo-paradas-puntos-de-control-y-recorridos-de-omnibus). `scripts/ingest-transit.py` joins the official WFS inventory `imm:v_uptu_ubic_paradas_con_horarios_fid` with `imm:v_uptu_paradas` using `cod_ubic_parada` and deduplicates line labels per stop. The displayed date is the WFS query date. The weekly refresh validates coverage before publishing the point file.
 
 These are municipal open-data sources. The point datasets remain separate from crime and service-report counts; no nearby report is asserted to identify a specific physical container.
+
+### Charger availability
+
+Atlas uses the dated UTE inventory published by MIEM and links to [UTE Mueve](https://www.ute.com.uy/ute-mueve) for live availability. For a live integration, request a documented feed and explicit caching and redistribution terms from UTE or MIEM, including for the public MCP. [UTE's public information channel](https://www.ute.com.uy/institucional/ute/transparencia) accepts requests for existing documentation.
 
 ### Official STM GTFS and live buses
 
@@ -141,7 +215,7 @@ python3 scripts/ingest-gtfs.py --offline
 python3 scripts/ingest-gtfs.py --archive /path/to/google_transit.zip
 ```
 
-The importer validates CSV headers, route/trip/stop references, shape coordinates and sequences before publishing `public/data/gtfs.json` (routes, stops, counts, input hash and compilation time) and `gtfs-routes.geojson` (shapes linked to lines). It preserves the publisher, version and published validity window from `feed_info.txt` when present. The original ZIP, including `stop_times.txt` and service calendars, stays in the ignored `.data-cache/stm-gtfs.zip`; Atlas does not yet calculate departures from those schedules. Compilation time is not an observation date or a claim that a scheduled bus is circulating. `python3 scripts/refresh.py --gtfs` includes authenticated GTFS ingestion in the regular refresh; it remains opt-in so missing credentials do not interrupt existing public sources. Check the API's terms before redistributing its data; the catalog links the official documentation without assuming the WFS open-data license also covers the API.
+The importer validates CSV headers, route/trip/stop references, shape coordinates and sequences before publishing `public/data/gtfs.json` (routes, stops, counts, input hash and compilation time) and `gtfs-routes.geojson` (shapes linked to lines). It preserves the publisher, version and published validity window from `feed_info.txt` when present. The original ZIP, including `stop_times.txt` and service calendars, stays in the ignored `.data-cache/stm-gtfs.zip`. The importer writes `frequency.json` with 168 hourly departure counts per stop starting Monday at midnight, the service calendar, feed validity and archive hash. The regular week uses the weekday flags in `calendar.txt`, rolls times after midnight into the following weekday, and excludes final stops and stops where pickup is forbidden. Holiday exceptions and live delays are outside this model. Compilation time is not an observation date or a claim that a scheduled bus is circulating. `python3 scripts/refresh.py --gtfs` includes authenticated GTFS ingestion in the regular refresh; it remains opt-in so missing credentials do not interrupt existing public sources. Check the API's terms before redistributing its data; the catalog links the official documentation without assuming the WFS open-data license also covers the API.
 
 ### Education, CAIF and emergency-service locations
 
@@ -162,7 +236,7 @@ These are official records classified as Montevideo by their publishers. Each UT
 
 `scripts/ingest-services.py` verifies the ANEP and Ministerio del Interior catalog entries, pinned resource IDs and Uruguay open-data license before importing CSV/KML location records. CAIF comes from the [public SIG MIDES layer hosted by MVOT](https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/2); its date is the source's `FECHAACTUA`, parsed as day-month-year. The service does not declare a reuse license, so Atlas records `license: null` and the attribution and unspecified terms explicitly. The source catalog preserves original resource URLs, SHA-256 hashes, reference dates and separate download times. Only institution names, location/type and street addresses are published.
 
-Run `python3 scripts/ingest-services.py`, then `python3 scripts/build-explorer.py` and `python3 scripts/build-profiles.py`; the regular refresh includes these steps. Use `--offline` to reproduce cached downloads. To request a newer release locally, remove the corresponding `services-*` files from the ignored data cache before rerunning. The scheduled job uses a fresh checkout. Through MCP, discover these IDs with `listar_fuentes`, then use e.g. `extraer_dataset` with `fuente: "schools"`, `offset` and `limite`. The response contains the same GeoJSON records as the map, plus source metadata and the bulk file path. `consultar_fichas` with `tema: "educacion"` exposes the education and care topic and the same neighborhood inventories.
+Run `python3 scripts/ingest-services.py`, then `python3 scripts/build-heatmaps.py`, `python3 scripts/urban.py --reuse-public`, `python3 scripts/build-explorer.py` and `python3 scripts/build-profiles.py`; the regular refresh includes these steps. Use `--offline` to reproduce cached downloads. To request a newer release locally, remove the corresponding `services-*` files from the ignored data cache before rerunning. The scheduled job uses a fresh checkout. Through MCP, discover these IDs with `listar_fuentes`, then use e.g. `extraer_dataset` with `fuente: "schools"`, `offset` and `limite`. The response contains the same GeoJSON records as the map, plus source metadata and the bulk file path. `consultar_fichas` with `tema: "educacion"` exposes the education and care topic and the same neighborhood inventories.
 
 ### Population denominators
 

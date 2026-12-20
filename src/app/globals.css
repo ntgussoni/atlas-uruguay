@@ -1641,7 +1641,7 @@ select {
   border-radius: 7px;
   font-size: 12px;
 }
-@media (max-width: 1190px) {
+@media (max-width: 1360px) {
   .map-header-actions :is(a, button) > span { display: none; }
 }
 @media (max-width: 1000px) {
@@ -2663,4 +2663,25 @@ select {
   background: rgba(255, 255, 255, .96);
   color: #15555c;
   font-size: 12px;
+}
+
+
+@media (max-width: 780px) {
+  .explorer-header nav { flex-wrap: wrap; white-space: nowrap; justify-content: flex-end; }
+  .explorer-header nav a[href="/calor"] span { display: none; }
+  .explorer-header nav a[href="/calor"]::first-letter { text-transform: uppercase; }
+  .explorer-header nav a { padding-inline: 5px; }
+  .explorer-home { flex-shrink: 0; }
+}
+@media (max-width: 540px) {
+  .map-header .map-brand > span { display: none; }
+}
+@media (max-width: 420px) {
+  .map-header-actions { gap: 1px; }
+  .map-header-actions :is(a, button) { padding-inline: 5px; }
+}
+@media (max-width: 410px) {
+  .explorer-header { gap: 3px; padding-inline: 6px; }
+  .explorer-header nav a { font-size: 12px; padding-inline: 4px; }
+  .explorer-home img { width: 27px; height: 27px; }
 }

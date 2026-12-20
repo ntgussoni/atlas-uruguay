@@ -37,8 +37,8 @@ describe("neighborhood profile calculations", () => {
     }
   });
 
-  it("preserves every located space or ASSE record in its category subtotal", () => {
-    for (const id of ["public-spaces", "health-centers"]) {
+  it("preserves each categorized inventory in its neighborhood subtotals", () => {
+    for (const id of ["public-spaces", "health-centers", "ev-chargers"]) {
       const item = profiles.snapshots.find((snapshot) => snapshot.id === id)!;
       expect(item.breakdown.length).toBeGreaterThan(1);
       expect(item.breakdown.reduce((sum, part) => sum + part.total, 0)).toBe(item.total);

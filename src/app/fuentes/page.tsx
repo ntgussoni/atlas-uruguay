@@ -42,6 +42,7 @@ export default async function SourcesPage() {
               </dl>
               <div className={styles.links}>
                 <a className="explorer-link" href={source.url} target="_blank" rel="noreferrer">Abrir fuente <ArrowUpRight size={15} /></a>
+                {source.id === "calor-inversion" && <a className="explorer-link" href={source.resourceUrl} download><ArrowDownToLine size={15} /> Red vehicular</a>}
                 {source.file && <a className="explorer-link" href={source.file} download><ArrowDownToLine size={15} /> {source.file.endsWith("manifest.json") ? "Descargar índice" : "Descargar datos"}</a>}
               </div>
             </li>
@@ -70,6 +71,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
+                <li><code>consultar_calor</code> Brechas urbanas, recorridos a pie, simulación de cobertura con umbrales y ahorro de tiempo, tendencias de reclamos, frecuencia, servicio nocturno, líneas cercanas, distancias a servicios, avalúos, reclamos y denuncias por mes, recolección, densidad y cambio de población.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
                 <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>
               </ul>

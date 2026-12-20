@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { facilities, investmentImpact, urbanView, type Urban, type Zone } from "./urban";
+import { heatKeys, heatGroups, type HeatRow } from "./heatmaps";
 import type { ActionData } from "./action";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
@@ -92,6 +94,34 @@ describe("public STM data through an MCP client", () => {
 describe("public neighborhood profiles through an MCP client", () => {
   const profiles: ProfileData = JSON.parse(readFileSync("public/data/profiles.json", "utf8"));
 
+  it("discovers MIEM charging sites and filters the map records by access before pagination", async () => {
+    const id = "ev-chargers";
+    const inventory = JSON.parse(readFileSync("public/data/ev-chargers.geojson", "utf8"));
+    const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+    const source = { id, publisher: "MIEM · UTE", file: "/data/ev-chargers.geojson", url: inventory.sourceUrl,
+      resourceUrl: inventory.resourceUrl, fetchedAt: inventory.fetchedAt, date: inventory.observedAt,
+      sha256: inventory.sha256, license: null, reuseTerms: inventory.reuseTerms };
+    expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([expect.objectContaining(source)]) });
+    const all = await client.callTool({ name: "extraer_dataset", arguments: { fuente: id, limite: 50 } });
+    expect(all.structuredContent).toMatchObject({ fuente: source, unidad: "ubicaciones", potencia: "kW",
+      total: inventory.features.length, filas: inventory.features.slice(0, 50) });
+    const snapshot = profiles.snapshots.find((item) => item.id === id)!;
+    expect(snapshot.total + snapshot.unmatched!).toBe(inventory.features.length);
+    for (const [acceso, kind] of [["publico", "Público"], ["taxis", "Uso exclusivo para taxis"]]) {
+      const expected = inventory.features.filter((f: { properties: { kind: string } }) => f.properties.kind === kind);
+      expect(expected.length).toBeGreaterThan(0);
+      const page = await client.callTool({ name: "extraer_dataset", arguments: {
+        fuente: id, acceso, offset: expected.length - 1, limite: 1,
+      } });
+      expect(page.structuredContent).toMatchObject({ acceso, filas: [expected.at(-1)], total: expected.length, siguiente: null });
+    }
+    const area = profiles.areas.find((a) => snapshot.values[a.id] > 0)!;
+    const response = await client.callTool({ name: "consultar_fichas", arguments: {
+      barrios: [area.slug], indicador: id, tema: "transporte",
+    } });
+    expect(response.structuredContent).toMatchObject({ fichas: [{ inventarios: [snapshotForArea(snapshot, area.id)] }] });
+  });
+
   it("discovers the profile data, new layers and all neighborhood profiles", async () => {
     const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
     expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([
@@ -159,5 +189,367 @@ describe("public education, care and emergency-service inventories", () => {
     const directory = await client.callTool({ name: "consultar_fichas", arguments: { indicador: id } });
     expect(directory.isError).not.toBe(true);
     expect(directory.structuredContent).toMatchObject({ indicadores: [expect.objectContaining({ id, source: id })] });
+  });
+});
+
+describe("heatmaps through a read-only MCP client", () => {
+  const read = (file: string) => JSON.parse(readFileSync("public/data/" + file, "utf8"));
+  const request = (mapa: string, filters: Record<string, string | number> = {}) =>
+    client.callTool({ name: "consultar_calor", arguments: { mapa, limite: 1, ...filters } });
+
+  it("discovers all heatmaps and retrieves the same rows via both tools", async () => {
+    const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+    expect(Object.values(heatGroups).flat().sort()).toEqual([...heatKeys].sort());
+    for (const mapa of heatKeys) {
+      const fuente = "calor-" + mapa;
+      expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([expect.objectContaining({
+        id: fuente, reuseTerms: expect.any(String), file: expect.any(String),
+      })]) });
+      const first = await request(mapa);
+      expect(first.structuredContent).toMatchObject({ mapa, siguiente: 1, unidad: expect.any(String) });
+      const bulk = await client.callTool({ name: "extraer_dataset", arguments: { fuente, limite: 1 } });
+      expect(bulk.structuredContent).toEqual(first.structuredContent);
+    }
+  });
+
+  it("retrieves the two spatial sources through the catalog and paged exports", async () => {
+    const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+    for (const fuente of ["urban-census", "urban-streets"]) {
+      const inventory = read(fuente + ".geojson");
+      const source = { id: fuente, fetchedAt: inventory.fetchedAt, sha256: inventory.sha256, reuseTerms: expect.any(String) };
+      expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([expect.objectContaining(source)]) });
+      const result = await client.callTool({ name: "extraer_dataset", arguments: { fuente, offset: 2, limite: 1 } });
+      expect(result.structuredContent).toMatchObject({ fuente: source, filas: [inventory.features[2]], total: inventory.features.length });
+    }
+  });
+
+  it("compares the same months a year apart and refuses incomplete windows", async () => {
+    const profiles = read("profiles.json") as ProfileData;
+    const series = profiles.reports.find(r => r.id === "lighting")!;
+    const index = profiles.areas.findIndex(a => a.name === "La Paloma Tomkinson");
+    const values = series.values[profiles.areas[index].id];
+    for (const meses of [3, 6, 12]) {
+      const sum = (arr: number[]) => arr.reduce((n, v) => n + v, 0);
+      const anterior = sum(values.slice(-12 - meses, -12)), actual = sum(values.slice(-meses));
+      expect((await request("tendencias", { meses, offset: index })).structuredContent).toMatchObject({
+        filas: [{ valor: actual - anterior, comparacion: { anterior, actual } }],
+      });
+      expect((await request("tendencias", { meses, mes: series.periods[10 + meses] })).isError).toBe(true);
+    }
+  });
+
+  it("matches the population, hourly service, gaps and incremental service catchment for one zone", async () => {
+    const { zones } = read("urban.json") as import("./urban").Urban;
+    const zone = zones.find(z => z.population && z.metres && z.metres[1] > 1200)!;
+    const offset = zones.filter(z => z.population && z.metres).indexOf(zone);
+    const transit = await request("transporte", { hora: 3, dia: "sábado", offset: zones.filter(z => z.population).indexOf(zone) });
+    expect(transit.structuredContent).toMatchObject({ filas: [{ id: zone.id, valor: zone.departures[123], poblacion: zone.population }] });
+    const combined = await client.callTool({ name: "consultar_calor", arguments: {
+      mapa: "brechas", factores: ["salud", "frecuencia"], dia: "sábado", hora: 3, offset, limite: 1,
+    } });
+    expect(combined.structuredContent).toMatchObject({ filas: [{ id: zone.id, valor: 1 + Number(zone.departures[123] < 6) }] });
+    expect((await request("caminata", { offset })).structuredContent).toMatchObject({
+      filas: [{ id: zone.id, valor: zone.doorMetres!.slice(0, 6).filter(m => m <= 1200).length }],
+    });
+    const gain = zone.nearby.map(i => zones[i]).filter(z => z.metres![1] > 1200);
+    const simulated = await request("inversion", { servicio: "salud", modelo: "general", zona: zone.id });
+    expect(simulated.structuredContent).toMatchObject({ filas: [{ id: zone.id, nuevasZonas: gain.map(z => z.id),
+      valor: gain.reduce((n, z) => n + z.population, 0) }] });
+    const single = await request("inversion", { servicio: "salud", modelo: "general", zona: zone.id });
+    expect(single.structuredContent).toMatchObject({ total: 1, filas: [{ id: zone.id, sitio: zone.site }] });
+    expect((await request("inversion", { hora: 1 })).isError).toBe(true);
+  });
+
+  it("publishes connected sites and simulates each service from the same public inventory", async () => {
+    const data = read("urban.json") as import("./urban").Urban;
+    const zone = data.zones.find(z => z.metres && z.nearby.length > 10)!;
+    for (const [servicio, fuente] of Object.entries({
+      policia: "police-stations", bomberos: "fire-stations", genero: "domestic-violence-units",
+      escuelas: "schools", liceos: "high-schools", utu: "utu", docentes: "teacher-training",
+      cargadores: "ev-chargers", contenedores: "containers",
+    })) {
+      const inventory = read(fuente + ".geojson");
+      const [id, nombre, ...coordenadas] = data.inventory[fuente][0];
+      const record = inventory.features.find((f: {properties: {assetId: string}}) => f.properties.assetId === id);
+      expect(record.geometry.coordinates).toEqual(coordenadas);
+      const points = await request("inversion", { servicio, modelo: "general", vista: "puntos" });
+      expect(points.structuredContent).toMatchObject({ total: data.matched[servicio][0],
+        fecha: data.dates[fuente], filas: [{ id, nombre, fuente, coordenadas }] });
+      const i = Object.keys(data.sources).indexOf(servicio);
+      const gain = zone.nearby.map(j => data.zones[j]).filter(z => z.metres![i] > 1200);
+      const model = await request("inversion", { servicio, modelo: "general", minutos: 15, zona: zone.id });
+      expect(model.structuredContent).toMatchObject({ filas: [{ minutosActuales: Math.ceil(zone.metres![i] / 80),
+        valor: gain.reduce((n, z) => n + z.population, 0), nuevasZonas: gain.map(z => z.id) }] });
+    }
+    expect((await request("inversion", { vista: "paradas" })).isError).toBe(true);
+    expect((await request("frecuencia", { vista: "puntos" })).isError).toBe(true);
+  });
+
+  it("keeps crossing the 15 minute threshold separate from savings for already served residents", () => {
+    const prior = [1201, 1200, 1200, 1000, 50, 1300];
+    const zones = prior.map((metres, i) => ({ population: 2 ** i, metres: [metres], id: String(i) })) as Zone[];
+    const candidate = { nearby: [0, 1, 2, 3, 4, 5], walkMetres: [1200, 1120, 1121, 1000, 90, 1201] } as Zone;
+    expect(investmentImpact(candidate, zones, 0)).toMatchObject({
+      alcance: 31, valor: 1, nuevoAcceso: 1, mejora: 2, minutosPersona: 5.95, zonasDestacadas: ["0"], nuevasZonas: ["0"], conAccesoPrevio: 30, ahorroDesdeUnMinuto: 2, ahorroMenorUnMinuto: 4,
+    });
+  });
+
+  it("keeps ranks mutually interpretable across the selected distance and savings cutoffs", () => {
+    const zones = [700, 400, 390, 230, 900].map((m, i) => ({ population: 10, metres: [m], id: String(i) })) as Zone[];
+    const candidate = { nearby: [0, 1, 2, 3, 4], walkMetres: [400, 240, 231, 240, 401] } as Zone;
+    const settings = { minutos: 5, ahorro: 2, modelo: "general" as const };
+    for (const [orden, valor, ids] of [["acceso", 10, ["0"]], ["mejora", 10, ["1"]], ["tiempo", 77.38, ["0","1","2"]]] as const) {
+      expect(investmentImpact(candidate, zones, 0, { ...settings, orden })).toMatchObject({
+        alcance: 40, conAccesoPrevio: 30, valor, nuevoAcceso: 10, mejora: 10, zonasDestacadas: ids,
+      });
+    }
+  });
+
+  it("reranks a duplicate and a disjoint proposal after fixing the first site", () => {
+    const data = { network: "general", maxMetres: 1200, sources: { caif: ["caif"] },
+      matched: { caif: [1,1] }, categories: ["a","b","c","caif"], variants: {}, dates: { caif: "2025" }, streets: "2025",
+      zones: ["A","B","C"].map((id,i) => ({ id, site: [i,0], siteArea: id, population: [10000,0,6000][i],
+        metres: [i === 0 ? 401 : 9000], nearby: [i === 2 ? 2 : 0], walkMetres: [i === 2 ? 300 : 400] })) } as unknown as Urban;
+    const run = (base?: string) => urbanView("inversion", data, { servicio: "caif", minutos: 5, base }, []);
+    expect(run().filas.map(r => [r.id, r.valor, r.puesto])).toEqual([["A",10000,1], ["B",10000,1], ["C",6000,3]]);
+    expect(run().filas[0].sensibilidad).toEqual([{ minutos: 4, valor: 0, puesto: 2 }, { minutos: 6, valor: 0, puesto: 2 }]);
+    expect(run("A").filas).toMatchObject([
+      { id: "C", nuevoAcceso: 6000, totalCombinado: 16000, solapamiento: 0, minutosPersona: 67500 },
+      { id: "B", nuevoAcceso: 0, totalCombinado: 10000, solapamiento: 10000, minutosPersona: 0, mejora: 0 },
+    ]);
+  });
+
+  it("returns conditional coverage, omitted facilities and alternative ASSE estimates through MCP", async () => {
+    const data = read("urban-drive.json") as Urban;
+    const { filas } = (await request("inversion", { servicio: "policia", limite: 2 })).structuredContent as { filas: HeatRow[] };
+    const [a,b] = filas;
+    const union = new Set([...a.nuevasZonas!, ...b.nuevasZonas!]);
+    const total = data.zones.reduce((n,z) => n + (union.has(z.id) ? z.population : 0), 0);
+    const second = await request("inversion", { servicio: "policia", base: a.id, zona: b.id });
+    expect(second.structuredContent).toMatchObject({ cobertura: { revision: data.revision, base: { id: a.id } },
+      filas: [{ totalCombinado: total, nuevoAcceso: total - a.valor, solapamiento: a.valor + b.valor - total }] });
+    for (const [k, [matched, count]] of Object.entries(data.matched)) expect(data.unmatched[k]).toHaveLength(count - matched);
+    const omitted = await request("inversion", { servicio: "bomberos", vista: "excluidos" });
+    const first = data.unmatched.bomberos[0];
+    expect(omitted.structuredContent).toMatchObject({ filas: [{ id: first.id, valor: first.offsetMetres, motivo: first.reason }] });
+    expect((await request("inversion", { base: "9999999999" })).isError).toBe(true);
+    expect((await request("inversion", { vista: "excluidos", base: a.id })).isError).toBe(true);
+    const primary = await request("inversion", { modelo: "primaria", zona: a.id });
+    const other = (primary.structuredContent as {filas: HeatRow[]}).filas[0].valor;
+    expect((await request("inversion", { zona: a.id })).structuredContent).toMatchObject({ filtros: { modelo: "general" }, filas: [{ nuevaCoberturaAlternativa: other }] });
+  });
+
+  it("orders the public results by the requested metric before pagination", async () => {
+    for (const [orden, field] of [["acceso", "nuevoAcceso"], ["mejora", "mejora"], ["tiempo", "minutosPersona"]] as const) {
+      const args = { servicio: "reciclaje", orden, minutos: 8, ahorro: 2 };
+      const result = await request("inversion", { ...args, limite: 10 });
+      const { filas } = result.structuredContent as { filas: HeatRow[] };
+      expect(filas.every((r, i) => r.valor === r[field] && (!i || filas[i - 1].valor >= r.valor))).toBe(true);
+      const next = await request("inversion", { ...args, offset: 9 });
+      expect(next.structuredContent).toMatchObject({ filas: [{ id: filas[9].id }] });
+    }
+  });
+
+  it("retrieves a driving scenario and rejects unsupported models and thresholds", async () => {
+    const data = read("urban-drive.json") as Urban;
+    const site = data.zones.find(z => z.site && z.nearby.length > 200)!;
+    const target = Object.keys(data.sources).indexOf("bomberos");
+    const relevant = site.nearby.filter((_, j) => site.roadMetres![j] <= 1200).map(i => data.zones[i]);
+    const nuevoAcceso = relevant.filter(z => z.metres![target] > 1200).reduce((n, z) => n + z.population, 0);
+    const result = await request("inversion", { servicio: "bomberos", zona: site.id, minutos: 3, orden: "mejora", ahorro: 2 });
+    expect(result.structuredContent).toMatchObject({ archivo: "/data/urban-drive.json", filtros: { modelo: "vehiculo" },
+      cobertura: { metrosPorMinuto: 400, umbralMetros: 1200, ahorroMinimoMetros: 800 }, filas: [{ nuevoAcceso }] });
+    const invalid: Record<string, string | number>[] = [{ servicio: "bomberos", minutos: 6 }, { servicio: "caif", modelo: "vehiculo" },
+        { servicio: "policia", modelo: "domingo22" }, { servicio: "cargadores", ahorro: 0 }];
+    for (const args of invalid) {
+      expect((await request("inversion", args)).isError).toBe(true);
+    }
+    expect((await request("caminata", { minutos: 5 })).isError).toBe(true);
+  });
+
+  it("filters destination inventories and distances by health and scheduled service assumptions", async () => {
+    const data = read("urban.json") as Urban;
+    for (const [servicio, modelo] of [["salud","primaria"], ["paradas","lunes8"], ["paradas","domingo22"]]) {
+      const expected = data.variants[modelo];
+      const inventory = await request("inversion", { servicio, modelo, vista: "puntos" });
+      expect(inventory.structuredContent).toMatchObject({ total: expected.ids.length, filas: [{ id: expected.ids[0] }] });
+      const zone = data.zones.find(z => z.site && z.nearby.length > 50)!;
+      const model = await request("inversion", { servicio, modelo, zona: zone.id, minutos: 5, orden: "tiempo" });
+      let metres = 0;
+      zone.nearby.forEach((index, i) => {
+        if (zone.walkMetres[i] > 400) return;
+        const origin = data.zones[index];
+        metres += origin.population * Math.max(0, Math.min(1200, origin.metres![expected.index]) - zone.walkMetres[i]);
+      });
+      expect(model.structuredContent).toMatchObject({ filtros: { orden: "tiempo", minutos: 5 }, filas: [{ valor: Math.round(metres / 80 * 100) / 100 }] });
+    }
+  });
+
+  it("audits every site and service against the change in coverage after adding a single point", () => {
+    const data = read("urban.json") as Urban;
+    const sources = Object.keys(data.sources);
+    expect(sources).toHaveLength(facilities.length);
+    sources.push(...Object.keys(data.variants));
+    for (const [k, [matched, count]] of Object.entries(data.matched)) expect(data.unmatched[k]).toHaveLength(count - matched);
+    for (const zone of data.zones) {
+      if (!zone.site) continue;
+      if (new Set(zone.nearby).size !== zone.nearby.length) throw Error("Duplicate catchment " + zone.id);
+      for (let i = 0; i < sources.length; i++) {
+        const impact = investmentImpact(zone, data.zones, i);
+        let before = 0, after = 0, same = 0, small = 0, large = 0;
+        for (let j = 0; j < zone.nearby.length; j++) {
+          const origin = data.zones[zone.nearby[j]];
+          const current = origin.metres![i];
+          const best = Math.min(current, zone.walkMetres[j]);
+          if (best <= 1200) after += origin.population;
+          if (current <= 1200) {
+            before += origin.population;
+            if (best === current) same += origin.population;
+            else if ((current - best) / 80 < 1) small += origin.population;
+            else large += origin.population;
+          }
+        }
+        if (impact.valor !== after - before || impact.conAccesoPrevio !== before ||
+            impact.ahorroDesdeUnMinuto !== large || impact.ahorroMenorUnMinuto !== small ||
+            impact.alcance !== impact.valor + small + large + same)
+          throw Error("Coverage mismatch " + zone.id + " " + sources[i]);
+      }
+    }
+  }, 15000);
+
+  it("checks all vehicle proposals against actual gains at four and five minutes", () => {
+    const data = read("urban-drive.json") as Urban;
+    for (const [i, servicio] of (Object.keys(data.sources) as Array<"policia" | "bomberos" | "cargadores">).entries()) {
+      const current = urbanView("inversion", data, { servicio, minutos: 5 }, []);
+      const shorter = urbanView("inversion", data, { servicio, minutos: 4 }, []);
+      const sites = new Map(data.zones.map(z => [z.id, z]));
+      const four = new Map(shorter.filas.map(r => [r.id, r]));
+      for (const row of current.filas) {
+        const site = sites.get(row.id)!;
+        let atFour = 0, atFive = 0;
+        site.nearby.forEach((index, j) => {
+          const origin = data.zones[index];
+          if (origin.metres![i] > 1600 && site.roadMetres![j] <= 1600) atFour += origin.population;
+          if (origin.metres![i] > 2000 && site.roadMetres![j] <= 2000) atFive += origin.population;
+        });
+        if (row.valor !== atFive || row.sensibilidad![0].valor !== atFour ||
+          row.sensibilidad![0].puesto !== four.get(row.id)!.puesto || four.get(row.id)!.valor !== atFour)
+          throw Error("Vehicle coverage mismatch " + row.id + " " + servicio);
+      }
+    }
+  }, 15000);
+
+  it("exposes the before/after breakdown for recycling through the same MCP query as the map", async () => {
+    const data = read("urban.json") as Urban;
+    const zone = data.zones.find(z => z.id === "0115105001")!;
+    const result = await request("inversion", { servicio: "reciclaje", minutos: 15, zona: zone.id });
+    const { sensibilidad, ...expected } = investmentImpact(zone, data.zones, 5);
+    expect(result.structuredContent).toMatchObject({ filas: [{ ...expected,
+      sensibilidad: sensibilidad.map(({ minutos, valor }) => ({ minutos, valor, puesto: expect.any(Number) })) }] });
+  });
+
+  it("matches the nearest inventory points and counts a line only once within each radius", async () => {
+    const access = read("access.json");
+    const keys = ["paradas", "salud", "educacion", "caif", "espacios", "reciclaje"];
+    const offset = access.cells.findIndex((c: { area: string }) => c.area === "Centro");
+    const cell = access.cells[offset];
+    for (const [i, key] of keys.entries()) {
+      expect((await request(key, { offset })).structuredContent).toMatchObject({
+        unidad: "metros en línea recta", filas: [{ id: cell.id, valor: cell.metres[i], cercano: access.places[cell.nearest[i]] }],
+      });
+    }
+    for (const [i, radio] of access.lineRadii.entries()) {
+      const lineas = cell.lineBands.slice(0, i + 1).flat();
+      expect((await request("lineas", { offset, radio })).structuredContent).toMatchObject({
+        filas: [{ id: cell.id, valor: new Set(lineas).size, lineas }],
+      });
+    }
+    expect((await request("salud", { radio: 800 })).isError).toBe(true);
+  });
+
+  it("counts Sunday night through Monday at 04:59 against actual GTFS departures", async () => {
+    const times = read("frequency.json");
+    const schedules = new Map<string, number[]>(times.stops.map((s: { id: string; departures: number[] }) => [s.id, s.departures]));
+    const night = await request("nocturno", { dia: "domingo", limite: 40 });
+    const zones = await request("frecuencia", { dia: "domingo", vista: "zonas", hora: 22, limite: 40 });
+    const rows = (zones.structuredContent as { filas: HeatRow[] }).filas;
+    const expected = rows.map(zone => {
+      const horas = [166, 167, 0, 1, 2, 3, 4].filter(i => zone.paradas!.some(s => schedules.get(s.id)![i])).map(i => i % 24);
+      return { id: zone.id, horas, valor: horas.length };
+    });
+    expect(night.structuredContent).toMatchObject({ cobertura: { diaSiguiente: "lunes" }, filas: expected });
+  });
+
+  it("keeps a dedicated zero band and the same complaint thresholds through playback", async () => {
+    const first = await request("reclamos", { indicador: "waste-outside", mes: "2017-01" });
+    const latest = await request("reclamos", { indicador: "waste-outside" });
+    const { cortes } = first.structuredContent as { cortes: number[] };
+    expect(cortes.slice(0, 2)).toEqual([0, 1]);
+    expect(cortes).toHaveLength(7);
+    expect(cortes.every((n, i) => !i || n > cortes[i - 1])).toBe(true);
+    expect(latest.structuredContent).toMatchObject({ cortes });
+  });
+
+  it("checks population change and municipal reports against their original snapshots", async () => {
+    const area = read("profiles.json").areas[0];
+    const years = read("population.json").byYear;
+    const censo2011 = years[2011][area.id], censo2023 = years[2023][area.id];
+    expect((await request("cambio")).structuredContent).toMatchObject({ filas: [{
+      id: area.id, censo2011, censo2023, valor: 100 * (censo2023 - censo2011) / censo2011,
+    }] });
+    const valor = read("atlas.json").values.potholes["2025-02"][area.id] ?? 0;
+    expect((await request("reclamos", { indicador: "potholes", mes: "2025-02" })).structuredContent)
+      .toMatchObject({ filas: [{ id: area.id, valor }] });
+    expect((await request("reclamos", { indicador: "robbery" })).isError).toBe(true);
+    expect((await request("reclamos", { indicador: "dump-sites", mes: "2016-11" })).isError).toBe(true);
+  });
+
+  it("groups regular service by the busiest stop, keeping the whole stop inventory available", async () => {
+    const times = read("frequency.json");
+    const page = await request("frecuencia", { dia: "lunes", hora: 2, vista: "zonas", limite: 100 });
+    const data = page.structuredContent as { filas: { valor: number; paradas: { id: string; valor: number }[] }[] };
+    const counts = new Map<string, number>(times.stops.map((s: { id: string; departures: number[] }) => [s.id, s.departures[2]]));
+    expect(page.structuredContent).toMatchObject({ cobertura: { paradas: counts.size,
+      conServicio: [...counts.values()].filter(n => n > 0).length } });
+    expect(data.filas.some(zone => zone.paradas.filter(s => s.valor > 0).length > 1)).toBe(true);
+    for (const zone of data.filas) {
+      expect(zone.valor).toBe(Math.max(...zone.paradas.map(s => counts.get(s.id)!)));
+      expect(zone.valor).toBe(zone.paradas[0].valor);
+    }
+    expect((await request("suelo", { vista: "zonas" })).isError).toBe(true);
+  });
+
+  it("matches the weekly schedule, cell medians, distances and collection snapshot", async () => {
+    const times = read("frequency.json");
+    const stop = times.stops[2];
+    expect(times.sha256).toBe(manifest.sha256);
+    expect(times.stops).toHaveLength(manifest.stops.length);
+    expect(stop.departures).toHaveLength(168);
+    expect((await request("frecuencia", { dia: "domingo", hora: 22, offset: 2 })).structuredContent)
+      .toMatchObject({ filas: [{ id: stop.id, coordenadas: stop.coordinates, valor: stop.departures[166] }], siguiente: 3 });
+    const land = read("land.json");
+    expect(land.cells.reduce((sum: number, c: { count: number }) => sum + c.count, 0)).toEqual(read("avaluos/manifest.json").count);
+    expect((await request("suelo")).structuredContent).toMatchObject({ filas: [{
+      valor: land.cells[0].value, padrones: land.cells[0].count, esquinas: land.cells[0].corners,
+    }] });
+    const cell = read("access.json").cells[100];
+    expect((await request("servicios", { radio: 400, offset: 100 })).structuredContent)
+      .toMatchObject({ filas: [{ id: cell.id, valor: cell.metres.filter((m: number) => m <= 400).length }] });
+    const record = read("collection.geojson").features[0];
+    expect((await request("recoleccion")).structuredContent).toMatchObject({ fecha: record.properties.snapshotAt,
+      filas: [{ valor: record.properties.daysSinceCollection, coordenadas: record.geometry.coordinates }] });
+  });
+
+  it("matches official counts and census areas, rejects incompatible filters and unavailable months", async () => {
+    const area = read("profiles.json").areas[0];
+    const valor = read("atlas.json").values.theft["2024-01"][area.id] ?? 0;
+    expect((await request("delitos", { indicador: "theft", mes: "2024-01" })).structuredContent)
+      .toMatchObject({ filas: [{ id: area.id, valor }] });
+    const residents = read("population.json").byYear["2011"][area.id];
+    expect((await request("poblacion", { anio: 2011 })).structuredContent)
+      .toMatchObject({ filas: [{ id: area.id, valor: residents / (area.areaM2 / 1e6) }] });
+    expect((await request("delitos", { mes: "2001-01" })).isError).toBe(true);
+    expect((await request("poblacion", { hora: 3 })).isError).toBe(true);
+    expect((await request("frecuencia", { hora: 24 })).isError).toBe(true);
   });
 });

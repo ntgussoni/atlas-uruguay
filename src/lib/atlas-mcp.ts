@@ -1,6 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { actionPath, filterCases, type ActionData } from "./action";
+import { facilities, factors, investmentFile, metricKeys, modelKeys } from "./urban";
+import { days, heatFiles, heatKeys, heatView, type HeatData, type HeatFilters, type HeatKey } from "./heatmaps";
 import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
@@ -135,12 +137,58 @@ export function createAtlasMcp() {
       ...paginate(filterCases(cases, filters), offset, limite) });
   });
 
+  const inventoryView = (filters: HeatFilters) => filters.vista === "puntos" || filters.vista === "excluidos";
+  async function heatPage(mapa: HeatKey, filters: HeatFilters, offset: number, limit: number, zona?: string) {
+    const archivo = mapa === "inversion" ? investmentFile(filters) : heatFiles[mapa];
+    const [catalog, data] = await Promise.all([loadCatalog(), readPublicData<HeatData>(archivo)]);
+    const fuente = catalog.sources.find(s => s.id === "calor-" + mapa);
+    try {
+      const { filas, ...view } = heatView(mapa, data, filters);
+      const records = zona ? filas.filter(row => row.id === zona) : filas;
+      return result({ ...view, ...(zona && { zona }), fuente, archivo, mapa, consulta: "consultar_calor",
+        geografia: ["delitos", "poblacion", "cambio", "reclamos", "tendencias"].includes(mapa) ? "/data/neighborhoods.geojson · id de barrio" : heatFiles[mapa] === "/data/urban.json" && !inventoryView(filters) ? "/data/urban-census.geojson · id de zona, EPSG:4326 · longitud, latitud" : "EPSG:4326 · longitud, latitud",
+        ...paginate(records, offset, limit) });
+    } catch {
+      if (mapa === "inversion") return failure("Sitio base, modelo o umbrales incompatibles con el servicio. Consultá sin filtros para ver los valores iniciales.");
+      return failure("Indicador o mes fuera de cobertura. Consultá el mapa sin filtros para ver los períodos publicados.");
+    }
+  }
+
+  server.registerTool("consultar_calor", {
+    description: "Mapas de calor de Montevideo. frecuencia acepta dia, hora local (0–23) y vista paradas (predeterminada) o zonas (máximo por parada en cuadros de unos 400 m), nocturno acepta dia de inicio, servicios y lineas radio en metros, delitos y reclamos indicador y mes, poblacion anio. tendencias acepta indicador SUR, mes final y meses (3, 6, 12). transporte y brechas aceptan dia y hora, brechas permite factores. inversion acepta servicio, modelo (general a pie, primaria para salud, lunes8 o domingo22 para paradas, vehiculo para policia, bomberos o cargadores), minutos (1–15 a pie, 1–5 en vehículo), ahorro (1–5 min), orden (acceso, mejora, tiempo) y base (zona censal del primer sitio para calcular el aporte marginal de un segundo). Vista puntos devuelve el inventario conectado y excluidos los puntos omitidos con motivo y distancia al eje. caminata estima 15 min por calles. En brechas, transporte, caminata e inversion se puede pasar zona (código censal), en tendencias el id de barrio. Sin filtros devuelve la cobertura y la vista inicial.",
+    annotations, inputSchema: { mapa: z.enum(heatKeys), vista: z.enum(["zonas", "paradas", "puntos", "excluidos"]).optional(), dia: z.enum(days).optional(), hora: z.number().int().min(0).max(23).optional(),
+      base: z.string().regex(/^\d{10}$/).optional(), zona: z.string().regex(/^\d{1,10}$/).optional(),
+      modelo: z.enum(modelKeys).optional(), orden: z.enum(metricKeys).optional(),
+      minutos: z.number().int().min(1).max(15).optional(), ahorro: z.number().int().min(1).max(5).optional(),
+      meses: z.union([z.literal(3), z.literal(6), z.literal(12)]).optional(), servicio: z.enum(facilities).optional(),
+      factores: z.array(z.enum(factors)).min(1).max(6).refine(a => new Set(a).size === a.length).optional(),
+      radio: z.union([z.literal(400), z.literal(800), z.literal(1200)]).optional(),
+      indicador: text.optional(), mes: month.optional(), anio: z.union([z.literal(2011), z.literal(2023)]).optional(), ...page },
+  }, async ({ mapa, offset, limite, zona, ...filters }) => {
+    if (inventoryView(filters) && (filters.base || filters.orden || filters.minutos || filters.ahorro))
+      return failure("La vista de inventario solo admite servicio y modelo.");
+    if (inventoryView(filters) ? mapa !== "inversion" || zona : mapa === "inversion" && filters.vista)
+      return failure("La vista de inventario requiere inversion sin filtro de zona.");
+    if (zona && mapa !== "tendencias" && heatFiles[mapa] !== "/data/urban.json") return failure("Zona incompatible con el mapa.");
+    const allowed = { tendencias: ["mes", "meses", "indicador"], transporte: ["dia", "hora"], brechas: ["dia", "hora", "factores"],
+      caminata: [], inversion: ["base", "servicio", "vista", "minutos", "ahorro", "orden", "modelo"], frecuencia: ["dia", "hora", "vista"], servicios: ["radio"], delitos: ["indicador", "mes"],
+      poblacion: ["anio"], suelo: [], recoleccion: [], nocturno: ["dia"], lineas: ["radio"], reclamos: ["indicador", "mes"],
+      cambio: [], salud: [], caif: [], educacion: [], paradas: [], espacios: [], reciclaje: [] } satisfies Record<HeatKey, string[]>;
+    const keys: string[] = allowed[mapa];
+    if (Object.keys(filters).some(key => !keys.includes(key))) return failure("Filtro incompatible con el mapa.");
+    return heatPage(mapa, filters, offset, limite, zona);
+  });
+
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados. Usá los identificadores de listar_fuentes. stm-live devuelve los mismos buses recientes del mapa, con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
+      acceso: z.enum(["publico", "taxis"]).optional(),
       linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"), ...page },
-  }, async ({ fuente, padron, linea, tipo_gtfs, offset, limite }) => {
+  }, async ({ fuente, padron, acceso, linea, tipo_gtfs, offset, limite }) => {
+    if (acceso && fuente !== "ev-chargers") return failure("El filtro acceso corresponde a ev-chargers.");
     const catalog = await loadCatalog();
+    const heat = heatKeys.find(key => fuente === "calor-" + key);
+    if (heat) return heatPage(heat, {}, offset, limite);
     if (fuente === "hechos") {
       const { comparisons, ...metadata } = await readPublicData<{ comparisons: object[] }>("/data/facts.json");
       return result({ ...metadata, ...paginate(comparisons, offset, Math.min(3, limite)), archivo: "/data/facts.json" });
@@ -184,9 +232,14 @@ export function createAtlasMcp() {
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
     if (source.file.endsWith(".geojson")) {
-      const data = await readPublicData<{ features: object[] }>(source.file);
+      const data = await readPublicData<{ features: { properties: { kind?: string } }[] }>(source.file);
+      const kind = acceso && (acceso === "publico" ? "Público" : "Uso exclusivo para taxis");
+      const rows = kind ? data.features.filter((row) => row.properties.kind === kind) : data.features;
       return result({ fuente: source, archivo: source.file, coordenadas: "EPSG:4326 · longitud, latitud",
-        ...paginate(data.features, offset, Math.min(50, limite)) });
+        ...(fuente === "urban-census" && { unidad: "personas por zona censal (population)" }),
+        ...(fuente === "urban-streets" && { unidad: "tramos viales" }),
+        ...(fuente === "ev-chargers" && { acceso: acceso ?? null, unidad: "ubicaciones", potencia: "kW" }),
+        ...paginate(rows, offset, Math.min(50, limite)) });
     }
     if (fuente.startsWith("census-")) {
       const data = await readPublicData<{ byYear: Record<string, Record<string, number>> }>(source.file);

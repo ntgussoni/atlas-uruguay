@@ -12,6 +12,7 @@ import {
   Download,
   ExternalLink,
   FileUp,
+  ChartNoAxesCombined,
   Layers3,
   MapPinned,
   Network,
@@ -177,6 +178,11 @@ export default function Atlas() {
         const overlays = (params.get("overlays") ?? "")
           .split(",")
           .filter((id) => data.overlays?.some((overlay) => overlay.id === id));
+        // Old "all chargers" links can show the inventory. Availability links cannot.
+        if (params.get("cargadores") === "todos" && !overlays.includes("ev-chargers") &&
+            data.overlays?.some((item) => item.id === "ev-chargers")) {
+          overlays.push("ev-chargers");
+        }
         if (
           stop &&
           /^\d{1,8}$/.test(stop) &&
@@ -554,6 +560,9 @@ export default function Atlas() {
           />
         )}
         <nav className="map-header-actions" aria-label="Acciones del mapa">
+          <Link href="/calor" aria-label="Mapas de calor" title="Mapas de calor">
+            <ChartNoAxesCombined size={17} /> <span>Mapas de calor</span>
+          </Link>
           <Link href="/accion" aria-label="Atlas Acción">
             <Radar size={17} /> <span>Acción</span>
           </Link>
@@ -1121,7 +1130,7 @@ export default function Atlas() {
               <dl>
                 <div>
                   <dt>
-                    {overlay.id === busStopsOverlayId
+                    {overlay.id === busStopsOverlayId || overlay.id === "ev-chargers"
                       ? "Fecha de consulta"
                       : "Fecha de los datos"}
                   </dt>

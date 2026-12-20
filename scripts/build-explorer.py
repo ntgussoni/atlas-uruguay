@@ -128,7 +128,7 @@ def build_graph(root, atlas, features):
                 continue
             area_id = area_ids[int(matches[0])]
             counts[area_id] += 1
-            if ident in ("public-spaces", "health-centers"):
+            if ident in ("public-spaces", "health-centers", "ev-chargers"):
                 categories[feature["properties"]["kind"]][area_id] += 1
             if ident == "bus-stops":
                 attrs = feature["properties"]
@@ -182,11 +182,97 @@ def main():
     })
     if gtfs:
         names = (*names, "gtfs.json", "gtfs-routes.geojson")
+    heat_files = ("frequency.json", "land.json", "access.json")
+    frequency, land, access = (load(root, path) for path in heat_files)
+    if not gtfs or gtfs["sha256"] != frequency["sha256"] or land["period"] != valuations["period"]:
+        raise ValueError("Los mapas de calor deben coincidir con las fuentes publicadas")
+    names = (*names, *heat_files)
+    crime = next(s for s in atlas["sources"] if s["id"] == "crime")
+    sur = next(s for s in atlas["sources"] if s["id"] == "sur")
+    collection = next(s for s in atlas["overlays"] if s["id"] == "collection")
+    urban = load(root, "urban.json")
+    drive = load(root, "urban-drive.json")
+    for model in (urban, drive):
+        if any(model["inputs"][entry["file"]] != entry["sha256"] for entry in hashes(root, model["inputs"])):
+            raise ValueError("Recalcular brechas urbanas con scripts/urban.py")
+    if drive["streets"] != urban["streets"] or drive["census"] != urban["census"]:
+        raise ValueError("Redes de distintas fechas")
+    names = (*names, "urban.json", "urban-drive.json", "urban-census.geojson", "urban-streets.geojson")
+    for ident, title, org, uuid, terms, description in [
+        ("urban-census", "Población por zona censal 2023", "INE", "4066deb1-cd58-4b37-a898-e66f310ea806",
+         "Uso libre con cita al INE.", "Polígonos, código de zona y personas (POB_TOT_23). Los totales difieren del censo por barrios."),
+        ("urban-streets", "Ejes de calles para estimar recorridos", "Intendencia de Montevideo", "14264354-5ed5-4ecf-86e8-7d2188af59bc",
+         "Uso libre · Resolución IM 640/10.", "Tramos con geometría, rutas nacionales solo en vehículo, sin vías proyectadas, carriles exclusivos ni ejes ajenos a Montevideo.")]:
+        filename = ident + ".geojson"
+        data = load(root, filename)
+        sources.append({"id": ident, "title": title, "publisher": org, "group": "Brechas urbanas",
+                        "url": "https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/" + uuid,
+                        "file": "/data/" + filename, "date": "2023" if ident == "urban-census" else None,
+                        "from": None, "license": None, "reuseTerms": terms, "description": description,
+                        **{k: data[k] for k in ("resourceUrl", "fetchedAt", "sha256", "received", "published")}})
+    parents = ["urban-census", "urban-streets", "boundaries", *access["dates"]]
+    walking = (" INE 2023. Un punto interior por zona, hasta 200 m de conexión a la red principal de calles por extremo. "
+               "15 min equivalen a 1.200 m. Sin verificar veredas, cruces ni capacidad. Se omiten zonas sin conexión.")
+    layers = [
+        ("tendencias", "Problemas en aumento", "profiles.json", "Diferencia de reclamos SUR en 3, 6 o 12 meses contra los mismos meses del año anterior. Incluye meses en alza y contexto municipal.",
+         sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
+        ("transporte", "Brechas de transporte", "urban.json", "Zonas con población INE 2023. Máximo de salidas STM en una parada hasta 400 m en línea recta del punto interior. Comparación con lunes a las 8.",
+         gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["urban-census", "stm-gtfs", "boundaries"]),
+        ("brechas", "Carencias acumuladas", "urban.json", "Falta de servicios en 15 min y de una parada con 6 salidas por hora a 400 m en línea recta. Cada factor elegido pesa uno." + walking,
+         gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), [*parents, "stm-gtfs"]),
+        ("caminata", "Ciudad de 15 minutos", "urban.json", "Categorías alcanzables a pie desde zonas habitadas." + walking,
+         None, urban["streets"][:10], parents),
+        ("inversion", "Dónde invertir", "urban.json",
+         "Simulación por zona censal INE 2023 con umbrales editables. A pie de 1 a 15 min a 80 m/min. En vehículo de 1 a 5 min a 24 km/h en red bidireccional sin vías peatonales, sin tránsito ni tiempos de despacho. Conexiones rectas hasta 200 m. "
+         "Ordená por nueva cobertura geográfica, menor recorrido con acceso previo (ahorro mínimo de 1 a 5 min) o minutos-persona ahorrados en una ida por residente dentro del umbral. "
+         "Todas las edades. Ambos destinos sobre el eje vial. Se limita el trayecto previo a 15 min a pie o 5 en vehículo para el ahorro. Con base se mide el aporte marginal de un segundo sitio. Sensibilidad del puesto y valor a un minuto de diferencia. Los valores iniciales son supuestos de Atlas. "
+         "Por defecto se comparan todos los puntos ASSE. Primer nivel excluye nombres con PPL. La variante STM exige al menos seis salidas programadas en la hora elegida. "
+         "Solo cargadores UTE públicos y contenedores sin inactividad declarada. Vistas puntos y excluidos por servicio y modelo. En salud se compara la cobertura nueva con los dos inventarios de ASSE.",
+         None, urban["streets"][:10], ["urban-census", "urban-streets", "boundaries", "stm-gtfs", *urban["dates"]]),
+        ("frecuencia", "Frecuencia de ómnibus", "frequency.json", "Salidas por hora y parada GTFS. Semana regular desde el lunes, 168 horas locales. Excluye finales de viaje. La vista zonas muestra el máximo por parada en cuadros de unos 400 m de lado.",
+         gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["stm-gtfs"]),
+        ("suelo", "Valor del suelo", "land.json", "Mediana del avalúo fiscal del terreno por m² catastral en celdas de 250 m. Padrón común asignado por centro de su rectángulo envolvente.",
+         None, land["period"], ["valuations", "parcels"]),
+        ("servicios", "Acceso a servicios", "access.json", "Distancia en metros desde el centro de cada celda de 250 m al punto más cercano de cada categoría. Fechas por inventario en el archivo.",
+         min(access["dates"].values()), max(access["dates"].values()), [*access["dates"], "boundaries"]),
+        ("delitos", "Evolución del delito", "profiles.json", "Denuncias por barrio, indicador y mes de ocurrencia en las fichas.",
+         crime["observedFrom"], crime["observedThrough"], ["crime", "boundaries"]),
+        ("recoleccion", "Recolección de residuos", "collection.geojson", "Días desde el último levante registrado por circuito y posición.",
+         None, collection["observedAt"], ["collection"]),
+        ("poblacion", "Densidad de población", "profiles.json", "Residentes por km² de barrio en cada censo. Poblaciones y superficies en las fichas.",
+         "2011", "2023", ["census-2011", "census-2023", "boundaries"]),
+        ("nocturno", "Ómnibus de noche", "frequency.json", "Cantidad de franjas de una hora con salidas programadas de 22 a 5, por noche de inicio y zona de unos 400 m.",
+         gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["stm-gtfs"]),
+        ("lineas", "Líneas cercanas", "access.json", "Líneas STM distintas a 400, 800 o 1200 m del centro de la celda. El archivo agrupa líneas por el menor radio que las alcanza.",
+         None, access["dates"]["bus-stops"], ["bus-stops", "boundaries"]),
+        ("cambio", "Cambio de población", "profiles.json", "Variación porcentual de residentes entre los censos de 2011 y 2023 por barrio.",
+         "2011", "2023", ["census-2011", "census-2023", "boundaries"]),
+        ("reclamos", "Reclamos municipales", "profiles.json", "Reclamos SUR por barrio, motivo y mes de ingreso. Las series tienen distintas fechas de inicio.",
+         sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
+    ]
+    for key, category in [("paradas", "Ómnibus"), ("salud", "Salud (ASSE)"), ("educacion", "Educación"),
+                          ("caif", "CAIF"), ("espacios", "Espacios públicos"), ("reciclaje", "Reciclaje")]:
+        parents = access["categories"][category]
+        dates = sorted(access["dates"][source] for source in parents)
+        layers.append((key, f"Distancia · {category}", "access.json",
+                       "Metros en línea recta desde el centro de cada celda de 250 m al punto más cercano del inventario.",
+                       dates[0] if dates[0] != dates[-1] else None, dates[-1], [*parents, "boundaries"]))
+    for key, title, filename, description, start, end, parents in layers:
+        terms = sorted({s.get("reuseTerms") or s["license"] or f'Consultar a {s["publisher"]}'
+                        for s in sources if s["id"] in parents})
+        sources.append({"id": "calor-" + key, "title": title, "group": "Mapas de calor",
+                        "publisher": "Atlas Uruguay", "url": "/calor?mapa=" + key,
+                        "description": description + " MCP · consultar_calor con mapa " + key + ".",
+                        "file": "/data/" + filename, "date": end, "from": start, "license": None,
+                        "reuseTerms": " · ".join(terms), "parents": parents})
+    investment = next(s for s in sources if s["id"] == "calor-inversion")
+    investment["resourceUrl"] = "/data/urban-drive.json"
+    investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
     names = (*names, *(overlay["url"].removeprefix("/data/") for overlay in atlas["overlays"]))
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

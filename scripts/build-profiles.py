@@ -40,6 +40,7 @@ REPORTS = (
 )
 INVENTORIES = (
     ("bus-stops", "Paradas de ómnibus", "Transporte", "paradas"),
+    ("ev-chargers", "Puntos de carga eléctrica de UTE", "Transporte", "puntos"),
     ("containers", "Contenedores domiciliarios", "Servicios urbanos", "contenedores"),
     ("recycling", "Puntos de reciclaje", "Servicios urbanos", "registros"),
     ("public-spaces", "Espacios públicos", "Ambiente", "registros"),
@@ -120,7 +121,7 @@ def snapshots(graph):
         if total + inv["unmatched"] != inv["count"]:
             raise ValueError(f"El grafo no conserva el total de {ident}")
         categories = inv["categories"]
-        if ident in ("public-spaces", "health-centers") and any(
+        if ident in ("public-spaces", "health-centers", "ev-chargers") and any(
                 sum(group[area] for group in categories.values()) != count for area, count in values.items()):
             raise ValueError(f"El desglose no conserva los subtotales de {ident}")
         breakdown = [{"key": key, "label": INVENTORY_CATEGORIES.get(key, key), "values": counts, "total": sum(counts.values())}

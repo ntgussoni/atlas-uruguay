@@ -1,4 +1,4 @@
-"""Publish official education, care and emergency-service locations in Montevideo."""
+"""Publish official education, care, emergency and charging locations in Montevideo."""
 
 import argparse
 import csv
@@ -13,6 +13,9 @@ from ingest import CACHE, PUBLIC, download
 
 DAG = "Licencia de Datos Abiertos de Uruguay"
 CAIF = "https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/2"
+MIEM = "https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga"
+# Ruta Eléctrica, embedded under "Red de carga pública: UTE" on the MIEM page.
+CHARGERS = "https://www.google.com/maps/d/kml?mid=1KFRobnOPGp6_IjpEWCijy-e1BGs-pzth&forcekml=1"
 # Resource IDs are pinned to location inventories, never to enrollment/individual data.
 SOURCES = (
     ("schools", "Escuelas y jardines públicos", "Educación", "ANEP · DGEIP", "anep-centros-y-oferta-educativa-de-dgeip", "8add800b-48d5-474c-a53e-52406cccf698", "csv", "#94612c", 300),
@@ -151,13 +154,69 @@ def caif_inventory(offline):
         "fetchedAt": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(), "color": "#ac7048"}
 
 
+def charger_rows(body, color):
+    ns = {"k": "http://www.opengis.net/kml/2.2"}
+    rows = []
+    for place in ET.fromstring(body).findall(".//k:Placemark", ns):
+        # The KML also includes driving routes between stations.
+        if place.find("k:LineString", ns) is not None:
+            continue
+        fields = {e.attrib["name"]: e.findtext("k:value", "", ns).strip()
+                  for e in place.findall("k:ExtendedData/k:Data", ns)}
+        if not fields.get("Departamento"):
+            raise ValueError("Punto de carga sin departamento")
+        if fields["Departamento"].upper() != "MONTEVIDEO":
+            continue
+        coords = place.findall("k:Point/k:coordinates", ns)
+        if len(coords) != 1 or len((coords[0].text or "").split()) != 1:
+            raise ValueError("Se requiere una ubicación por punto de carga")
+        x, y = map(float, coords[0].text.strip().split(",")[:2])
+        title = clean(place.findtext("k:name", "", ns))
+        access = fields["Uso exclusivo para taxis"]
+        if access == "Publico":
+            access = "Público"
+        if access not in ("Público", "Uso exclusivo para taxis"):
+            raise ValueError(f"Acceso desconocido en {title}")
+        address, power = clean(fields["Direccion"]), clean(fields["Potencia"])
+        connectors = [clean(line) for line in fields["Tipo"].splitlines() if line.strip()]
+        if not address or not power or not connectors:
+            raise ValueError(f"Ficha de carga incompleta en {title}")
+        # No source ID. Technical revisions should not change a site's identity.
+        ident = "ute-" + hashlib.sha256(f"{title}|{x}|{y}".encode()).hexdigest()[:16]
+        row = point(ident, x, y, title, access, color, address)
+        props = row["properties"]
+        props.update(address=address, power=power, connectors=connectors, cable=fields["Tiene Cable"])
+        props["detail"] = " · ".join([access, address, *connectors])
+        rows.append(row)
+    return rows
+
+
+def charger_inventory(offline):
+    path = download(CHARGERS, "services-ev-chargers.kml", offline)
+    raw = path.read_bytes()
+    fetched = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+    color = "#097866"
+    return charger_rows(raw, color), 10, {
+        "id": "ev-chargers", "label": "Cargadores eléctricos · UTE", "group": "Transporte",
+        "publisher": "MIEM · UTE", "sourceUrl": MIEM, "resourceUrl": CHARGERS,
+        "description": "Ubicaciones de la Ruta Eléctrica de UTE en Montevideo que muestra el MIEM. "
+                       "Incluye dirección, acceso, conectores y potencia en kW. La fecha indica cuándo se consultó "
+                       "el mapa. La cobertura es parcial y no se informa disponibilidad en tiempo real.",
+        "license": None, "reuseTerms": "Mapa público de UTE difundido por el MIEM. El archivo no indica "
+                                      "una licencia de reutilización. Consultá las condiciones de la fuente.",
+        "fetchedAt": fetched, "observedAt": fetched[:10], "color": color,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Rebuild the same snapshots from cached public downloads")
     args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
     # Validate every upstream before replacing any published inventory.
-    inventories = [catalog_inventory(spec, args.offline) for spec in SOURCES] + [caif_inventory(args.offline)]
+    inventories = [catalog_inventory(spec, args.offline) for spec in SOURCES]
+    inventories.extend([caif_inventory(args.offline), charger_inventory(args.offline)])
     for rows, minimum, metadata in inventories:
         if len(rows) < minimum or len({f["id"] for f in rows}) != len(rows):
             raise ValueError(f"Cobertura o identificadores inesperados en {metadata['id']}")

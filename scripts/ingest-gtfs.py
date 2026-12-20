@@ -54,7 +54,36 @@ def download_archive(path):
         temporary.unlink(missing_ok=True)
 
 
-def build(archive_path):
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def weekly_schedule(calendar, services, stops, times):
+    """Regular local clock week. Keep the highest sequence of each trip out of departures."""
+    days = {row["service_id"]: [i for i, key in enumerate(DAYS) if row[key] == "1"] for row in calendar}
+    if any(not days.get(service) for service in services.values()):
+        raise ValueError("Servicio sin calendario semanal STM")
+    counts = {stop: [0] * 168 for stop in stops}
+    terminals = {}
+    for row in times:
+        trip = row["trip_id"]
+        sequence = int(row["stop_sequence"])
+        if trip not in terminals or sequence > terminals[trip][0]:
+            previous = terminals.get(trip)
+            terminals[trip] = sequence, row
+            if previous is None:
+                continue
+            row = previous[1]
+        if row.get("pickup_type") == "1":
+            continue
+        hour, minute, second = map(int, row["departure_time"].split(":"))
+        if not (0 <= hour < 48 and 0 <= minute < 60 and 0 <= second < 60):
+            raise ValueError("Hora de salida STM inválida")
+        for day in days[services[trip]]:
+            counts[row["stop_id"]][(day * 24 + hour) % 168] += 1
+    return {"calendar": calendar, "stops": [dict(stop, departures=counts[key]) for key, stop in stops.items()]}
+
+
+def build(archive_path, frequency=None):
     feed = {}
     with zipfile.ZipFile(archive_path) as archive:
         if sum(info.file_size for info in archive.infolist()) > LIMIT:
@@ -104,18 +133,28 @@ def build(archive_path):
                 raise ValueError(f"Parada GTFS inválida: {ident}")
             stops[ident] = {"id": ident, "name": row["stop_name"], "coordinates": [lng, lat]}
         shape_routes = defaultdict(set)
-        trips = set()
+        trips = {}
         for row in rows("trips.txt", ["route_id", "service_id", "trip_id", "shape_id"]):
             if row["route_id"] not in routes or not row["trip_id"] or row["trip_id"] in trips:
                 raise ValueError("Viaje GTFS sin línea válida o duplicado")
-            trips.add(row["trip_id"])
+            trips[row["trip_id"]] = row["service_id"]
             if row["shape_id"]:
                 shape_routes[row["shape_id"]].add(row["route_id"])
         stop_times = 0
-        for row in rows("stop_times.txt", ["trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"]):
-            if row["trip_id"] not in trips or row["stop_id"] not in stops:
-                raise ValueError("Horario GTFS sin viaje o parada válida")
-            stop_times += 1
+        def departures():
+            nonlocal stop_times
+            for row in rows("stop_times.txt", ["trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"]):
+                if row["trip_id"] not in trips or row["stop_id"] not in stops:
+                    raise ValueError("Horario GTFS sin viaje o parada válida")
+                stop_times += 1
+                yield row
+
+        if frequency is not None:
+            calendar = list(rows("calendar.txt", ["service_id", "start_date", "end_date", *DAYS]))
+            frequency.update(weekly_schedule(calendar, trips, stops, departures()))
+        else:
+            for _ in departures():
+                pass
         shapes = defaultdict(list)
         sequences = defaultdict(set)
         for row in rows("shapes.txt", ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"]):
@@ -168,10 +207,12 @@ def main():
             parser.error("No hay un GTFS en caché")
         CACHE.mkdir(parents=True, exist_ok=True)
         download_archive(path)
-    manifest, geometry = build(path)
+    frequency = {}
+    manifest, geometry = build(path, frequency)
+    frequency.update({key: manifest[key] for key in ("compiledAt", "sha256", "feed", "sourceUrl")})
     args.output.mkdir(parents=True, exist_ok=True)
-    # Validate everything before changing either public file.
-    for name, data in (("gtfs-routes.geojson", geometry), ("gtfs.json", manifest)):
+    # Validate everything before changing the public files.
+    for name, data in (("gtfs-routes.geojson", geometry), ("gtfs.json", manifest), ("frequency.json", frequency)):
         target = args.output / name
         temporary = target.with_suffix(target.suffix + ".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
