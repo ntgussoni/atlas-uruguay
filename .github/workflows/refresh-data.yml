@@ -30,6 +30,8 @@ jobs:
     outputs:
       base: ${{ steps.baseline.outputs.base }}
       changed: ${{ steps.patch.outputs.changed }}
+      gtfs: ${{ steps.gtfs.outcome }}
+      vigencia: ${{ steps.vigencia.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +50,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Importar los horarios del STM
+        id: gtfs
+        # Si falla, se conserva el horario publicado y el trabajo «horarios» marca el error al final.
+        continue-on-error: true
+        shell: bash
+        env:
+          MONTEVIDEO_CLIENT_ID: ${{ secrets.MONTEVIDEO_CLIENT_ID }}
+          MONTEVIDEO_CLIENT_SECRET: ${{ secrets.MONTEVIDEO_CLIENT_SECRET }}
+        run: python scripts/ingest-gtfs.py --refresh 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Revisar la vigencia de los horarios del STM
+        id: vigencia
+        continue-on-error: true
+        shell: bash
+        # Tiene que alcanzar hasta la próxima ejecución semanal.
+        run: python scripts/ingest-gtfs.py --check-validity 7 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Descargar y agregar las fuentes
         env:
           EVENT: ${{ github.event_name }}
@@ -61,6 +78,7 @@ jobs:
           fi
           python scripts/refresh.py "${args[@]}"
       - name: Validar cobertura y recalcular resultados
+        shell: bash # Con pipefail, para que tee no oculte un error de validación.
         run: |
           python -m unittest discover -s scripts
           git show HEAD:public/data/atlas.json > "$RUNNER_TEMP/atlas-previo.json"
@@ -113,3 +131,27 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Actualizar datos, Acción y Hechos'
           git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+
+  horarios:
+    # Después de publicar, para que un error del STM no frene las demás fuentes.
+    if: always() && needs.refresh.result == 'success'
+    needs: [refresh, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Confirmar los horarios del STM
+        env:
+          GTFS: ${{ needs.refresh.outputs.gtfs }}
+          VIGENCIA: ${{ needs.refresh.outputs.vigencia }}
+        run: |
+          status=0
+          if [[ "$GTFS" != "success" ]]; then
+            echo "::error title=Horarios del STM::Falló la importación del GTFS y se conserva el horario anterior. El motivo está en el resumen del trabajo refresh. Revisá los secretos MONTEVIDEO_CLIENT_ID y MONTEVIDEO_CLIENT_SECRET."
+            status=1
+          fi
+          if [[ "$VIGENCIA" != "success" ]]; then
+            echo "::error title=Vigencia de los horarios del STM::El horario venció o vence antes de la próxima ejecución semanal. Volvé a ejecutar este trabajo con «publicar» cuando la Intendencia publique uno nuevo."
+            status=1
+          fi
+          exit "$status"
