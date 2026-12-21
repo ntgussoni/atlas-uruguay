@@ -6,6 +6,7 @@ import { heatKeys, heatGroups, heatLabels, type HeatRow } from "./heatmaps";
 import type { ActionData } from "./action";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
+import { clock, passesOn, type BusLineTimes } from "./bus-times";
 import { hasBusLine, type TransitCorridors, type TransitFrequency, type TransitLineDetails } from "./transit";
 import { profileSeries, snapshotForArea, type ProfileData } from "./profiles";
 
@@ -96,6 +97,19 @@ describe("public STM data through an MCP client", () => {
     const stop = frequency.stops[0];
     const hourly = await client.callTool({ name: "consultar_calor", arguments: { mapa: "frecuencia", vista: "paradas", dia: "domingo", hora: 22, limite: 1 } });
     expect(hourly.structuredContent).toMatchObject({ filas: [{ id: stop.id, coordenadas: stop.coordinates, valor: stop.departures[6 * 24 + 22] }] });
+  });
+
+  it("returns every scheduled pass at a stop on a chosen day", async () => {
+    const call = (args: object) => client.callTool({ name: "extraer_dataset", arguments: { fuente: "stm-horarios", ...args } });
+    const response = await call({ parada: "3447", dia: "martes", linea: "183", limite: 5 });
+    const file: BusLineTimes = JSON.parse(readFileSync("public/data/stm/183.json", "utf8"));
+    const expected = passesOn(file, "3447", 1);
+    expect(expected.length).toBeGreaterThan(50);
+    expect(response.structuredContent).toMatchObject({ dia: "martes", total: expected.length,
+      parada: { id: "3447" }, filas: expected.slice(0, 5).map(pass => ({ linea: "183", hora: clock(pass.minute), destino: pass.variant.destination })) });
+    expect((await call({ linea: "183", limite: 1 })).structuredContent).toMatchObject({ total: file.variants.length, filas: [file.variants[0]] });
+    expect((await call({ parada: "99999999" })).isError).toBe(true);
+    expect((await call({ dia: "martes" })).isError).toBe(true);
   });
 
   it("retrieves the shared live fleet with timestamps, coordinates and line pagination", async () => {
