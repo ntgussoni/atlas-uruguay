@@ -32,6 +32,7 @@ jobs:
       changed: ${{ steps.patch.outputs.changed }}
       gtfs: ${{ steps.gtfs.outcome }}
       vigencia: ${{ steps.vigencia.outcome }}
+      paradas: ${{ steps.fuentes.outputs.paradas }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,6 +67,7 @@ jobs:
         # Tiene que alcanzar hasta la próxima ejecución semanal.
         run: python scripts/ingest-gtfs.py --check-validity 7 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Descargar y agregar las fuentes
+        id: fuentes
         env:
           EVENT: ${{ github.event_name }}
           REFRESH_PARCELS: ${{ inputs.padrones }}
@@ -144,6 +146,7 @@ jobs:
         env:
           GTFS: ${{ needs.refresh.outputs.gtfs }}
           VIGENCIA: ${{ needs.refresh.outputs.vigencia }}
+          PARADAS: ${{ needs.refresh.outputs.paradas }}
         run: |
           status=0
           if [[ "$GTFS" != "success" ]]; then
@@ -152,6 +155,10 @@ jobs:
           fi
           if [[ "$VIGENCIA" != "success" ]]; then
             echo "::error title=Vigencia de los horarios del STM::El horario venció o vence antes de la próxima ejecución semanal. Volvé a ejecutar este trabajo con «publicar» cuando la Intendencia publique uno nuevo."
+            status=1
+          fi
+          if [[ "$PARADAS" == "failure" ]]; then
+            echo "::error title=Horarios por parada::Falló la actualización de los horarios por parada y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
             status=1
           fi
           exit "$status"

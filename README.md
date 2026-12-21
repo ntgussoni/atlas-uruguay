@@ -207,7 +207,7 @@ Authentication uses OAuth 2 client credentials at `https://mvdapi-auth.montevide
 
 The documented static feed is **`/api/transportepublico/buses/gtfs/static/latest/google_transit.zip`**, rather than a bare `/gtfs` endpoint. The weekly GitHub Actions refresh imports it with the repository secrets `MONTEVIDEO_CLIENT_ID` and `MONTEVIDEO_CLIENT_SECRET` (**Settings → Secrets and variables → Actions**), separate from the deployment environment variables.
 
-With `--refresh`, the importer keeps the published files if the archive is unchanged, and rejects a download that is expired, ends earlier than the published one, has no departures on some weekday, or whose counts fall below 65% or exceed 150% of the published ones. If the import fails, the other sources still publish, the previous schedule stays in place and the run ends in error in the `horarios` job. That job also fails when the schedule expires before the next weekly run.
+With `--refresh`, the importer keeps the published files if the archive is unchanged, and rejects a download that is expired, ends earlier than the published one, has no departures on some weekday, or whose counts fall below 65% or exceed 150% of the published ones. If the import fails, the other sources still publish, the previous schedule stays in place and the run ends in error in the `horarios` job. That job also fails when the schedule expires before the next weekly run or the timetable by stop could not be updated. The timetable by stop needs no credentials, but takes its routes, destinations and stops from the published GTFS.
 
 To import it by hand:
 
