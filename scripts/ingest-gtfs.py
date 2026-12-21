@@ -10,6 +10,7 @@ import json
 import math
 import os
 import sys
+import unicodedata
 import zipfile
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -55,6 +56,72 @@ def download_archive(path):
 
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+GRID = (0.00125, 0.001)
+
+
+def line_label(value):
+    return "".join(unicodedata.normalize("NFKC", value).upper().split())
+
+
+def line_details(routes, variants, first, last, calendar, services):
+    days = {row["service_id"]: [i for i, key in enumerate(DAYS) if row[key] == "1"] for row in calendar}
+    if any(not days.get(service) for service in services.values()):
+        raise ValueError("Servicio sin calendario semanal STM")
+    lines = {}
+    for (route_id, direction, destination), variant in variants.items():
+        route = routes[route_id]
+        line = line_label(route["line"])
+        record = lines.setdefault(line, {"line": line, "variants": [], "departures": [0] * 168, "stopIds": set()})
+        departures = [0] * 168
+        origins, terminals = set(), set()
+        for trip in variant["trips"]:
+            if trip not in first:
+                continue
+            _, origin, time = first[trip]
+            origins.add(origin)
+            terminals.add(last[trip][1])
+            hour, minute, second = map(int, time.split(":"))
+            if not (0 <= hour < 48 and 0 <= minute < 60 and 0 <= second < 60):
+                raise ValueError("Hora de salida STM inválida")
+            for day in days[services[trip]]:
+                departures[(day * 24 + hour) % 168] += 1
+        record["variants"].append({"routeId": route_id, "name": route["name"], "direction": direction,
+                                   "destination": destination, "originIds": sorted(origins), "terminalIds": sorted(terminals),
+                                   "shapeIds": sorted(variant["shapes"]), "stopIds": sorted(variant["stops"]),
+                                   "departures": departures})
+        record["stopIds"].update(variant["stops"])
+        record["departures"] = [a + b for a, b in zip(record["departures"], departures)]
+    for record in lines.values():
+        record["stopIds"] = sorted(record["stopIds"])
+        record["variants"].sort(key=lambda row: (row["name"], row["direction"], row["destination"], row["routeId"]))
+    return sorted(lines.values(), key=lambda row: row["line"])
+
+
+def corridor_cells(features):
+    """Count distinct line labels traversing each roughly 110 m cell, including between shape vertices."""
+    dx, dy = GRID
+    cells = defaultdict(set)
+    for feature in features:
+        lines = [line_label(line) for line in feature["properties"]["lines"]]
+        points = [(lng / dx, lat / dy) for lng, lat in feature["geometry"]["coordinates"]]
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            breaks = [0, 1]
+            for a, b in ((x1, x2), (y1, y2)):
+                if a != b:
+                    breaks.extend((edge - a) / (b - a) for edge in range(math.floor(min(a, b)) + 1, math.ceil(max(a, b))))
+            breaks.sort()
+            for a, b in zip(breaks, breaks[1:]):
+                if b - a < 1e-10:
+                    continue
+                t = (a + b) / 2
+                cells[math.floor(x1 + (x2 - x1) * t), math.floor(y1 + (y2 - y1) * t)].update(lines)
+    features = []
+    for (x, y), lines in sorted(cells.items()):
+        west, south, east, north = round(x * dx, 6), round(y * dy, 6), round((x + 1) * dx, 6), round((y + 1) * dy, 6)
+        ring = [[west, south], [east, south], [east, north], [west, north], [west, south]]
+        features.append({"type": "Feature", "id": f"{x}:{y}", "geometry": {"type": "Polygon", "coordinates": [ring]},
+                         "properties": {"lines": sorted(lines), "count": len(lines)}})
+    return features
 
 
 def weekly_schedule(calendar, services, stops, times):
@@ -83,7 +150,7 @@ def weekly_schedule(calendar, services, stops, times):
     return {"calendar": calendar, "stops": [dict(stop, departures=counts[key]) for key, stop in stops.items()]}
 
 
-def build(archive_path, frequency=None):
+def build(archive_path, frequency=None, explorer=None):
     feed = {}
     with zipfile.ZipFile(archive_path) as archive:
         if sum(info.file_size for info in archive.infolist()) > LIMIT:
@@ -134,10 +201,21 @@ def build(archive_path, frequency=None):
             stops[ident] = {"id": ident, "name": row["stop_name"], "coordinates": [lng, lat]}
         shape_routes = defaultdict(set)
         trips = {}
+        trip_variants = {}
+        variants = defaultdict(lambda: {"trips": [], "shapes": set(), "stops": set()})
+        first, last = {}, {}
         for row in rows("trips.txt", ["route_id", "service_id", "trip_id", "shape_id"]):
             if row["route_id"] not in routes or not row["trip_id"] or row["trip_id"] in trips:
                 raise ValueError("Viaje GTFS sin línea válida o duplicado")
             trips[row["trip_id"]] = row["service_id"]
+            if explorer is not None:
+                trip, route_id = row["trip_id"], row["route_id"]
+                key = (route_id, row.get("direction_id", ""), row.get("trip_headsign", ""))
+                variant = variants[key]
+                variant["trips"].append(trip)
+                if row["shape_id"]:
+                    variant["shapes"].add(row["shape_id"])
+                trip_variants[trip] = variant
             if row["shape_id"]:
                 shape_routes[row["shape_id"]].add(row["route_id"])
         stop_times = 0
@@ -147,10 +225,19 @@ def build(archive_path, frequency=None):
                 if row["trip_id"] not in trips or row["stop_id"] not in stops:
                     raise ValueError("Horario GTFS sin viaje o parada válida")
                 stop_times += 1
+                if explorer is not None:
+                    trip, stop = row["trip_id"], row["stop_id"]
+                    sequence = int(row["stop_sequence"])
+                    trip_variants[trip]["stops"].add(stop)
+                    if trip not in first or sequence < first[trip][0]:
+                        first[trip] = sequence, stop, row["departure_time"]
+                    if trip not in last or sequence > last[trip][0]:
+                        last[trip] = sequence, stop
                 yield row
 
-        if frequency is not None:
+        if frequency is not None or explorer is not None:
             calendar = list(rows("calendar.txt", ["service_id", "start_date", "end_date", *DAYS]))
+        if frequency is not None:
             frequency.update(weekly_schedule(calendar, trips, stops, departures()))
         else:
             for _ in departures():
@@ -187,6 +274,11 @@ def build(archive_path, frequency=None):
                 "counts": {"routes": len(routes), "stops": len(stops), "trips": len(trips), "stopTimes": stop_times, "shapes": len(features)},
                 "routes": list(routes.values()), "stops": list(stops.values()),
                 "description": "GTFS estático: recorridos y oferta programada; no indica buses circulando ni arribos en vivo."}
+    if explorer is not None:
+        explorer["lines"] = {"calendar": calendar, "lines": line_details(routes, variants, first, last, calendar, trips),
+                             "description": "Salidas programadas desde la primera parada de cada viaje, por hora local de una semana normal. No incluye feriados ni cambios especiales. Las paradas y trazados se agrupan por variante, sentido y destino."}
+        explorer["corridors"] = {"type": "FeatureCollection", "features": corridor_cells(features), "gridDegrees": GRID,
+                                 "description": "Líneas distintas cuyos trazados GTFS atraviesan cada celda de aproximadamente 110 m. Cada línea cuenta una vez por celda; una celda puede abarcar varias calles."}
     return manifest, {"type": "FeatureCollection", "features": features, "compiledAt": compiled, "sourceUrl": DOCS, "feed": feed}
 
 
@@ -196,6 +288,7 @@ def main():
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--archive", type=Path, help="Use an already downloaded official ZIP")
     parser.add_argument("--output", type=Path, default=PUBLIC)
+    parser.add_argument("--explorer-only", action="store_true", help="Build explorer data from the same ZIP as the published GTFS snapshot")
     args = parser.parse_args()
     if args.offline and args.refresh:
         parser.error("--offline y --refresh son incompatibles")
@@ -207,12 +300,23 @@ def main():
             parser.error("No hay un GTFS en caché")
         CACHE.mkdir(parents=True, exist_ok=True)
         download_archive(path)
-    frequency = {}
-    manifest, geometry = build(path, frequency)
-    frequency.update({key: manifest[key] for key in ("compiledAt", "sha256", "feed", "sourceUrl")})
+    frequency, explorer = {}, {}
+    manifest, geometry = build(path, None if args.explorer_only else frequency, explorer)
+    if args.explorer_only:
+        published = json.loads((args.output / "gtfs.json").read_text())
+        if published["sha256"] != manifest["sha256"] or published["feed"] != manifest["feed"]:
+            raise ValueError("El GTFS en caché no coincide con el publicado")
+        manifest = published
+    metadata = {key: manifest[key] for key in ("compiledAt", "sha256", "feed", "sourceUrl")}
+    frequency.update(metadata)
+    for data in explorer.values():
+        data.update(metadata)
     args.output.mkdir(parents=True, exist_ok=True)
     # Validate everything before changing the public files.
-    for name, data in (("gtfs-routes.geojson", geometry), ("gtfs.json", manifest), ("frequency.json", frequency)):
+    outputs = [("stm-line-details.json", explorer["lines"]), ("stm-corridors.geojson", explorer["corridors"])]
+    if not args.explorer_only:
+        outputs.extend((("gtfs-routes.geojson", geometry), ("gtfs.json", manifest), ("frequency.json", frequency)))
+    for name, data in outputs:
         target = args.output / name
         temporary = target.with_suffix(target.suffix + ".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")

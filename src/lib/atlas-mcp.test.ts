@@ -6,7 +6,7 @@ import { heatKeys, heatGroups, heatLabels, type HeatRow } from "./heatmaps";
 import type { ActionData } from "./action";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
-import { hasBusLine } from "./transit";
+import { hasBusLine, type TransitCorridors, type TransitFrequency, type TransitLineDetails } from "./transit";
 import { profileSeries, snapshotForArea, type ProfileData } from "./profiles";
 
 const upstream = vi.hoisted(() => ({ loadLiveBuses: vi.fn() }));
@@ -70,6 +70,32 @@ describe("public STM data through an MCP client", () => {
     const lines = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "stm-gtfs", tipo_gtfs: "lineas", linea: "ce1", limite: 1 } });
     const expectedLines = manifest.routes.filter((route: { line: string }) => hasBusLine([route.line], "ce1"));
     expect(lines.structuredContent).toMatchObject({ filas: [expectedLines[0]], total: expectedLines.length });
+  });
+
+  it("discovers the explorer datasets and retrieves the same route, corridor and frequency values as the map", async () => {
+    const details: TransitLineDetails = JSON.parse(readFileSync("public/data/stm-line-details.json", "utf8"));
+    const corridors: TransitCorridors = JSON.parse(readFileSync("public/data/stm-corridors.geojson", "utf8"));
+    const frequency: TransitFrequency = JSON.parse(readFileSync("public/data/frequency.json", "utf8"));
+    const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+    expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([
+      expect.objectContaining({ id: "stm-line-details", file: "/data/stm-line-details.json" }),
+      expect.objectContaining({ id: "stm-corridors", file: "/data/stm-corridors.geojson" }),
+      expect.objectContaining({ id: "calor-frecuencia", file: "/data/frequency.json" }),
+    ]) });
+    const line = details.lines.find(record => record.line === "CE1")!;
+    const entries = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "stm-line-details", linea: "ce1", limite: 1 } });
+    expect(entries.structuredContent).toMatchObject({ filas: [line], sha256: manifest.sha256, total: 1 });
+    expect(line.variants.length).toBeGreaterThan(1);
+    expect(line.departures).toHaveLength(168);
+    expect(line.departures.every((value, hour) => value === line.variants.reduce((total, variant) => total + variant.departures[hour], 0))).toBe(true);
+    const cells = corridors.features.filter(cell => cell.properties.lines.includes("CE1"));
+    expect(cells.length).toBeGreaterThan(1);
+    expect(cells.every(cell => cell.properties.count === cell.properties.lines.length)).toBe(true);
+    const corridor = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "stm-corridors", linea: "ce1", offset: 1, limite: 1 } });
+    expect(corridor.structuredContent).toMatchObject({ filas: [cells[1]], sha256: manifest.sha256, total: cells.length, siguiente: 2 });
+    const stop = frequency.stops[0];
+    const hourly = await client.callTool({ name: "consultar_calor", arguments: { mapa: "frecuencia", vista: "paradas", dia: "domingo", hora: 22, limite: 1 } });
+    expect(hourly.structuredContent).toMatchObject({ filas: [{ id: stop.id, coordenadas: stop.coordinates, valor: stop.departures[6 * 24 + 22] }] });
   });
 
   it("retrieves the shared live fleet with timestamps, coordinates and line pagination", async () => {

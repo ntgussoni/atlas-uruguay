@@ -11,7 +11,7 @@ import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-d
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
-import { hasBusLine, maxBusAgeMs, type TransitRoutes } from "./transit";
+import { hasBusLine, maxBusAgeMs, type TransitCorridors, type TransitLineDetails, type TransitRoutes } from "./transit";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const page = {
@@ -180,7 +180,7 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; linea filtra recorridos y líneas. Para Hechos usá hechos; para catastro podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Ambos admiten el filtro linea. Para Hechos usá hechos; para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
       acceso: z.enum(["publico", "taxis"]).optional(),
       linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"), ...page },
@@ -222,6 +222,20 @@ export function createAtlasMcp() {
       } catch {
         return failure("El GTFS oficial aún no está disponible en este despliegue.");
       }
+    }
+    if (source?.file && fuente === "stm-line-details") {
+      const { lines, ...metadata } = await readPublicData<TransitLineDetails>(source.file);
+      const rows = lines.filter(record => !linea || hasBusLine([record.line], linea));
+      return result({ ...metadata, fuente: source, archivo: source.file, linea: linea ?? null,
+        unidad: "salidas programadas desde origen por hora local (168 posiciones, lunes 00:00 a domingo 23:00)",
+        ...paginate(rows, offset, Math.min(5, limite)) });
+    }
+    if (source?.file && fuente === "stm-corridors") {
+      const { features, ...metadata } = await readPublicData<TransitCorridors>(source.file);
+      const rows = features.filter(feature => !linea || hasBusLine(feature.properties.lines, linea));
+      return result({ ...metadata, fuente: source, archivo: source.file, linea: linea ?? null,
+        unidad: "líneas distintas por celda", coordenadas: "EPSG:4326 · longitud, latitud",
+        ...paginate(rows, offset, Math.min(50, limite)) });
     }
     if (!source?.file) return failure("Elegí un conjunto descargable del catálogo.");
     if (fuente === "accion") {

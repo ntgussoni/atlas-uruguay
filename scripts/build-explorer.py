@@ -200,6 +200,21 @@ def main():
     })
     if gtfs:
         names = (*names, "gtfs.json", "gtfs-routes.geojson")
+        for ident, filename, title in (
+            ("stm-line-details", "stm-line-details.json", "Líneas, variantes y salidas del STM"),
+            ("stm-corridors", "stm-corridors.geojson", "Corredores de líneas STM"),
+        ):
+            if not (root / filename).exists():
+                continue
+            data = load(root, filename)
+            if data["sha256"] != gtfs["sha256"] or data["compiledAt"] != gtfs["compiledAt"]:
+                raise ValueError(f"{filename} debe coincidir con el GTFS publicado")
+            sources.append({"id": ident, "title": title, "group": "Transporte", "publisher": "Atlas Uruguay · Intendencia de Montevideo",
+                            "url": gtfs["sourceUrl"], "description": data["description"], "file": "/data/" + filename,
+                            "date": gtfs["feed"].get("validThrough"), "from": gtfs["feed"].get("validFrom"), "license": None,
+                            "reuseTerms": "Datos derivados del GTFS oficial. Consultá las condiciones de la API de transporte de la Intendencia y citá la fuente.",
+                            "parents": ["stm-gtfs"], "mcp": f"extraer_dataset · fuente {ident} · filtro por línea y paginación"})
+            names = (*names, filename)
     heat_files = ("frequency.json", "land.json", "access.json")
     frequency, land, access = (load(root, path) for path in heat_files)
     if not gtfs or gtfs["sha256"] != frequency["sha256"] or land["period"] != valuations["period"]:

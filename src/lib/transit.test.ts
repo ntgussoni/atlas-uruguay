@@ -1,12 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseBuses } from "./transit-api";
-import { hasBusLine, livePositionStatus, maxBusAgeMs, normalizeBusLine, recentBuses } from "./transit";
+import { hasBusLine, livePositionStatus, maxBusAgeMs, newTransitSelection, normalizeBusLine, recentBuses, selectedRoutes, transitColors, type TransitRoutes } from "./transit";
 
 const now = Date.parse("2026-12-12T12:00:00Z");
 const bus = { id: "22", vehicleType: "bus", line: "522", destination: "Centro", timestamp: "2026-12-12T11:59:30",
   location: { type: "Point", coordinates: [-56.18, -34.9] } };
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
+
+it("keeps selected lines distinct, alongside each other and independently visible", () => {
+  const first = newTransitSelection("ce1", [])!;
+  const second = newTransitSelection("121", [first])!;
+  expect(newTransitSelection("CE1", [first])).toBeUndefined();
+  const routes: TransitRoutes = { type: "FeatureCollection", features: [
+    { type: "Feature", id: "a", geometry: { type: "LineString", coordinates: [[-56.2, -34.9], [-56.1, -34.8]] }, properties: { lines: ["Ce1"], routeIds: ["a"] } },
+    { type: "Feature", id: "b", geometry: { type: "LineString", coordinates: [[-56.1, -34.8], [-56.2, -34.9]] }, properties: { lines: ["121"], routeIds: ["b"] } },
+  ] };
+  const comparison = selectedRoutes(routes, [first, second], null);
+  expect(comparison.map(feature => feature.properties.color)).toEqual(transitColors.slice(0, 2));
+  expect(comparison.map(feature => feature.properties.offset)).toEqual([0, 5]);
+  expect(comparison[0].geometry.coordinates).toEqual(comparison[1].geometry.coordinates);
+  expect(selectedRoutes(routes, [first, { ...second, visible: false }], null).map(feature => feature.properties.lines)).toEqual([["CE1"]]);
+});
 
 describe("official STM positions", () => {
   it("joins differently formatted line labels across the official sources", () => {

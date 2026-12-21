@@ -19,7 +19,7 @@ TABLES = {
 
 
 class GTFSChecks(unittest.TestCase):
-    def build(self, changes=None, missing=None):
+    def build(self, changes=None, missing=None, explorer=None):
         tables = {**TABLES, **(changes or {})}
         if missing:
             del tables[missing]
@@ -28,7 +28,7 @@ class GTFSChecks(unittest.TestCase):
             with zipfile.ZipFile(path, "w") as archive:
                 for name, content in tables.items():
                     archive.writestr(name, "\ufeff" + content)
-            return gtfs.build(path)
+            return gtfs.build(path, explorer=explorer)
 
     def test_csv_quotes_bom_and_shape_order(self):
         manifest, geo = self.build()
@@ -50,6 +50,29 @@ class GTFSChecks(unittest.TestCase):
         counts = result["stops"][0]["departures"]
         self.assertEqual(len(counts), 168)
         self.assertEqual((counts[167], counts[1], sum(counts)), (1, 1, 2))
+
+    def test_explorer_preserves_variants_stops_and_origin_departures(self):
+        explorer = {}
+        self.build({
+            "stops.txt": TABLES["stops.txt"] + "s2,Terminal,-34.91,-56.19\n",
+            "trips.txt": "route_id,service_id,trip_id,shape_id,direction_id,trip_headsign\nr1,sun,t1,shape1,0,Terminal\n",
+            "stop_times.txt": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\nt1,s2,2,25:30:00,25:30:00\nt1,s1,1,25:10:00,25:10:00\n",
+            "calendar.txt": "service_id,start_date,end_date,monday,tuesday,wednesday,thursday,friday,saturday,sunday\nsun,20261207,20270107,0,0,0,0,0,0,1\n",
+        }, explorer=explorer)
+        line = explorer["lines"]["lines"][0]
+        variant = line["variants"][0]
+        self.assertEqual((variant["direction"], variant["destination"], variant["shapeIds"]), ("0", "Terminal", ["shape1"]))
+        self.assertEqual((variant["originIds"], variant["terminalIds"], variant["stopIds"]), (["s1"], ["s2"], ["s1", "s2"]))
+        self.assertEqual((line["departures"][1], sum(line["departures"])), (1, 1))
+        self.assertEqual(line["departures"], variant["departures"])
+
+    def test_corridors_count_distinct_lines_between_vertices(self):
+        def feature(line, coordinates):
+            return {"geometry": {"coordinates": coordinates}, "properties": {"lines": [line]}}
+        points = [[-56.1801, -34.9001], [-56.1751, -34.9001]]
+        cells = gtfs.corridor_cells([feature("CE1", points), feature("ce1", points[::-1]), feature("522", points)])
+        self.assertGreater(len(cells), 3)
+        self.assertTrue(all(cell["properties"] == {"count": 2, "lines": ["522", "CE1"]} for cell in cells))
 
     def test_missing_required_table(self):
         with self.assertRaisesRegex(ValueError, "Falta shapes.txt"):

@@ -23,7 +23,8 @@ import type {
   ParcelSelection,
   ParcelTarget,
 } from "@/lib/parcels";
-import { hasBusLine, type BusStop, type TransitRoutes } from "@/lib/transit";
+import { type BusStop, type TransitMapHit, type TransitRoutes } from "@/lib/transit";
+import TransitMapLayer, { hitTransitMap, type TransitMapOptions } from "./transit-map-layer";
 import {
   contextMarkerLayers,
   datasetSpriteUrl,
@@ -55,7 +56,8 @@ async function rasterizeMarker(
 }
 type Props = {
   transitRoutes: TransitRoutes | null;
-  busLine: string;
+  transitOptions: TransitMapOptions;
+  onTransitHit: (hit: TransitMapHit) => void;
   overlays: ContextPoints;
   geo: Neighborhoods;
   areas: Area[];
@@ -119,7 +121,7 @@ export default function GeoMap(props: Props) {
           }}
         >
           <NeighborhoodLayers {...props} />
-          <TransitRouteLayer routes={props.transitRoutes} line={props.busLine} />
+          <TransitMapLayer routes={props.transitRoutes} options={props.transitOptions} />
           {props.parcelEnabled && props.parcels && (
             <ParcelLayer
               manifest={props.parcels}
@@ -139,24 +141,6 @@ export default function GeoMap(props: Props) {
   );
 }
 
-function TransitRouteLayer({ routes, line }: { routes: TransitRoutes | null; line: string }) {
-  const { map, isLoaded } = useMap();
-  useEffect(() => {
-    if (!map || !isLoaded || !routes) return;
-    map.addSource("gtfs-routes", { type: "geojson", data: {
-      ...routes, features: routes.features.filter((route) => !line || hasBusLine(route.properties.lines, line)),
-    } });
-    map.addLayer({ id: "gtfs-routes", type: "line", source: "gtfs-routes", paint: {
-      "line-color": "#087f8c", "line-width": 2.5, "line-opacity": 0.6,
-    } }, map.getLayer("context-markers") ? "context-markers" : undefined);
-    return () => {
-      if (map.getLayer("gtfs-routes")) map.removeLayer("gtfs-routes");
-      if (map.getSource("gtfs-routes")) map.removeSource("gtfs-routes");
-    };
-  }, [map, isLoaded, routes, line]);
-  return null;
-}
-
 function NeighborhoodLayers({
   overlays,
   geo,
@@ -167,11 +151,13 @@ function NeighborhoodLayers({
   onSelect,
   selectedStop,
   onStop,
+  onTransitHit,
   outlines,
 }: Props) {
   const { map, mapLib, isLoaded } = useMap();
   const onSelectRef = useRef(onSelect);
   const onStopRef = useRef(onStop);
+  const onTransitHitRef = useRef(onTransitHit);
   const [hover, setHover] = useState<string | null>(null);
   const [contextHover, setContextHover] = useState<{
     title: string;
@@ -181,7 +167,8 @@ function NeighborhoodLayers({
   useEffect(() => {
     onSelectRef.current = onSelect;
     onStopRef.current = onStop;
-  }, [onSelect, onStop]);
+    onTransitHitRef.current = onTransitHit;
+  }, [onSelect, onStop, onTransitHit]);
 
   useEffect(() => {
     if (!map || !isLoaded) return;
@@ -260,6 +247,7 @@ function NeighborhoodLayers({
       id: "context-markers",
       type: "circle",
       source: "context-points",
+      filter: ["!=", ["get", "stopSource"], "gtfs"],
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"],
           10, ["case", ["==", ["get", "icon"], "charger"], 4.5, 2.5],
@@ -269,6 +257,12 @@ function NeighborhoodLayers({
         "circle-stroke-width": 0.7,
         "circle-opacity": 0.85,
       },
+    });
+    map.addLayer({
+      id: "stm-stop-markers", type: "circle", source: "context-points", minzoom: 13,
+      filter: ["==", ["get", "stopSource"], "gtfs"],
+      paint: { "circle-radius": 3.5, "circle-color": ["get", "color"], "circle-stroke-color": "#fff",
+        "circle-stroke-width": 1.2, "circle-opacity": 1 },
     });
     map.addLayer({
       id: "bus-stop-selection",
@@ -308,10 +302,23 @@ function NeighborhoodLayers({
           onStopRef.current(context.properties.stopId);
           return;
         }
+        if (typeof context.properties.line === "string" && map.getLayer("stm-network")) {
+          onTransitHitRef.current({ lines: [context.properties.line], bus: {
+            title: String(context.properties.title), detail: String(context.properties.detail),
+          } });
+          return;
+        }
         setContextHover({
           title: String(context.properties.title),
           detail: String(context.properties.detail),
         });
+        return;
+      }
+      const transit = hitTransitMap(map, event.point);
+      if (transit) {
+        setContextHover(null);
+        setHover(null);
+        onTransitHitRef.current(transit);
         return;
       }
       if (
@@ -320,6 +327,7 @@ function NeighborhoodLayers({
           .length
       )
         return;
+      if (map.getLayer("stm-network")) return;
       const feature = map.queryRenderedFeatures(event.point, {
         layers: ["intensity"],
       })[0];
@@ -341,6 +349,16 @@ function NeighborhoodLayers({
         map.getCanvas().style.cursor = "pointer";
         return;
       }
+      const transit = hitTransitMap(map, event.point);
+      if (transit) {
+        setContextHover(transit.stop ? { title: transit.stop, detail: `${transit.departures} salidas programadas en esta hora` } : {
+          title: transit.count !== undefined ? `${transit.count} líneas en esta celda` : transit.lines.length === 1 ? `Línea ${transit.lines[0]}` : `${transit.lines.length} líneas cerca del punto`,
+          detail: transit.lines.length === 1 ? "Elegí para ver el recorrido" : "Elegí para ver las líneas",
+        });
+        setHover(null);
+        map.getCanvas().style.cursor = "pointer";
+        return;
+      }
       setContextHover(null);
       const parcel =
         map.getLayer("parcel-hit") &&
@@ -348,6 +366,11 @@ function NeighborhoodLayers({
       if (parcel) {
         setHover(null);
         map.getCanvas().style.cursor = "pointer";
+        return;
+      }
+      if (map.getLayer("stm-network")) {
+        map.getCanvas().style.cursor = "";
+        setHover(null);
         return;
       }
       const feature = map.queryRenderedFeatures(event.point, {
@@ -365,6 +388,7 @@ function NeighborhoodLayers({
       for (const id of [
         "context-symbols",
         "bus-stop-selection",
+        "stm-stop-markers",
         "context-markers",
         "neighborhood-names",
         "selection",

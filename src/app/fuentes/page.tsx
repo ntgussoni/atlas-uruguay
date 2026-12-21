@@ -99,6 +99,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
+                <li><code>extraer_dataset</code> Con <code>fuente: stm-line-details</code>, variantes, paradas y salidas por hora semanal; con <code>fuente: stm-corridors</code>, celdas atravesadas por las líneas. Ambos admiten el filtro <code>linea</code>.</li>
                 <li><code>consultar_calor</code> Los mapas de calor: servicios que faltan, ómnibus por hora y de noche, líneas y distancias a servicios, valor del terreno, reclamos y denuncias por mes, recolección de basura, población y la simulación de dónde sumar un servicio.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
                 <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>

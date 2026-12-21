@@ -254,11 +254,11 @@ export default function LayerPanel(props: Props) {
             detail="Posiciones GPS · actualización cada 30 segundos"
             checked={props.liveEnabled} onClick={props.onLive} />
           {props.liveEnabled && <p className="panel-intro" role="status">{props.liveStatus}</p>}
-          <Toggle label="Recorridos GTFS" icon="bus" color="#087f8c"
-            detail="Trazados programados del STM"
+          <Toggle label="Explorador STM" icon="route" color="#087f8c"
+            detail="Recorridos, corredores y frecuencia de líneas"
             checked={props.routesEnabled} onClick={props.onRoutes} />
           {props.routesEnabled && <p className="panel-intro" role="status">{props.routesStatus}</p>}
-          {(props.liveEnabled || props.routesEnabled) && (
+          {props.liveEnabled && !props.routesEnabled && (
             <label className="panel-bus-filter">
               <span>Filtrar transporte por línea</span>
               <select value={props.busLine} onChange={(event) => props.onBusLine(event.target.value)}>

@@ -1,15 +1,27 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { livePositionStatus, maxBusAgeMs, recentBuses, type LiveBuses, type TransitRoutes } from "./transit";
+import { livePositionStatus, maxBusAgeMs, recentBuses, type GtfsManifest, type LiveBuses, type TransitCorridors, type TransitFrequency, type TransitLineDetails, type TransitMode, type TransitRoutes } from "./transit";
 
-export function useTransit() {
+async function publicData<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(path, { signal });
+  if (!response.ok) throw new Error("Los datos programados del STM no están disponibles.");
+  return response.json();
+}
+
+export function useTransit(mode: TransitMode = "recorridos") {
   const [liveEnabled, setLiveEnabled] = useState(false);
   const [routesEnabled, setRoutesEnabled] = useState(false);
   const [live, setLive] = useState<LiveBuses | null>(null);
   const [routes, setRoutes] = useState<TransitRoutes | null>(null);
   const [liveStatus, setLiveStatus] = useState("");
   const [routesStatus, setRoutesStatus] = useState("");
+  const [manifest, setManifest] = useState<GtfsManifest | null>(null);
+  const [details, setDetails] = useState<TransitLineDetails | null>(null);
+  const [corridors, setCorridors] = useState<TransitCorridors | null>(null);
+  const [frequency, setFrequency] = useState<TransitFrequency | null>(null);
+  const [detailsError, setDetailsError] = useState("");
+  const [modeError, setModeError] = useState("");
 
   // Expire positions even between polls, including while a network request stalls.
   useEffect(() => {
@@ -76,7 +88,54 @@ export function useTransit() {
     return () => controller.abort();
   }, [routesEnabled]);
 
+  useEffect(() => {
+    if (!routesEnabled) return;
+    const controller = new AbortController();
+    setDetailsError("");
+    Promise.all([
+      publicData<GtfsManifest>("/data/gtfs.json", controller.signal),
+      publicData<TransitLineDetails>("/data/stm-line-details.json", controller.signal),
+    ]).then(([inventory, lines]) => {
+      if (controller.signal.aborted) return;
+      if (inventory.sha256 !== lines.sha256) throw new Error("Los datos de las líneas corresponden a otra edición del GTFS.");
+      setManifest(inventory);
+      setDetails(lines);
+    }).catch((error) => {
+      if (controller.signal.aborted) return;
+      setManifest(null);
+      setDetails(null);
+      setDetailsError(error.message);
+    });
+    return () => controller.abort();
+  }, [routesEnabled]);
+
+  useEffect(() => {
+    if (!routesEnabled || !manifest || (mode !== "corredores" && mode !== "frecuencia")) return;
+    const controller = new AbortController();
+    setModeError("");
+    if (mode === "corredores" && corridors?.sha256 === manifest.sha256) return;
+    if (mode === "frecuencia" && frequency?.sha256 === manifest.sha256) return;
+    const request = mode === "corredores"
+      ? publicData<TransitCorridors>("/data/stm-corridors.geojson", controller.signal).then(data => {
+          if (controller.signal.aborted) return;
+          if (data.sha256 !== manifest.sha256) throw new Error("Los corredores corresponden a otra edición del GTFS.");
+          setCorridors(data);
+        })
+      : publicData<TransitFrequency>("/data/frequency.json", controller.signal).then(data => {
+          if (controller.signal.aborted) return;
+          if (data.sha256 !== manifest.sha256) throw new Error("Las frecuencias corresponden a otra edición del GTFS.");
+          setFrequency(data);
+        });
+    request.catch(error => { if (!controller.signal.aborted) setModeError(error.message); });
+    return () => controller.abort();
+  }, [mode, routesEnabled, manifest, corridors, frequency]);
+
   const positionStatus = live ? livePositionStatus(live) : liveStatus;
   return { liveEnabled, setLiveEnabled, routesEnabled, setRoutesEnabled,
-    live: liveEnabled ? live : null, routes: routesEnabled ? routes : null, liveStatus: positionStatus, routesStatus };
+    live: liveEnabled ? live : null, routes: routesEnabled ? routes : null, liveStatus: positionStatus, routesStatus,
+    manifest: manifest && routes?.compiledAt === manifest.compiledAt ? manifest : null,
+    details: details && routes?.compiledAt === details.compiledAt ? details : null,
+    corridors: corridors?.sha256 === manifest?.sha256 ? corridors : null,
+    frequency: frequency?.sha256 === manifest?.sha256 ? frequency : null,
+    detailsError, modeError };
 }
