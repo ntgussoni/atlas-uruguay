@@ -34,10 +34,9 @@ type Props = {
   busLine: string;
   liveEnabled: boolean;
   liveStatus: string;
-  routesEnabled: boolean;
-  routesStatus: string;
+  busesEnabled: boolean;
   onLive: () => void;
-  onRoutes: () => void;
+  onBuses: () => void;
   status: "all" | "open";
   outlines: boolean;
   parcels: ParcelManifest | null;
@@ -254,11 +253,10 @@ export default function LayerPanel(props: Props) {
             detail="Posiciones GPS · actualización cada 30 segundos"
             checked={props.liveEnabled} onClick={props.onLive} />
           {props.liveEnabled && <p className="panel-intro" role="status">{props.liveStatus}</p>}
-          <Toggle label="Explorador STM" icon="route" color="#087f8c"
-            detail="Recorridos, corredores y frecuencia de líneas"
-            checked={props.routesEnabled} onClick={props.onRoutes} />
-          {props.routesEnabled && <p className="panel-intro" role="status">{props.routesStatus}</p>}
-          {props.liveEnabled && !props.routesEnabled && (
+          <Toggle label="Próximos ómnibus" icon="route" color="#087f8c"
+            detail="Qué pasa por cada parada y a qué hora"
+            checked={props.busesEnabled} onClick={props.onBuses} />
+          {props.liveEnabled && !props.busesEnabled && (
             <label className="panel-bus-filter">
               <span>Filtrar transporte por línea</span>
               <select value={props.busLine} onChange={(event) => props.onBusLine(event.target.value)}>
@@ -289,7 +287,7 @@ export default function LayerPanel(props: Props) {
                   <a href="https://www.ute.com.uy/ute-mueve" target="_blank" rel="noreferrer">UTE Mueve</a>.
                 </p>
               )}
-              {overlay.id === busStopsOverlayId && !props.liveEnabled && !props.routesEnabled &&
+              {overlay.id === busStopsOverlayId && !props.liveEnabled && !props.busesEnabled &&
                 overlayIds.includes(overlay.id) && (
                   <label className="panel-bus-filter">
                     <span>Filtrar paradas por línea</span>

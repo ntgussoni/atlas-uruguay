@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   outputFileTracingIncludes: {
-    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json"],
+    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json", "./public/data/stm/*.json"],
     "/grafo": ["./public/data/graph.json"],
     "/accion": ["./public/data/action.json", "./public/data/neighborhoods.geojson"],
     "/barrios/*": ["./public/data/profiles.json"],
@@ -18,7 +18,7 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" },
-        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
       ],
     }];
   },

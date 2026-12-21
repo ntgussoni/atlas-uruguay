@@ -52,7 +52,7 @@ def hashes(root, names):
     return [{"file": name, "sha256": hashlib.sha256((root / name).read_bytes()).hexdigest()} for name in sorted(names)]
 
 
-def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
+def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=None):
     sources = []
 
     def add(ident, title, group, publisher, url, license_name, description, file=None, date=None, start=None, mcp=None):
@@ -92,6 +92,12 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None):
         gtfs.get("feed", {}).get("validThrough") if gtfs else None,
         gtfs.get("feed", {}).get("validFrom") if gtfs else None,
         mcp="extraer_dataset · fuente stm-gtfs · tipo_gtfs recorridos, paradas o lineas" if gtfs else None)
+    if stop_times:
+        add("stm-horarios", "Horarios por parada del STM", "Transporte", "Intendencia de Montevideo", stop_times["sourceUrl"], DAG,
+            "A qué hora está previsto que pase cada línea urbana por cada parada, según el tipo de día. "
+            "La Intendencia lo estima con la velocidad promedio y la distancia entre paradas. No incluye feriados, desvíos ni demoras.",
+            "/data/stm/index.json", stop_times["date"],
+            mcp="extraer_dataset · fuente stm-horarios · filtros parada, linea y dia · sin filtros devuelve las paradas")
     bounds = atlas["boundaries"]
     add("boundaries", "Límites de barrios", "Territorio", "INE · Intendencia de Montevideo", bounds["url"],
         "Libre reutilización · Resolución IM 640/10", "El contorno simplificado de cada uno de los 62 barrios que usa el INE.",
@@ -185,7 +191,10 @@ def main():
     atlas, population, parcels, valuations = (load(root, path) for path in names)
     graph = None if args.catalog_only else build_graph(root, atlas, load(root, "neighborhoods.geojson")["features"])
     gtfs = load(root, "gtfs.json") if (root / "gtfs.json").exists() else None
-    sources = catalog_sources(atlas, population, parcels, valuations, gtfs)
+    stop_times = load(root, "stm/index.json") if (root / "stm/index.json").exists() else None
+    if stop_times:
+        names = (*names, "stm/index.json")
+    sources = catalog_sources(atlas, population, parcels, valuations, gtfs, stop_times)
     action = load(root, "action.json")
     names = (*names, "action.json")
     sources.append({

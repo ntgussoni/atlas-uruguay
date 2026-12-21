@@ -11,7 +11,8 @@ import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-d
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
-import { hasBusLine, maxBusAgeMs, type TransitCorridors, type TransitLineDetails, type TransitRoutes } from "./transit";
+import { busIndexPath, busLinePath, clock, passesOn, type BusIndex, type BusLineTimes } from "./bus-times";
+import { hasBusLine, maxBusAgeMs, normalizeBusLine, type TransitCorridors, type TransitLineDetails, type TransitRoutes } from "./transit";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const page = {
@@ -180,12 +181,14 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Ambos admiten el filtro linea. Para Hechos usá hechos; para catastro podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
       acceso: z.enum(["publico", "taxis"]).optional(),
+      parada: z.string().regex(/^\d{1,8}$/).optional(), dia: z.enum(days).optional(),
       linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"), ...page },
-  }, async ({ fuente, padron, acceso, linea, tipo_gtfs, offset, limite }) => {
+  }, async ({ fuente, padron, acceso, linea, parada, dia, tipo_gtfs, offset, limite }) => {
     if (acceso && fuente !== "ev-chargers") return failure("El filtro acceso corresponde a ev-chargers.");
+    if ((parada || dia) && fuente !== "stm-horarios") return failure("Los filtros parada y dia corresponden a stm-horarios.");
     const catalog = await loadCatalog();
     const heat = heatKeys.find(key => fuente === "calor-" + key);
     if (heat) return heatPage(heat, {}, offset, limite);
@@ -222,6 +225,33 @@ export function createAtlasMcp() {
       } catch {
         return failure("El GTFS oficial aún no está disponible en este despliegue.");
       }
+    }
+    if (source?.file && fuente === "stm-horarios") {
+      const { stops, lines, ...metadata } = await readPublicData<BusIndex>(busIndexPath);
+      const label = linea && normalizeBusLine(linea);
+      if (label && !lines.some(({ line }) => line === label)) return failure("Línea urbana desconocida en los horarios del STM.");
+      const base = { ...metadata, fuente: source, linea: label ?? null };
+      if (parada) {
+        const stop = stops.find(([id]) => id === parada);
+        if (!stop) return failure("Parada desconocida en los horarios del STM.");
+        const day = dia ?? "lunes";
+        const served = stop[4].filter(line => !label || line === label);
+        const records = await Promise.all(served.map(line => readPublicData<BusLineTimes>(busLinePath(line))));
+        const rows = records.flatMap(record => passesOn(record, parada, days.indexOf(day))).sort((a, b) => a.minute - b.minute)
+          .map(({ line, variant, minute }) => ({ hora: clock(minute), linea: line, destino: variant.destination, variante: variant.id }));
+        return result({ ...base, dia: day, unidad: "pasadas previstas en ese día calendario, hora de Uruguay",
+          parada: { id: stop[0], nombre: stop[1], coordenadas: [stop[2], stop[3]], lineas: stop[4] },
+          archivos: served.map(busLinePath), ...paginate(rows, offset, limite) });
+      }
+      if (dia) return failure("El filtro dia necesita una parada.");
+      if (label) {
+        const { variants } = await readPublicData<BusLineTimes>(busLinePath(label));
+        return result({ ...base, archivo: busLinePath(label),
+          formato: { trips: "[código de salida, índice en dayCodes, minuto de la primera pasada, posición de la primera parada en stops, índice en profiles]", profiles: "minutos entre paradas consecutivas" },
+          ...paginate(variants, offset, 1) });
+      }
+      return result({ ...base, archivo: busIndexPath, coordenadas: "EPSG:4326 · longitud, latitud",
+        ...paginate(stops.map(([id, nombre, lng, lat, lineas]) => ({ id, nombre, coordenadas: [lng, lat], lineas })), offset, limite) });
     }
     if (source?.file && fuente === "stm-line-details") {
       const { lines, ...metadata } = await readPublicData<TransitLineDetails>(source.file);

@@ -1,5 +1,5 @@
 export const datasetSpriteUrl = "/icons/datasets.svg";
-export const contextMarkerLayers = ["context-symbols", "stm-stop-markers", "context-markers"];
+export const contextMarkerLayers = ["context-symbols", "context-markers"];
 
 export type DatasetIconName =
   | "bus"
