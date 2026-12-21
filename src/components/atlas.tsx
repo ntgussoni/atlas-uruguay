@@ -54,9 +54,10 @@ import MapSearch from "./map-search";
 import { localizeDataset, localizeContext } from "@/lib/spanish";
 import { censusSources } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
-import { busStopsOverlayId, hasBusLine, isBusStop, livePositionStatus, newTransitSelection, normalizeBusLine, selectedTransitStops, transitApiDocs, transitModes, transitPlannerUrl, transitSelectionLines, type TransitMapHit, type TransitMode, type TransitSelection } from "@/lib/transit";
-import { useTransit } from "@/lib/use-transit";
-import TransitExplorer from "./transit-explorer";
+import { busStopsOverlayId, hasBusLine, isBusStop, livePositionStatus, normalizeBusLine, transitApiDocs } from "@/lib/transit";
+import { useLiveBuses } from "@/lib/use-transit";
+import { approachingBuses, busMapData, useBusFinder } from "@/lib/use-bus-finder";
+import BusFinder from "./bus-finder";
 import type {
   ParcelManifest,
   ParcelSelection,
@@ -85,8 +86,9 @@ function saveJSON(value: unknown, name: string) {
 }
 
 export default function Atlas() {
-  const [transitMode, setTransitMode] = useState<TransitMode>("recorridos");
-  const transit = useTransit(transitMode);
+  const finder = useBusFinder();
+  const [liveEnabled, setLiveEnabled] = useState(false);
+  const { live, liveError } = useLiveBuses(liveEnabled || (finder.enabled && Boolean(finder.stopId)));
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [geo, setGeo] = useState<Neighborhoods | null>(null);
   const [settings, setSettings] = useState<Settings>({});
@@ -112,15 +114,6 @@ export default function Atlas() {
   const [overlayError, setOverlayError] = useState("");
   const [stopId, setStopId] = useState<string | null>(null);
   const [busLine, setBusLine] = useState("");
-  const [transitSelections, setTransitSelections] = useState<TransitSelection[]>([]);
-  const [transitHit, setTransitHit] = useState<TransitMapHit | null>(null);
-  const [focusedLine, setFocusedLine] = useState<string | null>(null);
-  const [transitExpanded, setTransitExpanded] = useState(true);
-  const [transitBackground, setTransitBackground] = useState(true);
-  const [transitStops, setTransitStops] = useState(true);
-  const [transitDay, setTransitDay] = useState(0);
-  const [transitHour, setTransitHour] = useState(8);
-  const [transitFitRequest, setTransitFitRequest] = useState(0);
   const [status, setStatus] = useState<"all" | "open">("all");
   const [parcels, setParcels] = useState<ParcelManifest | null>(null);
   const [parcelEnabled, setParcelEnabled] = useState(false);
@@ -195,12 +188,19 @@ export default function Atlas() {
             data.overlays?.some((item) => item.id === "ev-chargers")) {
           overlays.push("ev-chargers");
         }
-        if (
-          stop &&
-          /^\d{1,8}$/.test(stop) &&
+        const line = params.get("linea");
+        const validStop = stop && /^\d{1,8}$/.test(stop) ? stop : null;
+        // `gtfs` opened the previous explorer. Its links keep working.
+        const busesOpen = params.get("omnibus") === "1" || params.get("gtfs") === "1";
+        if (busesOpen) {
+          finder.setEnabled(true);
+          if (validStop) finder.chooseStop(validStop);
+          if (line && line.length <= 16) finder.chooseLine(line, params.get("destino"));
+        } else if (
+          validStop &&
           data.overlays?.some((item) => item.id === busStopsOverlayId)
         ) {
-          setStopId(stop);
+          setStopId(validStop);
           if (!overlays.includes(busStopsOverlayId))
             overlays.push(busStopsOverlayId);
         } else if (
@@ -209,35 +209,9 @@ export default function Atlas() {
           setSelected(area);
         }
         setOverlayIds(overlays);
-        transit.setLiveEnabled(params.get("buses") === "1");
-        transit.setRoutesEnabled(params.get("gtfs") === "1");
-        const line = params.get("linea");
-        if (line && line.length <= 16)
+        setLiveEnabled(params.get("buses") === "1");
+        if (!busesOpen && line && line.length <= 16)
           setBusLine(normalizeBusLine(line));
-        const mode = params.get("stm_modo") as TransitMode | null;
-        if (mode && transitModes.includes(mode)) {
-          setTransitMode(mode);
-          if (mode === "envivo" && params.get("gtfs") === "1") transit.setLiveEnabled(true);
-        }
-        const chosen: TransitSelection[] = [];
-        const hidden = (params.get("stm_ocultas") ?? "").split(",");
-        const variants = new Map((params.get("stm_variantes") ?? "").split(",").map(item => item.split(":") as [string, string]));
-        for (const candidate of (params.get("lineas") ?? line ?? "").split(",").filter(value => value.length <= 16)) {
-          const choice = newTransitSelection(candidate, chosen);
-          if (!choice) continue;
-          choice.visible = !hidden.includes(choice.line);
-          const variant = variants.get(choice.line);
-          if (variant && /^\d{1,3}$/.test(variant)) choice.variant = Number(variant);
-          chosen.push(choice);
-        }
-        setTransitSelections(chosen);
-        setFocusedLine(chosen[0]?.line ?? null);
-        if (chosen.some(choice => choice.visible) && (mode === "recorridos" || mode === "envivo" || !mode)) setTransitFitRequest(1);
-        const day = Number(params.get("stm_dia") ?? 0), hour = Number(params.get("stm_hora") ?? 8);
-        if (Number.isInteger(day) && day >= 0 && day < 7) setTransitDay(day);
-        if (Number.isInteger(hour) && hour >= 0 && hour < 24) setTransitHour(hour);
-        setTransitBackground(params.get("stm_fondo") !== "0");
-        setTransitStops(params.get("stm_paradas") !== "0");
         setParcelEnabled(params.get("padrones") === "1");
         setStatus(params.get("status") === "open" ? "open" : "all");
         setSettings(initial);
@@ -265,24 +239,16 @@ export default function Atlas() {
     );
     if (selected) params.set("area", selected);
     if (overlayIds.length) params.set("overlays", overlayIds.join(","));
-    if (stopId) params.set("parada", stopId);
-    if (transit.liveEnabled) params.set("buses", "1");
-    if (transit.routesEnabled) {
-      params.set("gtfs", "1");
-      if (transitSelections.length) {
-        params.set("linea", transitSelections[0].line);
-        if (transitSelections.length > 1) params.set("lineas", transitSelections.map(selection => selection.line).join(","));
-        const hidden = transitSelections.filter(selection => !selection.visible).map(selection => selection.line);
-        if (hidden.length) params.set("stm_ocultas", hidden.join(","));
-        const variants = transitSelections.filter(selection => selection.variant !== null).map(selection => `${selection.line}:${selection.variant}`);
-        if (variants.length) params.set("stm_variantes", variants.join(","));
+    if (stopId && !finder.enabled) params.set("parada", stopId);
+    if (liveEnabled) params.set("buses", "1");
+    if (finder.enabled) {
+      params.set("omnibus", "1");
+      if (finder.stopId) params.set("parada", finder.stopId);
+      if (finder.route) {
+        params.set("linea", finder.route.line);
+        if (finder.route.destination) params.set("destino", finder.route.destination);
       }
-      if (transitMode !== "recorridos") params.set("stm_modo", transitMode);
-      if (transitDay !== 0) params.set("stm_dia", String(transitDay));
-      if (transitHour !== 8) params.set("stm_hora", String(transitHour));
-      if (!transitBackground) params.set("stm_fondo", "0");
-      if (!transitStops) params.set("stm_paradas", "0");
-    } else if (busLine && (overlayIds.includes(busStopsOverlayId) || transit.liveEnabled))
+    } else if (busLine && (overlayIds.includes(busStopsOverlayId) || liveEnabled))
       params.set("linea", busLine);
     if (parcelEnabled) params.set("padrones", "1");
     window.history.replaceState(null, "", `?${params}`);
@@ -297,9 +263,8 @@ export default function Atlas() {
     stopId,
     busLine,
     parcelEnabled,
-    transit.liveEnabled,
-    transit.routesEnabled,
-    transitSelections, transitMode, transitDay, transitHour, transitBackground, transitStops,
+    liveEnabled,
+    finder.enabled, finder.stopId, finder.route,
   ]);
 
   useEffect(() => {
@@ -373,56 +338,27 @@ export default function Atlas() {
     () =>
       [...new Set([
         ...busStops.flatMap((stop) => stop.properties.lines),
-        ...(transit.live?.features.map((bus) => bus.properties.line) ?? []),
-        ...(transit.routes?.features.flatMap((route) => route.properties.lines) ?? []),
-        ...(transit.details?.lines.map(record => record.line) ?? []),
-        ...transitSelections.map(selection => selection.line),
+        ...(live?.features.map((bus) => bus.properties.line) ?? []),
         ...(busLine ? [busLine] : []),
       ].map(normalizeBusLine))].sort(
         (a, b) => a.localeCompare(b, "es-UY", { numeric: true }),
       ),
-    [busStops, busLine, transit.live, transit.routes, transit.details, transitSelections],
+    [busStops, busLine, live],
   );
-  const explorerLines = useMemo(() => [...new Set([
-    ...(transit.details?.lines.map(record => record.line) ?? transit.routes?.features.flatMap(route => route.properties.lines) ?? []),
-    ...(transitMode === "envivo" ? transit.live?.features.map(bus => bus.properties.line) ?? [] : []),
-    ...transitSelections.map(selection => selection.line),
-  ].map(normalizeBusLine))].sort((a, b) => a.localeCompare(b, "es-UY", { numeric: true })), [transit.details, transit.routes, transit.live, transitMode, transitSelections]);
-  const activeBusLine = transit.routesEnabled ? transitSelections[0]?.line ?? "" : normalizeBusLine(busLine);
-  const visibleLineIds = useMemo(() => transitSelectionLines(transitSelections), [transitSelections]);
-  const routeView = transitMode === "recorridos" || transitMode === "envivo";
-  const gtfsStops = useMemo(() => transit.routesEnabled && routeView && transitStops
-    ? selectedTransitStops(transit.manifest, transit.details, transitSelections) : [],
-    [transit.routesEnabled, routeView, transitStops, transit.manifest, transit.details, transitSelections]);
-  const visibleLive = useMemo(() => {
-    if (!transit.live || (transit.routesEnabled && !routeView)) return [];
-    return transit.live.features.filter(bus => transit.routesEnabled
-      ? !transitSelections.length || hasBusLine(visibleLineIds, bus.properties.line)
-      : !activeBusLine || hasBusLine([bus.properties.line], activeBusLine)).map(bus => {
-        const color = transit.routesEnabled && transitSelections.find(selection => hasBusLine([selection.line], bus.properties.line))?.color;
-        return color ? { ...bus, properties: { ...bus.properties, color, marker: markerId("bus", color) } } : bus;
-      });
-  }, [transit.live, transit.routesEnabled, transitSelections, activeBusLine, visibleLineIds, routeView]);
-  const livePoints = useMemo(() => transitSelections.length ? visibleLive.map(bus => bus.geometry.coordinates) : [], [transitSelections.length, visibleLive]);
-  const liveStatusLine = transit.routesEnabled && transitSelections.length !== 1 ? "" : activeBusLine;
-  let liveStatus = transit.liveStatus;
-  if (transit.live) {
-    liveStatus = transit.routesEnabled && transitSelections.length && !visibleLineIds.length
-      ? "Todas las líneas elegidas están ocultas."
-      : livePositionStatus({ ...transit.live, features: visibleLive }, liveStatusLine);
-  }
+  const activeBusLine = normalizeBusLine(busLine);
+  const approaching = useMemo(() => approachingBuses(finder, live), [finder.stop, finder.groups, live]);
+  const busMap = useMemo(() => finder.enabled ? busMapData(finder, approaching) : null,
+    [finder.enabled, finder.index, finder.stop, finder.origin, finder.group, approaching]);
+  const visibleLive = useMemo(() => !live || !liveEnabled || finder.enabled ? []
+    : live.features.filter(bus => !activeBusLine || hasBusLine([bus.properties.line], activeBusLine)), [live, liveEnabled, finder.enabled, activeBusLine]);
+  const liveStatus = live ? livePositionStatus(live, activeBusLine) : liveError || "Consultando posiciones…";
   const visibleOverlays = useMemo(
     () => {
-      const selectedStopIds = new Set(gtfsStops.map(stop => stop.properties.stopId));
-      const points = overlayData.features.filter(point => {
-        if (!isBusStop(point)) return true;
-        if (!busStopsEnabled || selectedStopIds.has(point.properties.stopId)) return false;
-        if (!transit.routesEnabled) return !activeBusLine || hasBusLine(point.properties.lines, activeBusLine);
-        return routeView && transitStops && (!transitSelections.length || visibleLineIds.some(line => hasBusLine(point.properties.lines, line)));
-      });
-      return { ...overlayData, features: [...points, ...gtfsStops, ...visibleLive] };
+      const points = overlayData.features.filter(point => !isBusStop(point) ||
+        (busStopsEnabled && !finder.enabled && (!activeBusLine || hasBusLine(point.properties.lines, activeBusLine))));
+      return { ...overlayData, features: [...points, ...visibleLive] };
     },
-    [activeBusLine, busStopsEnabled, overlayData, transit.routesEnabled, transitSelections.length, visibleLineIds, routeView, transitStops, gtfsStops, visibleLive],
+    [activeBusLine, busStopsEnabled, overlayData, finder.enabled, visibleLive],
   );
   const visibleStops = useMemo(
     () => visibleOverlays.features.filter(isBusStop),
@@ -491,92 +427,21 @@ export default function Atlas() {
   }
   function filterBusLine(line: string) {
     setBusLine(normalizeBusLine(line));
-    const choice = newTransitSelection(line, []);
-    setTransitSelections(choice ? [choice] : []);
-    setFocusedLine(choice?.line ?? null);
     if (line && selectedStop && !hasBusLine(selectedStop.properties.lines, line))
       setStopId(null);
   }
-  function toggleTransitExplorer() {
-    if (transit.routesEnabled) {
-      transit.setRoutesEnabled(false);
-      setTransitHit(null);
-      setBusLine(visibleLineIds[0] ?? "");
-      if (selectedStop?.properties.stopSource === "gtfs") setStopId(null);
-    } else {
-      transit.setRoutesEnabled(true);
-      setTransitExpanded(true);
-      setTransitMode("recorridos");
-      setSelected(null);
-      setSelectedParcel(null);
-      setSidebar(false);
-    }
-  }
-  function chooseTransitMode(mode: TransitMode) {
-    setTransitMode(mode);
-    setTransitHit(null);
+  function openBuses(stop?: string, line?: string) {
+    finder.setEnabled(true);
+    if (stop) finder.chooseStop(stop);
+    if (line) finder.chooseLine(line);
     setStopId(null);
     setSelected(null);
     setSelectedParcel(null);
-    if (mode === "envivo") transit.setLiveEnabled(true);
-  }
-  function addTransitLine(rawLine: string) {
-    const line = normalizeBusLine(rawLine);
-    const existing = transitSelections.find(selection => selection.line === line);
-    const choice = existing ? undefined : newTransitSelection(line, transitSelections);
-    if (!existing && !choice) {
-      setToast("Podés comparar hasta cinco líneas. Quitá una para agregar otra.");
-      return;
-    }
-    if (!transit.routesEnabled) transit.setRoutesEnabled(true);
-    if (!transit.routesEnabled || !routeView) setTransitMode("recorridos");
-    setTransitSelections(selections => choice ? [...selections, choice] : selections.map(selection => selection.line === line ? { ...selection, visible: true } : selection));
-    setFocusedLine(line);
-    setTransitExpanded(true);
-    setSelected(null);
-    setSelectedParcel(null);
-    setStopId(null);
     setSidebar(false);
-    if (choice || !existing?.visible) setTransitFitRequest(value => value + 1);
   }
-  function updateTransitLine(line: string, value: Partial<Pick<TransitSelection, "visible" | "variant">>) {
-    setTransitSelections(selections => selections.map(selection => selection.line === line ? { ...selection, ...value } : selection));
-    if ("variant" in value) {
-      setStopId(null);
-      setTransitFitRequest(request => request + 1);
-    }
-  }
-  function removeTransitLine(line: string) {
-    setTransitSelections(selections => selections.filter(selection => selection.line !== line));
-    if (focusedLine === line) setFocusedLine(transitSelections.find(selection => selection.line !== line)?.line ?? null);
-  }
-  function clearTransitLines() {
-    setTransitSelections([]);
-    setFocusedLine(null);
-    setBusLine("");
-  }
-  function chooseTransitHit(hit: TransitMapHit) {
-    if (!hit.bus && hit.count === undefined && hit.departures === undefined && hit.lines.length === 1) {
-      addTransitLine(hit.lines[0]);
-      return;
-    }
-    setTransitHit(hit);
-    setTransitExpanded(true);
-    setSelected(null);
-    setSelectedParcel(null);
-    setStopId(null);
-  }
-  function toggleLive(enabled: boolean) {
-    transit.setLiveEnabled(enabled);
-    if (!enabled && transitMode === "envivo") setTransitMode("recorridos");
-  }
-  function changeTransitTime(day: number, hour: number) {
-    setTransitDay(day);
-    setTransitHour(hour);
-    setTransitHit(hit => {
-      const stop = hit?.stopId && transit.frequency?.stops.find(stop => stop.id === hit.stopId);
-      return hit && stop ? { ...hit, departures: stop.departures[day * 24 + hour] } : hit;
-    });
+  function toggleBuses() {
+    if (finder.enabled) finder.setEnabled(false);
+    else openBuses();
   }
   function findParcel(target: ParcelTarget) {
     setParcelEnabled(true);
@@ -647,16 +512,9 @@ export default function Atlas() {
         transitContext: {
           sourceUrl: transitApiDocs,
           line: activeBusLine || null,
-          selections: transit.routesEnabled ? transitSelections : undefined,
-          mode: transit.routesEnabled ? transitMode : undefined,
-          day: transitDay, hour: transitHour,
-          liveEnabled: transit.liveEnabled,
-          liveSnapshot: transit.live,
-          gtfsEnabled: transit.routesEnabled,
-          gtfsRoutes: transit.routes,
-          lineDetails: transit.routesEnabled ? transit.details : undefined,
-          corridors: transit.routesEnabled && transitMode === "corredores" ? transit.corridors : undefined,
-          frequency: transit.routesEnabled && transitMode === "frecuencia" ? transit.frequency : undefined,
+          liveEnabled,
+          liveSnapshot: liveEnabled ? live : undefined,
+          buses: finder.enabled ? { stop: finder.stop, route: finder.route, scheduleDate: finder.index?.date } : undefined,
         },
         periods,
         settings,
@@ -778,18 +636,16 @@ export default function Atlas() {
           )}
         </main>
       ) : (
-        <main className="map-workspace" data-transit={transit.routesEnabled}>
+        <main className="map-workspace" data-transit={finder.enabled} data-bus-stop={finder.enabled && Boolean(finder.stopId || finder.route)}>
           <h1 className="sr-only">Explorá los datos abiertos de Montevideo</h1>
           <GeoMap
-            transitRoutes={transit.routes}
-            transitOptions={{ mode: transitMode, selections: transitSelections, details: transit.details,
-              corridors: transit.corridors, frequency: transit.frequency, background: transitBackground,
-              day: transitDay, hour: transitHour, fitRequest: transitFitRequest, hit: transitHit, livePoints }}
-            onTransitHit={chooseTransitHit}
+            busMap={busMap}
+            onBusStop={(id) => finder.chooseStop(id)}
+            onBusPoint={(point) => { if (!finder.choosePlace(point, "del punto elegido")) setToast("No hay paradas urbanas a menos de 2 km de ese punto."); }}
             overlays={visibleOverlays}
             geo={geo}
             areas={areas}
-            colorReports={activeLayers.length > 0 && !transit.routesEnabled}
+            colorReports={activeLayers.length > 0 && !finder.enabled}
             singleLayer={singleLayer}
             selected={selected}
             onSelect={chooseArea}
@@ -812,15 +668,15 @@ export default function Atlas() {
               <span>
                 {activeLayers.length +
                   overlayIds.length +
-                  Number(transit.liveEnabled) + Number(transit.routesEnabled) +
+                  Number(liveEnabled) + Number(finder.enabled) +
                   Number(parcelEnabled)}
               </span>
             </button>
-            <button className="stm-launcher" aria-pressed={transit.routesEnabled} onClick={toggleTransitExplorer}><BusFront size={17} /> STM</button>
-            {!transit.routesEnabled && <span className="view-caption">
+            <button className="stm-launcher" aria-pressed={finder.enabled} onClick={toggleBuses}><BusFront size={17} /> Ómnibus</button>
+            {!finder.enabled && <span className="view-caption">
               <DatasetIcon
                 name={
-                  busStopsEnabled || transit.liveEnabled || transit.routesEnabled
+                  busStopsEnabled || liveEnabled
                     ? "bus"
                     : singleLayer
                       ? reportIcon(singleLayer)
@@ -832,7 +688,7 @@ export default function Atlas() {
                   ? activeBusLine
                     ? `Paradas · línea ${activeBusLine}`
                     : "Paradas de ómnibus"
-                  : transit.liveEnabled || transit.routesEnabled
+                  : liveEnabled
                     ? activeBusLine ? `Transporte · línea ${activeBusLine}` : "Transporte STM"
                   : activeLayers.length === 1
                     ? activeLayers[0].label
@@ -842,17 +698,8 @@ export default function Atlas() {
               </span>
             </span>}
           </div>
-          {transit.routesEnabled && <TransitExplorer lines={explorerLines} selections={transitSelections}
-            details={transit.details} manifest={transit.manifest} mode={transitMode} day={transitDay} hour={transitHour}
-            hit={transitHit} focused={focusedLine} expanded={transitExpanded} showStops={transitStops} background={transitBackground}
-            liveEnabled={transit.liveEnabled} live={transit.live} liveStatus={liveStatus} routesStatus={transit.routesStatus}
-            detailsError={transit.detailsError} modeLoading={transitMode === "corredores" ? !transit.corridors : transitMode === "frecuencia" && !transit.frequency}
-            modeError={transit.modeError || transit.detailsError} onMode={chooseTransitMode} onAdd={addTransitLine} onUpdate={updateTransitLine}
-            onRemove={removeTransitLine} onClear={clearTransitLines} onDay={day => changeTransitTime(day, transitHour)}
-            onHour={hour => changeTransitTime(transitDay, hour)} onDismissHit={() => setTransitHit(null)} onFocus={setFocusedLine}
-            onExpand={setTransitExpanded} onStops={setTransitStops} onBackground={setTransitBackground} onLive={toggleLive}
-            onFit={() => setTransitFitRequest(request => request + 1)} onStop={chooseStop} onClose={toggleTransitExplorer} />}
-          {transit.liveEnabled && !transit.routesEnabled && <div className="transit-live-status" role="status">{liveStatus}</div>}
+          {finder.enabled && <BusFinder finder={finder} approaching={approaching} liveMissing={!live && Boolean(liveError)} onClose={toggleBuses} />}
+          {liveEnabled && !finder.enabled && <div className="transit-live-status" role="status">{liveStatus}</div>}
           {selectedStop && (
             <section
               className="selection-card transit-card"
@@ -872,8 +719,7 @@ export default function Atlas() {
                 </button>
               </div>
               <h2>{selectedStop.properties.title}</h2>
-              {selectedStop.properties.stopSource === "gtfs" && <p className="selection-period">Parada GTFS · {transit.manifest?.feed?.validFrom} a {transit.manifest?.feed?.validThrough}</p>}
-              {selectedStop.properties.stopSource !== "gtfs" && busStopsSource && (
+              {busStopsSource && (
                 <p className="selection-period">
                   Inventario consultado el{" "}
                   {new Date(
@@ -889,7 +735,7 @@ export default function Atlas() {
                   <h3>Líneas en esta parada</h3>
                   <ul>
                     {selectedStop.properties.lines.map((line) => (
-                      <li key={line}><button type="button" title={`Ver recorrido de la línea ${line}`} onClick={() => addTransitLine(line)}>{line}</button></li>
+                      <li key={line}><button type="button" title={`Ver la línea ${line} desde esta parada`} onClick={() => openBuses(selectedStop.properties.stopId, line)}>{line}</button></li>
                     ))}
                   </ul>
                 </div>
@@ -898,14 +744,9 @@ export default function Atlas() {
                   Sin líneas vinculadas en la fuente.
                 </p>
               )}
-              <a
-                className="selection-source"
-                href={transitPlannerUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <ExternalLink size={14} /> Horarios y llegadas en Cómo Ir
-              </a>
+              <button className="selection-source" onClick={() => openBuses(selectedStop.properties.stopId)}>
+                <Clock3 size={14} /> Ver próximos ómnibus
+              </button>
             </section>
           )}
           {overlayError && (
@@ -921,8 +762,8 @@ export default function Atlas() {
           )}
           {activeLayers.length === 0 &&
             !parcelEnabled &&
-            !transit.liveEnabled &&
-            !transit.routesEnabled &&
+            !liveEnabled &&
+            !finder.enabled &&
             !overlayIds.length && (
               <div className="map-welcome">
                 <Layers3 size={24} />
@@ -1184,12 +1025,11 @@ export default function Atlas() {
               overlayError={overlayError}
               busLines={busLines}
               busLine={activeBusLine}
-              liveEnabled={transit.liveEnabled}
+              liveEnabled={liveEnabled}
               liveStatus={liveStatus}
-              routesEnabled={transit.routesEnabled}
-              routesStatus={transit.routesStatus}
-              onLive={() => toggleLive(!transit.liveEnabled)}
-              onRoutes={toggleTransitExplorer}
+              busesEnabled={finder.enabled}
+              onLive={() => setLiveEnabled(!liveEnabled)}
+              onBuses={toggleBuses}
               status={status}
               outlines={outlines}
               parcels={parcels}

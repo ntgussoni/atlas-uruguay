@@ -27,6 +27,11 @@ def main():
     run("ingest-services.py", *source_args)
     if args.gtfs:
         run("ingest-gtfs.py", *(source_args if args.offline else ["--refresh"]))
+    try:
+        run("ingest-stop-times.py", *source_args)
+    except subprocess.CalledProcessError:
+        # The published timetable stays, with its date on screen. The other sources still refresh.
+        print("::warning title=Horarios por parada::No se pudieron actualizar. Se conserva la edición publicada.", flush=True)
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
