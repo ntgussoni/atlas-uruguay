@@ -23,3 +23,13 @@ Every public dataset Atlas exposes must be discoverable and retrievable through 
 When adding or changing data, update the source catalog and the MCP in the same change. Register the source and its reuse terms. Make the actual values and records queryable with the filters, units, and coverage shown in Atlas. For large datasets, provide paginated queries or a bulk export through the MCP. Use the same public snapshot or upstream feed as the app and preserve timestamps and provenance.
 
 Verify coverage by discovering the dataset and retrieving representative records with an MCP client. Check the returned values against the app's public data. Keep private data and source credentials out of MCP responses and exports.
+
+## Regular updates for public data
+
+Every public dataset Atlas exposes must update on a schedule. When adding a dataset, connect it to `scripts/refresh.py` in the same change, so the weekly workflow (`.github/workflows/refresh-data.yml`) checks the official source.
+
+- Discover new releases from the source's catalog or feed. Do not pin the script to the years or files that exist today.
+- For sources that publish rarely, check every week and rebuild only when a file was added or replaced.
+- Take the periods shown in the app, the source catalog and the MCP from the data. Do not write years into the text. Record when the source was last checked.
+- If the source fails or its coverage drops, keep the published snapshot and end the workflow in error, so the failure is visible.
+- If a source cannot be checked automatically, say so in the README and in the pull request, with the reason.

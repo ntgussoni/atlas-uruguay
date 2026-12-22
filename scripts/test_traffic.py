@@ -32,6 +32,42 @@ class TrafficTest(unittest.TestCase):
         self.assertGreater(traffic.spearman(a, b), 0.9)
         self.assertLess(abs(traffic.spearman(a, b, control)), 0.3)
 
+    def resources(self):
+        def item(name, kind="CSV", modified="2023-01-01"):
+            return {"name": name, "format": kind, "url": "https://example.org/" + name, "last_modified": modified}
+        return {
+            "multas": [item("Tipos de vehículo"), item("Origen de la multa (a partir de 2015)"), item("Multas 2013, 2014", "CSV ZIP"), item("Multas 2015", "CSV ZIP")],
+            "lesionados": [item("Lesionadas - 2022")],
+            "fallecidos": [item("Fallecidos 2019"), item("Fallecidos 2019", "XLS")],
+            "conteo": [item(f"Conteo {month} {year}") for year in (2022, 2023) for month in ("Marzo", "Abril", "Junio", "Octubre")],
+        }
+
+    def test_new_or_replaced_releases_are_found_and_unchanged_ones_are_not(self):
+        resources = self.resources()
+        files = traffic.select(resources)
+        self.assertEqual(list(files), ["conteo-2022-03", "conteo-2022-06", "conteo-2022-10", "fallecidos-2019",
+                                       "lesionados-2022", "multas-2013-2014", "multas-2015"])
+        published = {"archivos": [{"nombre": name, **entry} for name, entry in files.items()]}
+        self.assertEqual(traffic.changes(published, files), [])
+        resources["multas"][3]["last_modified"] = "2027-01-01"
+        resources["fallecidos"].append({**resources["fallecidos"][0], "name": "Fallecidos 2020"})
+        self.assertEqual(traffic.changes(published, traffic.select(resources)), ["fallecidos-2020", "multas-2015"])
+        resources["lesionados"].append({**resources["lesionados"][0], "name": "Lesionadas - 2023"})
+        latest = traffic.select(resources)
+        self.assertIn("conteo-2023-06", latest)
+        self.assertNotIn("lesionados-2022", latest)
+
+    def test_missing_counts_and_lost_coverage_are_rejected(self):
+        resources = self.resources()
+        resources["conteo"] = resources["conteo"][:2]
+        with self.assertRaises(ValueError):
+            traffic.select(resources)
+        base = {"periodos": {"multas": ["2013", "2018"], "siniestros": ["2022", "2022"], "fallecidos": ["2013", "2019"]},
+                "cobertura": {"multas": 100, "siniestros": 100, "fallecidos": 100}}
+        traffic.check_coverage(base, {**base, "cobertura": {"multas": 120, "siniestros": 80, "fallecidos": 100}})
+        with self.assertRaises(ValueError):
+            traffic.check_coverage(base, {**base, "cobertura": {"multas": 50, "siniestros": 100, "fallecidos": 100}})
+
 
 if __name__ == "__main__":
     unittest.main()
