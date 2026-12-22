@@ -286,7 +286,9 @@ def build(root):
             continue
         target["siniestros"] += 1
         target["graves"] += crash["severe"]
-    zones = [{"id": f"{x}-{y}", "centro": lnglat(((x + .5) * SIDE, (y + .5) * SIDE)),
+    zones = [{"id": f"{x}-{y}", "barrio": names.get(neighborhood(((x + .5) * SIDE, (y + .5) * SIDE))),
+              "centro": lnglat(((x + .5) * SIDE, (y + .5) * SIDE)),
+              "esquinas": [lnglat(((x + dx) * SIDE, (y + dy) * SIDE)) for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1))],
               **{k: counts[k] for k in (*kinds, "siniestros", "graves")}} for (x, y), counts in sorted(cells.items())]
 
     def column(key):
@@ -327,7 +329,7 @@ def build(root):
     corners = [{"esquina": labels[c], "centro": lnglat(centre[c]),
                 "siniestros": at_corner[c], "graves": severe_at_corner[c]} for c in ranking]
     return {
-        "methodVersion": 1, "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "methodVersion": 2, "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "periodos": {"multas": ["2013", "2018"], "siniestros": ["2022", "2022"], "fallecidos": ["2013", "2019"], "conteo": list(VOLUMES)},
         "fuentes": ["multas-transito", "lesionados-transito", "fallecidos-transito", "conteo-vehicular"],
         "lado": SIDE, "minimoEsquina": MIN_CORNER,

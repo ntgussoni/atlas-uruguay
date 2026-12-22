@@ -1,15 +1,17 @@
 import { lightingKeys, lightingGridView, lightingView, type LightingGrid, type Lighting } from "./lighting";
 import { isSecurity, securityKeys, securityView, type Security } from "./security";
+import { isTraffic, trafficKeys, trafficPath, trafficView, type Traffic } from "./traffic";
 import { trends, urbanKeys, urbanView, type Urban, type UrbanRow, type Facility, type Model, type Metric, type factors } from "./urban";
 import type { ProfileData } from "./profiles";
 
 const distanceKeys = ["paradas", "salud", "educacion", "caif", "espacios", "reciclaje"] as const;
 export const heatKeys = ["frecuencia", "nocturno", "lineas", "suelo", "servicios", "delitos", "reclamos",
-  "recoleccion", "poblacion", "cambio", ...distanceKeys, ...urbanKeys, ...securityKeys, ...lightingKeys] as const;
+  "recoleccion", "poblacion", "cambio", ...distanceKeys, ...urbanKeys, ...securityKeys, ...lightingKeys, ...trafficKeys] as const;
 export const heatGroups = {
   Necesidades: urbanKeys,
   Seguridad: securityKeys,
   Alumbrado: lightingKeys,
+  Tránsito: trafficKeys,
   Transporte: ["frecuencia", "nocturno", "lineas", "paradas"],
   Cercanía: ["servicios", "salud", "educacion", "caif", "espacios", "reciclaje"],
   Barrios: ["poblacion", "cambio", "suelo"],
@@ -28,6 +30,7 @@ export const heatFiles = {
   microzonas: securityPath, "alumbrado-100m": "/data/alumbrado-100m.json",
   arrebatos: securityPath, "rapinas-peatones": securityPath, "rapinas-motociclistas": securityPath,
   homicidios: securityPath, alumbrado: "/data/alumbrado.json",
+  siniestros: trafficPath, multas: trafficPath, fallecidos: trafficPath,
   tendencias: "/data/profiles.json", transporte: urbanPath, brechas: urbanPath, caminata: urbanPath, inversion: urbanPath,
   nocturno: "/data/frequency.json", reclamos: "/data/profiles.json", cambio: "/data/profiles.json",
   paradas: accessPath, salud: accessPath, educacion: accessPath, caif: accessPath,
@@ -40,6 +43,7 @@ export const heatLabels = {
   microzonas: "Microzonas delictivas", "alumbrado-100m": "Alumbrado cada 100 m",
   arrebatos: "Arrebatos a transeúntes", "rapinas-peatones": "Rapiñas a transeúntes",
   "rapinas-motociclistas": "Rapiñas a motociclistas", homicidios: "Homicidios por seccional", alumbrado: "Reclamos de alumbrado",
+  siniestros: "Siniestros de tránsito", multas: "Multas de tránsito", fallecidos: "Muertes en el tránsito",
   tendencias: "Reclamos en aumento", transporte: "Zonas con pocos ómnibus", brechas: "Servicios que faltan",
   caminata: "Servicios a 15 minutos a pie", inversion: "Dónde sumar un servicio",
   nocturno: "Ómnibus de noche", lineas: "Líneas cercanas", cambio: "Cambio de población", reclamos: "Reclamos a la Intendencia",
@@ -63,7 +67,7 @@ type Access = {
 type Collection = { features: { geometry: { coordinates: number[] }; properties: {
   circuit: string; position: string; daysSinceCollection: number; snapshotAt: string;
 } }[] };
-export type HeatData = Lighting | LightingGrid | Security | Frequency | Land | Access | Collection | ProfileData | Urban;
+export type HeatData = Traffic | Lighting | LightingGrid | Security | Frequency | Land | Access | Collection | ProfileData | Urban;
 export type HeatFilters = {
   franja?: "todo" | "noche";
   base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
@@ -178,6 +182,7 @@ function complaintBreaks(values: Record<string, number[]>) {
 export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): HeatView {
   if (key === "alumbrado") return lightingView(data as Lighting);
   if (key === "alumbrado-100m") return lightingGridView(data as LightingGrid, query);
+  if (isTraffic(key)) return trafficView(key, data as Traffic, query);
   if (isSecurity(key)) return securityView(key, data as Security, query);
   if (key === "tendencias") return trends(data as ProfileData, query);
   if (key === "transporte" || key === "brechas" || key === "caminata" || key === "inversion")

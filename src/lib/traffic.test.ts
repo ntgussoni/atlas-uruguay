@@ -31,6 +31,23 @@ it("discovers the traffic sources and retrieves every table with the public valu
   expect(wrong.isError).toBe(true);
 });
 
+it("retrieves the three traffic maps with the same values as the public file", async () => {
+  const heat = async (args: Record<string, string | number>) => client.callTool({ name: "consultar_calor", arguments: { limite: 100, ...args } });
+  for (const [mapa, indicador, column] of [["siniestros", "todos", "siniestros"], ["siniestros", "graves", "graves"],
+    ["multas", "inspectores", "velocidadRoja"], ["multas", "estacionar", "estacionar"], ["multas", "camaras", "camaras"]] as const) {
+    const rows = data.zonas.filter((zone) => zone[column] > 0);
+    const busiest = rows.reduce((a, b) => (b[column] > a[column] ? b : a));
+    expect((await heat({ mapa, indicador })).structuredContent).toMatchObject({ total: rows.length, filtros: { indicador } });
+    expect((await heat({ mapa, indicador, zona: busiest.id })).structuredContent).toMatchObject({
+      total: 1, filas: [{ id: busiest.id, valor: busiest[column], esquinas: busiest.esquinas }] });
+  }
+  const area = data.barrios[0];
+  expect((await heat({ mapa: "fallecidos", zona: area.id })).structuredContent).toMatchObject({ total: 1, filas: [{ id: area.id, valor: area.fallecidos }] });
+  expect((await heat({ mapa: "multas", indicador: "graves" })).isError).toBe(true);
+  expect((await heat({ mapa: "siniestros", zona: area.id })).isError).toBe(true);
+  expect((await heat({ mapa: "fallecidos", indicador: "todos" })).isError).toBe(true);
+});
+
 it("counts each crash once across hours and zones", () => {
   const total = (rows: { siniestros: number }[]) => rows.reduce((n, row) => n + row.siniestros, 0);
   expect(data.horas).toHaveLength(168);

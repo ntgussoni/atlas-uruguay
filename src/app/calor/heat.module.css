@@ -78,7 +78,7 @@
 }
 .groups { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; background: var(--paper); border-radius: 10px; padding: 4px; margin-bottom: 10px; }
 .groups button { padding: 7px; justify-content: center; font-size: 13px; }
-.groups button:first-child { grid-column: 1 / -1; }
+.groups button:first-child, .groups button:last-child:nth-child(even) { grid-column: 1 / -1; }
 .panel .groups button[aria-pressed=true] { color: white; background: var(--brand); }
 .panel nav > button { padding-block: 9px; }
 .hours { display: grid; gap: 3px; margin-top: 10px; }

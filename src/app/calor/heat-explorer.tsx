@@ -5,17 +5,19 @@ import type { FeatureCollection } from "geojson";
 import { InvestmentControls, InvestmentGuide, investmentUrl } from "./investment-controls";
 import { type FirstSite, factors, investmentFile, servicePoints, serviceInventory, trendPeriods, windows, type Urban } from "@/lib/urban";
 import { Factors, serviceLabels, UrbanDetails, UrbanSummary } from "./urban-details";
-import { MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
+import { Car, HeartCrack, ReceiptText, MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
   MapPin, Moon, Route, GraduationCap, Hospital, Trees, Baby, Recycle, TrendingUp, MessageSquare, Signpost, Pause, Play, Shield, Trash2, Users, X } from "lucide-react";
 import { MONTHS, normalizeName, type Neighborhoods } from "@/lib/data";
 import { isLighting } from "@/lib/lighting";
 import { isReport, isSecurity, reportKeys } from "@/lib/security";
+import { isTraffic, trafficOption, trafficOptions } from "@/lib/traffic";
 import { lowerBound, heatReports, days, frequencyZones, heatFiles, heatGroups, heatKeys, heatLabels, heatView, nightHours, radii,
   type HeatData, type HeatFilters, type HeatKey, type DisplayRow, type HeatView } from "@/lib/heatmaps";
 import HeatMap, { busRamp, heatColors } from "./heat-map";
 import styles from "./heat.module.css";
 
 const icons = {
+  siniestros: Car, multas: ReceiptText, fallecidos: HeartCrack,
   microzonas: MapPinned, "alumbrado-100m": Grid3X3,
   arrebatos: Hand, "rapinas-peatones": PersonStanding, "rapinas-motociclistas": Motorbike, homicidios: ShieldAlert, alumbrado: Lightbulb,
   tendencias: ChartNoAxesCombined, brechas: Layers, transporte: BusFront, caminata: Footprints, inversion: MapPinPlus, nocturno: Moon, lineas: Route, paradas: Signpost, educacion: GraduationCap, salud: Hospital, caif: Baby,
@@ -27,7 +29,7 @@ const month = (value: string) => MONTHS[Number(value.slice(5)) - 1] + " " + valu
 // One plain name for what each map counts, so lists and footers use the same word.
 const rowNoun = (key: HeatKey, zones: boolean) => key === "recoleccion" ? "contenedores" : key === "frecuencia" ? "paradas"
   : key === "microzonas" ? "microzonas" : key === "alumbrado-100m" ? "cuadros"
-  : key === "homicidios" ? "seccionales" : isSecurity(key) || isLighting(key) || ["cambio", "poblacion", "reclamos", "delitos", "tendencias"].includes(key) ? "barrios" : zones ? "zonas" : "cuadrados";
+  : key === "homicidios" ? "seccionales" : isSecurity(key) || isLighting(key) || ["fallecidos", "cambio", "poblacion", "reclamos", "delitos", "tendencias"].includes(key) ? "barrios" : zones ? "zonas" : "cuadrados";
 
 function useFile<T>(path?: string) {
   const [file, setFile] = useState<{ path: string; data?: T }>();
@@ -45,6 +47,7 @@ function useFile<T>(path?: string) {
 }
 
 function controlsFromUrl(raw: Record<string, string>, data: HeatData, key: HeatKey): HeatFilters {
+  if (isTraffic(key)) return { indicador: trafficOption(key, raw.indicador) };
   if (key === "alumbrado-100m") return { indicador: raw.indicador === "meses" ? "meses" : "reclamos" };
   if (key === "microzonas") return { indicador: isReport(raw.indicador) ? raw.indicador : "todos",
     franja: raw.franja === "noche" ? "noche" : "todo" };
@@ -204,7 +207,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
     }, periods ? 650 : 1000);
     return () => clearTimeout(timer);
   }, [playing, index, length, periods, filters]);
-  const zoneId = row && (row.centro || row.comparacion || isSecurity(key) || isLighting(key)) ? row.id : undefined;
+  const zoneId = row && (row.centro || row.comparacion || isSecurity(key) || isLighting(key) || isTraffic(key)) ? row.id : undefined;
   useEffect(() => {
     if (initialZone.current && zoneId === initialZone.current && row) {
       initialZone.current = "";
@@ -327,6 +330,8 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           <button aria-pressed={filters.indicador === "reclamos"} onClick={() => change({ indicador: "reclamos" })}>Reclamos</button>
           <button aria-pressed={filters.indicador === "meses"} onClick={() => change({ indicador: "meses" })}>Meses con reclamos</button>
         </>}
+        {isTraffic(key) && Object.entries(trafficOptions[key]).map(([id, label]) =>
+          <button key={id} aria-pressed={filters.indicador === id} onClick={() => change({ indicador: id })}>{label}</button>)}
         {filters.franja && <>
           <button aria-pressed={filters.franja === "todo"} onClick={() => change({ franja: "todo" })}>Todo el día</button>
           <button aria-pressed={filters.franja === "noche"} onClick={() => change({ franja: "noche" })}><Moon size={16}/> Noche · 22 a 5 h</button>
@@ -360,7 +365,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           onClick={() => change({ radio: r })}>{r} m</button>)}</>}
         {key === "poblacion" && <>Censo {[2011, 2023].map(y => <button key={y} aria-pressed={filters.anio === y}
           onClick={() => change({ anio: y })}>{y}</button>)}</>}
-        {key !== "alumbrado-100m" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
+        {key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
       </div>}
       {view && !investment && <details className={styles.mobileAbout}><summary>Cómo se calcula · {view.fecha}</summary>
         <p>{mapView?.detalle}</p>{needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>

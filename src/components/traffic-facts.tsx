@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDown, Download, ExternalLink } from "lucide-react";
+import { ChevronDown, Download, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatCount } from "@/lib/data";
 import { correlation, decimal, describeStrength, signedCorrelation } from "@/lib/facts";
 import { dayGroups, deadliestShare, riskByBand, trafficPath, type DayGroup, type Traffic } from "@/lib/traffic";
@@ -45,9 +45,10 @@ export default function TrafficFacts() {
   );
 }
 
-function Links({ items }: { items: string[][] }) {
+function Links({ items, maps }: { items: string[][]; maps: string[][] }) {
   return (
     <div className="facts-links">
+      {maps.map(([label, url]) => <a key={url} href={url}>{label} <MapIcon size={13} /></a>)}
       {items.map(([label, url]) => (
         <a key={url} href={url} target="_blank" rel="noreferrer">
           {label} <ExternalLink size={13} />
@@ -124,7 +125,7 @@ function FinesCard({ data }: { data: Traffic }) {
             {percent(cobertura.multasSinEsquina / cobertura.multas)} de las multas no se pudo ubicar. Las cámaras empezaron a multar en
             diciembre de 2016 y están en pocos lugares. Una parte de las muertes ocurre en rutas nacionales, que no controla la Intendencia.
           </p>
-          <Links items={[links.fines, links.crashes, links.deaths]} />
+          <Links items={[links.fines, links.crashes, links.deaths]} maps={[["Mapa de multas", "/calor?mapa=multas"], ["Mapa de siniestros", "/calor?mapa=siniestros"], ["Mapa de muertes", "/calor?mapa=fallecidos"]]} />
           <details className="fact-table">
             <summary>Ver los {data.barrios.length} barrios</summary>
             <div className="fact-table-scroll">
@@ -201,7 +202,7 @@ function HoursCard({ data }: { data: Traffic }) {
               Los lesionados con ubicación publicados son solo de 2022. Con un año, las franjas con pocos casos pueden variar por azar.
             </p>
           </div>
-          <Links items={[links.crashes, links.counts]} />
+          <Links items={[links.crashes, links.counts]} maps={[["Mapa de siniestros graves", "/calor?mapa=siniestros&indicador=graves"]]} />
           <details className="fact-table">
             <summary>Ver las esquinas con {data.minimoEsquina} siniestros o más ({data.esquinas.length})</summary>
             <div className="fact-table-scroll">
