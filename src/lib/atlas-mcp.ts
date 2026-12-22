@@ -1,5 +1,6 @@
 import { isLighting } from "./lighting";
 import { isSecurity } from "./security";
+import { trafficPath, trafficTables, type Traffic } from "./traffic";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { actionPath, filterCases, type ActionData } from "./action";
@@ -191,14 +192,16 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para catastro podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
       acceso: z.enum(["publico", "taxis"]).optional(),
       parada: z.string().regex(/^\d{1,8}$/).optional(), dia: z.enum(days).optional(),
-      linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"), ...page },
-  }, async ({ fuente, padron, acceso, linea, parada, dia, tipo_gtfs, offset, limite }) => {
+      linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"),
+      tabla: z.enum(trafficTables).optional(), ...page },
+  }, async ({ fuente, padron, acceso, linea, parada, dia, tipo_gtfs, tabla, offset, limite }) => {
     if (acceso && fuente !== "ev-chargers") return failure("El filtro acceso corresponde a ev-chargers.");
     if ((parada || dia) && fuente !== "stm-horarios") return failure("Los filtros parada y dia corresponden a stm-horarios.");
+    if (tabla && fuente !== "hechos-transito") return failure("El filtro tabla corresponde a hechos-transito.");
     const catalog = await loadCatalog();
     const heat = heatKeys.find(key => fuente === "calor-" + key);
     if (heat) return heatPage(heat, {}, offset, limite);
@@ -207,6 +210,15 @@ export function createAtlasMcp() {
       return result({ ...metadata, ...paginate(comparisons, offset, Math.min(3, limite)), archivo: "/data/facts.json" });
     }
     const source = catalog.sources.find((item) => item.id === fuente);
+    if (source && fuente === "hechos-transito") {
+      const { zonas, barrios, esquinas, horas, fuentes, ...metadata } = await readPublicData<Traffic>(trafficPath);
+      const table = tabla ?? "zonas";
+      return result({ ...metadata, fuente: source, fuentes: catalog.sources.filter((item) => fuentes.includes(item.id)),
+        archivo: trafficPath, tabla: table, coordenadas: "EPSG:4326 · longitud, latitud",
+        unidad: { zonas: "multas 2013–2018 y siniestros con lesionados 2022 por cuadrado", barrios: "fallecidos 2013–2019, multas por velocidad 2013–2018 y siniestros 2022",
+          esquinas: "siniestros con lesionados 2022", horas: "siniestros 2022 y vehículos contados por los sensores en un día promedio; día 0 es lunes" }[table],
+        ...paginate<object>({ zonas, barrios, esquinas, horas }[table], offset, limite) });
+    }
     if (source && fuente === "stm-live") {
       try {
         const data = await loadLiveBuses();

@@ -2314,6 +2314,9 @@ select {
   display: grid;
   gap: 12px;
 }
+.facts-topics + .facts-scale-key {
+  margin-top: 14px;
+}
 .facts-scale-key {
   margin: 0 0 16px;
   color: var(--text);
@@ -2421,6 +2424,62 @@ select {
   color: var(--brand);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.traffic-hours {
+  margin: 0 22px 18px;
+}
+.traffic-hours .facts-topics {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.traffic-unit {
+  margin: 12px 0 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+.traffic-hours ol {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.traffic-hours li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 36px 68px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+.traffic-hours li > div {
+  position: relative;
+  height: 18px;
+}
+.traffic-hours i {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--line-strong);
+}
+.traffic-hours li[data-top] i {
+  background: var(--brand);
+}
+.traffic-hours b {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--muted);
+}
+.traffic-hours strong {
+  color: var(--ink);
+  text-align: right;
+}
+.traffic-hours small {
+  color: var(--muted);
+  font-size: 11px;
+  text-align: right;
 }
 .fact-evidence {
   border-top: 1px solid var(--line);

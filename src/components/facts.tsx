@@ -8,7 +8,9 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { formatCount, MONTHS } from "@/lib/data";
+import { correlation, decimal, describeStrength, signedCorrelation } from "@/lib/facts";
 import ExplorerNav from "./explorer-nav";
+import TrafficFacts from "./traffic-facts";
 
 type Source = {
   name: string;
@@ -61,10 +63,6 @@ type Observation = {
   raw: (string | number)[];
 };
 
-const decimal = new Intl.NumberFormat("es-UY", {
-  maximumFractionDigits: 2,
-  minimumFractionDigits: 2,
-});
 const dates = new Intl.DateTimeFormat("es-UY", {
   day: "numeric",
   month: "long",
@@ -75,24 +73,14 @@ const period = (month: string) =>
   `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
 const periodRange = (months: string[]) =>
   `${period(months[0])} a ${period(months.at(-1)!)}`;
-const correlation = (rho: number | null) =>
-  rho === null ? "No calculable" : decimal.format(rho);
-const signedCorrelation = (rho: number) =>
-  `${rho >= 0.005 ? "+" : ""}${correlation(rho)}`;
-
-function describeStrength(rho: number) {
-  const magnitude = Math.abs(rho);
-  if (magnitude < 0.2) return "Casi sin tendencia";
-  const strength =
-    magnitude < 0.5 ? "Leve" : magnitude < 0.8 ? "Moderada" : "Marcada";
-  return `${strength} · ${rho > 0 ? "mismo sentido" : "sentido opuesto"}`;
-}
+const topics = { todos: "Todos", seguridad: "Seguridad", transito: "Tránsito" };
+type Topic = keyof typeof topics;
 
 export default function Facts() {
   const [data, setData] = useState<Release | null>(null);
   const [error, setError] = useState(false);
   const [scope, setScope] = useState("general");
-  const [securityOnly, setSecurityOnly] = useState(false);
+  const [topic, setTopic] = useState<Topic>("todos");
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams(location.search);
@@ -108,7 +96,8 @@ export default function Facts() {
           (requested && Object.hasOwn(release.neighborhoods, requested))
         )
           setScope(requested);
-        setSecurityOnly(params.get("tema") === "seguridad");
+        const theme = params.get("tema");
+        if (theme === "seguridad" || theme === "transito") setTopic(theme);
         setData(release);
       })
       .catch((reason) => {
@@ -125,11 +114,11 @@ export default function Facts() {
     window.history.replaceState(null, "", url);
   }
 
-  function changeTopic(security: boolean) {
-    setSecurityOnly(security);
+  function changeTopic(value: Topic) {
+    setTopic(value);
     const url = new URL(location.href);
-    if (security) url.searchParams.set("tema", "seguridad");
-    else url.searchParams.delete("tema");
+    if (value === "todos") url.searchParams.delete("tema");
+    else url.searchParams.set("tema", value);
     window.history.replaceState(null, "", url);
   }
 
@@ -169,20 +158,17 @@ export default function Facts() {
         {data && (
           <>
             <div className="facts-topics" role="group" aria-label="Tema">
-              <button
-                onClick={() => changeTopic(false)}
-                aria-pressed={!securityOnly}
-              >
-                Todos
-              </button>
-              <button
-                onClick={() => changeTopic(true)}
-                aria-pressed={securityOnly}
-              >
-                Seguridad
-              </button>
+              {(Object.keys(topics) as Topic[]).map((key) => (
+                <button
+                  key={key}
+                  onClick={() => changeTopic(key)}
+                  aria-pressed={topic === key}
+                >
+                  {topics[key]}
+                </button>
+              ))}
             </div>
-            <section
+            {topic !== "transito" && <section
               className="facts-scope"
               aria-label="Alcance de las comparaciones"
             >
@@ -216,17 +202,17 @@ export default function Facts() {
                     : "Cada punto es un mes. Comparamos cuánto cambió cada registro frente al mismo mes del año anterior."}
                 </p>
               </div>
-            </section>
+            </section>}
             <p className="facts-scale-key">
               El coeficiente va de <strong>−1 a +1</strong>. Cerca de +1, los
               valores tienden a ordenarse en el mismo sentido. Cerca de −1, en
               sentido opuesto. Cerca de 0, hay poca tendencia en ambos sentidos.
             </p>
             <div className="facts-list">
-              {data.comparisons
+              {topic !== "transito" && data.comparisons
                 .filter(
                   (item) =>
-                    !securityOnly ||
+                    topic === "todos" ||
                     item.layers.some((layer) => layer.source === "crime"),
                 )
                 .map((item) => (
@@ -237,8 +223,10 @@ export default function Facts() {
                     scope={scope}
                   />
                 ))}
+              {(topic === "transito" ||
+                (topic === "todos" && scope === "general")) && <TrafficFacts />}
             </div>
-            <details className="facts-method" id="metodologia">
+            {topic !== "transito" && <details className="facts-method" id="metodologia">
               <summary>Metodología, actualización y archivos</summary>
               <p>
                 Comparamos pares definidos de antemano y publicamos todos los
@@ -311,7 +299,7 @@ export default function Facts() {
                   Versiones previas <ExternalLink size={13} />
                 </a>
               </div>
-            </details>
+            </details>}
           </>
         )}
       </main>
