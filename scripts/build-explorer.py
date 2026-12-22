@@ -283,6 +283,24 @@ def main():
         "date": "2024", "from": None, "file": "/data/seccionales.geojson", "mcp": "extraer_dataset · fuente seccionales",
         **{k: precincts[k] for k in ("resourceUrl", "generatedAt", "sha256", "received", "published")},
     })
+    traffic = load(root, "traffic.json")
+    names = (*names, "traffic.json")
+    periods = traffic["periodos"]
+    query = "extraer_dataset · fuente hechos-transito · tabla zonas, barrios, esquinas u horas"
+    for ident, title, publisher, dataset, period, description in [
+            ("multas-transito", "Multas de tránsito", "Intendencia de Montevideo", "intendencia-montevideo-multas-de-transito", periods["multas"],
+             "Cada multa de tránsito con su artículo, fecha y esquina. La publicación termina en 2018."),
+            ("lesionados-transito", "Personas lesionadas en siniestros de tránsito", "UNASEV · Intendencia de Montevideo",
+             "intendencia-montevideo-base-anual-de-personas-lesionadas-en-siniestros-de-transito", periods["siniestros"],
+             "Personas heridas o fallecidas en siniestros de tránsito en Montevideo, con hora y lugar. Solo está publicado 2022."),
+            ("fallecidos-transito", "Fallecidos en siniestros de tránsito", "UNASEV", "unasev-fallecidos_siniestros_transito", periods["fallecidos"],
+             "Personas fallecidas en siniestros de tránsito, con fecha y lugar. Atlas usa las de Montevideo."),
+            ("conteo-vehicular", "Conteo de vehículos en avenidas", "Intendencia de Montevideo",
+             "intendencia-montevideo-conteo-vehicular-en-las-principales-avenidas-de-montevideo", [periods["conteo"][0], periods["conteo"][-1]],
+             "Vehículos que cuentan los sensores de las avenidas cada 5 minutos. Atlas usa marzo, junio y octubre de 2022.")]:
+        sources.append({"id": ident, "title": title, "group": "Tránsito", "publisher": publisher,
+                        "url": "https://catalogodatos.gub.uy/dataset/" + dataset, "license": DAG, "description": description,
+                        "file": None, "date": period[1], "from": period[0] if period[0] != period[1] else None, "mcp": query})
     layers = [
         ("tendencias", "Reclamos en aumento", "profiles.json", "Cuántos reclamos más o menos recibió la Intendencia en los últimos 3, 6 o 12 meses, comparando con los mismos meses del año anterior. Muestra en cuántos meses subieron y el total de la ciudad.",
          sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
@@ -351,6 +369,12 @@ def main():
             ("homicidios", "Homicidios por seccional", "Víctimas de homicidios dolosos consumados según la jurisdicción registrada. Los conteos de 1 a 4 se agrupan. Los límites pueden haber cambiado.", ["crime", "seccionales"])]:
         data = security["mapas"][key]
         layers.append((key, title, "security.json", detail, data["desde"], data["hasta"], parents))
+    for key, title, detail, source, parents in [
+            ("siniestros", "Siniestros de tránsito", "Siniestros con personas lesionadas o fallecidas en cuadrados de 500 m. Permite ver solo los graves o fatales. Solo está publicado 2022 con ubicación.", "siniestros", ["lesionados-transito", "boundaries"]),
+            ("multas", "Multas de tránsito", "Multas en cuadrados de 500 m: velocidad y luz roja puestas por inspectores, estacionamiento y cámaras fijas. La publicación termina en 2018.", "multas", ["multas-transito", "boundaries"]),
+            ("fallecidos", "Muertes en el tránsito", "Personas fallecidas en siniestros de tránsito en cada barrio, sumando de 2013 a 2019.", "fallecidos", ["fallecidos-transito", "boundaries"])]:
+        first, last = periods[source]
+        layers.append((key, title, "traffic.json", detail, first if first != last else None, last, parents))
     for key, title, filename, description, start, end, parents in layers:
         terms = sorted({s.get("reuseTerms") or s["license"] or f'Consultar a {s["publisher"]}'
                         for s in sources if s["id"] in parents})
@@ -362,6 +386,9 @@ def main():
         if key in ("alumbrado", "alumbrado-100m"):
             data = grid if key == "alumbrado-100m" else lighting
             sources[-1].update(resourceUrl=data["resourceUrl"], generatedAt=data["generatedAt"], tema="Alumbrado")
+        elif filename == "traffic.json":
+            sources[-1].update(generatedAt=traffic["generatedAt"], tema="Tránsito")
+            continue
         elif filename == "security.json":
             data = security["mapas"][key]
             sources[-1].update(resourceUrl=data["resourceUrl"], generatedAt=security["generatedAt"], tema="Seguridad")
@@ -369,6 +396,11 @@ def main():
             continue
         if "sha256" in data:
             sources[-1]["sha256"] = data["sha256"]
+    sources.append({"id": "hechos-transito", "title": "Hechos de tránsito", "group": "Calculados por Atlas", "publisher": "Atlas Uruguay",
+                    "url": "/hechos?tema=transito", "license": None, "reuseTerms": DAG + " · Resolución IM 640/10",
+                    "description": "Multas y siniestros por cuadrados de 500 m, barrio, esquina y hora. Las multas llegan hasta 2018 y los siniestros con ubicación son solo de 2022.",
+                    "file": "/data/traffic.json", "date": periods["siniestros"][1], "from": periods["multas"][0], "mcp": query,
+                    "generatedAt": traffic["generatedAt"], "parents": [*traffic["fuentes"], "boundaries"]})
     investment = next(s for s in sources if s["id"] == "calor-inversion")
     investment["resourceUrl"] = "/data/urban-drive.json"
     investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
@@ -376,7 +408,7 @@ def main():
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)
