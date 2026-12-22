@@ -1,3 +1,5 @@
+import { isLighting } from "./lighting";
+import { isSecurity } from "./security";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { actionPath, filterCases, type ActionData } from "./action";
@@ -147,7 +149,10 @@ export function createAtlasMcp() {
       const { filas, ...view } = heatView(mapa, data, filters);
       const records = zona ? filas.filter(row => row.id === zona) : filas;
       return result({ ...view, ...(zona && { zona }), fuente, archivo, mapa, consulta: "consultar_calor",
-        geografia: ["delitos", "poblacion", "cambio", "reclamos", "tendencias"].includes(mapa) ? "/data/neighborhoods.geojson · id de barrio" : heatFiles[mapa] === "/data/urban.json" && !inventoryView(filters) ? "/data/urban-census.geojson · id de zona, EPSG:4326 · longitud, latitud" : "EPSG:4326 · longitud, latitud",
+        geografia: mapa === "microzonas" ? "/data/microzonas.geojson · id de microzona" :
+          mapa === "alumbrado-100m" ? "Cuadros de 100 m · esquinas en EPSG:4326 · longitud, latitud" :
+          mapa === "homicidios" ? "/data/seccionales.geojson · id de seccional" :
+          isSecurity(mapa) || isLighting(mapa) || ["delitos", "poblacion", "cambio", "reclamos", "tendencias"].includes(mapa) ? "/data/neighborhoods.geojson · id de barrio" : heatFiles[mapa] === "/data/urban.json" && !inventoryView(filters) ? "/data/urban-census.geojson · id de zona, EPSG:4326 · longitud, latitud" : "EPSG:4326 · longitud, latitud",
         ...paginate(records, offset, limit) });
     } catch {
       if (mapa === "inversion") return failure("Sitio base, modelo o umbrales incompatibles con el servicio. Consultá sin filtros para ver los valores iniciales.");
@@ -156,9 +161,9 @@ export function createAtlasMcp() {
   }
 
   server.registerTool("consultar_calor", {
-    description: "Mapas de calor de Montevideo. frecuencia acepta dia, hora local (0–23) y vista paradas (predeterminada) o zonas (máximo por parada en cuadros de unos 400 m), nocturno acepta dia de inicio, servicios y lineas radio en metros, delitos y reclamos indicador y mes, poblacion anio. tendencias acepta indicador SUR, mes final y meses (3, 6, 12). transporte y brechas aceptan dia y hora, brechas permite factores. inversion acepta servicio, modelo (general a pie, primaria para salud, lunes8 o domingo22 para paradas, vehiculo para policia, bomberos o cargadores), minutos (1–15 a pie, 1–5 en vehículo), ahorro (1–5 min), orden (acceso, mejora, tiempo) y base (zona censal del primer sitio para calcular el aporte marginal de un segundo). Vista puntos devuelve el inventario conectado y excluidos los puntos omitidos con motivo y distancia al eje. caminata estima 15 min por calles. En brechas, transporte, caminata e inversion se puede pasar zona (código censal), en tendencias el id de barrio. Sin filtros devuelve la cobertura y la vista inicial.",
-    annotations, inputSchema: { mapa: z.enum(heatKeys), vista: z.enum(["zonas", "paradas", "puntos", "excluidos"]).optional(), dia: z.enum(days).optional(), hora: z.number().int().min(0).max(23).optional(),
-      base: z.string().regex(/^\d{10}$/).optional(), zona: z.string().regex(/^\d{1,10}$/).optional(),
+    description: "Mapas de calor de Montevideo. Seguridad cubre 12 meses de delitos. arrebatos, rapinas-peatones y rapinas-motociclistas aceptan zona por barrio y franja todo o noche (22:00–04:59). microzonas acepta la misma franja, indicador (todos o uno de esos tres mapas) y zona por id de microzona. homicidios acepta zona por número de seccional y devuelve valor nulo y rango para 1 a 4 víctimas. En Alumbrado, alumbrado acepta zona por barrio y alumbrado-100m acepta indicador (reclamos o meses) y zona por id de cuadro. frecuencia acepta dia, hora local (0–23) y vista paradas (predeterminada) o zonas (máximo por parada en cuadros de unos 400 m), nocturno acepta dia de inicio, servicios y lineas radio en metros, delitos y reclamos indicador y mes, poblacion anio. tendencias acepta indicador SUR, mes final y meses (3, 6, 12). transporte y brechas aceptan dia y hora, brechas permite factores. inversion acepta servicio, modelo (general a pie, primaria para salud, lunes8 o domingo22 para paradas, vehiculo para policia, bomberos o cargadores), minutos (1–15 a pie, 1–5 en vehículo), ahorro (1–5 min), orden (acceso, mejora, tiempo) y base (zona censal del primer sitio para calcular el aporte marginal de un segundo). Vista puntos devuelve el inventario conectado y excluidos los puntos omitidos con motivo y distancia al eje. caminata estima 15 min por calles. En brechas, transporte, caminata e inversion se puede pasar zona (código censal), en tendencias el id de barrio. Sin filtros devuelve la cobertura y la vista inicial.",
+    annotations, inputSchema: { mapa: z.enum(heatKeys), franja: z.enum(["todo", "noche"]).optional(), vista: z.enum(["zonas", "paradas", "puntos", "excluidos"]).optional(), dia: z.enum(days).optional(), hora: z.number().int().min(0).max(23).optional(),
+      base: z.string().regex(/^\d{10}$/).optional(), zona: z.string().regex(/^(?:\d{1,10}|\d{1,2}-\d{1,2}|\d{6}-\d{7})$/).optional(),
       modelo: z.enum(modelKeys).optional(), orden: z.enum(metricKeys).optional(),
       minutos: z.number().int().min(1).max(15).optional(), ahorro: z.number().int().min(1).max(5).optional(),
       meses: z.union([z.literal(3), z.literal(6), z.literal(12)]).optional(), servicio: z.enum(facilities).optional(),
@@ -170,8 +175,13 @@ export function createAtlasMcp() {
       return failure("La vista de inventario solo admite servicio y modelo.");
     if (inventoryView(filters) ? mapa !== "inversion" || zona : mapa === "inversion" && filters.vista)
       return failure("La vista de inventario requiere inversion sin filtro de zona.");
-    if (zona && mapa !== "tendencias" && heatFiles[mapa] !== "/data/urban.json") return failure("Zona incompatible con el mapa.");
-    const allowed = { tendencias: ["mes", "meses", "indicador"], transporte: ["dia", "hora"], brechas: ["dia", "hora", "factores"],
+    if (zona && !isSecurity(mapa) && !isLighting(mapa) && mapa !== "tendencias" && heatFiles[mapa] !== "/data/urban.json") return failure("Zona incompatible con el mapa.");
+    if (zona && !(mapa === "microzonas" ? /^\d{1,2}-\d{1,2}$/ : mapa === "alumbrado-100m" ? /^\d{6}-\d{7}$/ : /^\d+$/).test(zona))
+      return failure("Usá el id de una fila del mapa para zona.");
+    const allowed = {
+      microzonas: ["indicador", "franja"], "alumbrado-100m": ["indicador"],
+      arrebatos: ["franja"], "rapinas-peatones": ["franja"], "rapinas-motociclistas": ["franja"], homicidios: [], alumbrado: [],
+      tendencias: ["mes", "meses", "indicador"], transporte: ["dia", "hora"], brechas: ["dia", "hora", "factores"],
       caminata: [], inversion: ["base", "servicio", "vista", "minutos", "ahorro", "orden", "modelo"], frecuencia: ["dia", "hora", "vista"], servicios: ["radio"], delitos: ["indicador", "mes"],
       poblacion: ["anio"], suelo: [], recoleccion: [], nocturno: ["dia"], lineas: ["radio"], reclamos: ["indicador", "mes"],
       cambio: [], salud: [], caif: [], educacion: [], paradas: [], espacios: [], reciclaje: [] } satisfies Record<HeatKey, string[]>;
@@ -280,6 +290,8 @@ export function createAtlasMcp() {
       const kind = acceso && (acceso === "publico" ? "Público" : "Uso exclusivo para taxis");
       const rows = kind ? data.features.filter((row) => row.properties.kind === kind) : data.features;
       return result({ fuente: source, archivo: source.file, coordenadas: "EPSG:4326 · longitud, latitud",
+        ...(fuente === "microzonas" && { unidad: "microzonas de Montevideo" }),
+        ...(fuente === "seccionales" && { unidad: "jurisdicciones policiales" }),
         ...(fuente === "urban-census" && { unidad: "personas por zona censal (population)" }),
         ...(fuente === "urban-streets" && { unidad: "tramos viales" }),
         ...(fuente === "ev-chargers" && { acceso: acceso ?? null, unidad: "ubicaciones", potencia: "kW" }),

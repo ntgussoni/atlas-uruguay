@@ -1,11 +1,15 @@
+import { lightingKeys, lightingGridView, lightingView, type LightingGrid, type Lighting } from "./lighting";
+import { isSecurity, securityKeys, securityView, type Security } from "./security";
 import { trends, urbanKeys, urbanView, type Urban, type UrbanRow, type Facility, type Model, type Metric, type factors } from "./urban";
 import type { ProfileData } from "./profiles";
 
 const distanceKeys = ["paradas", "salud", "educacion", "caif", "espacios", "reciclaje"] as const;
 export const heatKeys = ["frecuencia", "nocturno", "lineas", "suelo", "servicios", "delitos", "reclamos",
-  "recoleccion", "poblacion", "cambio", ...distanceKeys, ...urbanKeys] as const;
+  "recoleccion", "poblacion", "cambio", ...distanceKeys, ...urbanKeys, ...securityKeys, ...lightingKeys] as const;
 export const heatGroups = {
   Necesidades: urbanKeys,
+  Seguridad: securityKeys,
+  Alumbrado: lightingKeys,
   Transporte: ["frecuencia", "nocturno", "lineas", "paradas"],
   Cercanía: ["servicios", "salud", "educacion", "caif", "espacios", "reciclaje"],
   Barrios: ["poblacion", "cambio", "suelo"],
@@ -19,7 +23,11 @@ export const days = ["lunes", "martes", "miércoles", "jueves", "viernes", "sáb
 export const radii = [400, 800, 1200] as const;
 const accessPath = "/data/access.json";
 const urbanPath = "/data/urban.json";
+const securityPath = "/data/security.json";
 export const heatFiles = {
+  microzonas: securityPath, "alumbrado-100m": "/data/alumbrado-100m.json",
+  arrebatos: securityPath, "rapinas-peatones": securityPath, "rapinas-motociclistas": securityPath,
+  homicidios: securityPath, alumbrado: "/data/alumbrado.json",
   tendencias: "/data/profiles.json", transporte: urbanPath, brechas: urbanPath, caminata: urbanPath, inversion: urbanPath,
   nocturno: "/data/frequency.json", reclamos: "/data/profiles.json", cambio: "/data/profiles.json",
   paradas: accessPath, salud: accessPath, educacion: accessPath, caif: accessPath,
@@ -29,6 +37,9 @@ export const heatFiles = {
 };
 // Same names as the calor-* titles in scripts/build-explorer.py, so the map and Fuentes agree.
 export const heatLabels = {
+  microzonas: "Microzonas delictivas", "alumbrado-100m": "Alumbrado cada 100 m",
+  arrebatos: "Arrebatos a transeúntes", "rapinas-peatones": "Rapiñas a transeúntes",
+  "rapinas-motociclistas": "Rapiñas a motociclistas", homicidios: "Homicidios por seccional", alumbrado: "Reclamos de alumbrado",
   tendencias: "Reclamos en aumento", transporte: "Zonas con pocos ómnibus", brechas: "Servicios que faltan",
   caminata: "Servicios a 15 minutos a pie", inversion: "Dónde sumar un servicio",
   nocturno: "Ómnibus de noche", lineas: "Líneas cercanas", cambio: "Cambio de población", reclamos: "Reclamos a la Intendencia",
@@ -52,18 +63,23 @@ type Access = {
 type Collection = { features: { geometry: { coordinates: number[] }; properties: {
   circuit: string; position: string; daysSinceCollection: number; snapshotAt: string;
 } }[] };
-export type HeatData = Frequency | Land | Access | Collection | ProfileData | Urban;
+export type HeatData = Lighting | LightingGrid | Security | Frequency | Land | Access | Collection | ProfileData | Urban;
 export type HeatFilters = {
+  franja?: "todo" | "noche";
   base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
   meses?: 3 | 6 | 12; servicio?: Facility; factores?: typeof factors[number][]; vista?: "zonas" | "paradas" | "puntos" | "excluidos"; dia?: typeof days[number]; hora?: number; radio?: number; indicador?: string; mes?: string; anio?: number };
 export type HeatRow = UrbanRow & {
-  id: string; nombre: string; valor: number; coordenadas?: number[]; esquinas?: number[][];
+  barrio?: string; seccionales?: string[]; reclamos?: number;
+  id: string; nombre: string; valor: number; rango?: never; mesesConReclamos?: number; coordenadas?: number[]; esquinas?: number[][];
   cercano?: Place; lineas?: string[]; horas?: number[]; censo2011?: number; censo2023?: number;
   paradas?: HeatRow[]; padrones?: number; metros?: Record<string, number>; residentes?: number; superficieKm2?: number;
 };
+// The lower bound determines a suppressed row's color and list order only.
+export type DisplayRow = HeatRow | (Omit<HeatRow, "valor" | "rango"> & { valor: null; rango: [number, number] });
+export const lowerBound = (row: DisplayRow) => row.valor ?? row.rango[0];
 export type HeatView = {
   unidad: string; fecha: string; detalle: string; filtros: HeatFilters; cobertura: object;
-  cortes: number[]; filas: HeatRow[]; escala?: "cambio" | "distancia" | "noche" | "lineas" | typeof urbanKeys[number];
+  cortes: number[]; filas: DisplayRow[]; escala?: "cambio" | "distancia" | "noche" | "lineas" | typeof urbanKeys[number];
 };
 
 export function heatReports(data: HeatData, key: "reclamos" | "delitos") {
@@ -75,9 +91,10 @@ export function heatReports(data: HeatData, key: "reclamos" | "delitos") {
 const cellWidth = 400 / 91400;
 const cellHeight = 400 / 110940;
 
-function groupStops(stops: HeatRow[]) {
+function groupStops(stops: DisplayRow[]) {
   const groups = new Map<string, HeatRow>();
   for (const stop of stops) {
+    if (stop.valor === null) continue;
     const [lon, lat] = stop.coordenadas!;
     const i = Math.floor((lon + 57) / cellWidth), j = Math.floor((lat + 35) / cellHeight);
     const id = "zona-" + i + "-" + j;
@@ -102,7 +119,7 @@ export function frequencyZones(view: HeatView): HeatView {
     unidad: "ómnibus por hora en la parada con más servicio",
     detalle: "Cada cuadrado mide unos 400 m de lado. Su color muestra la parada con más ómnibus por hora, según el horario previsto. Los cuadrados sin ómnibus en esa hora quedan sin color.",
     cobertura: { ...view.cobertura, ladoAproximadoMetros: 400, paradas: view.filas.length,
-      conServicio: view.filas.filter(stop => stop.valor > 0).length } };
+      conServicio: view.filas.filter(stop => lowerBound(stop) > 0).length } };
 }
 
 function scheduleDates({ feed, compiledAt }: Frequency) {
@@ -159,6 +176,9 @@ function complaintBreaks(values: Record<string, number[]>) {
 
 // Keep the same thresholds across the full timeline so colors remain comparable.
 export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): HeatView {
+  if (key === "alumbrado") return lightingView(data as Lighting);
+  if (key === "alumbrado-100m") return lightingGridView(data as LightingGrid, query);
+  if (isSecurity(key)) return securityView(key, data as Security, query);
   if (key === "tendencias") return trends(data as ProfileData, query);
   if (key === "transporte" || key === "brechas" || key === "caminata" || key === "inversion")
     return urbanView(key, data as Urban, query, days);

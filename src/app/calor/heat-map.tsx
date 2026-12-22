@@ -6,7 +6,7 @@ import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from "maplibre-
 import { Map as BaseMap, MapControls, useMap, type MapRef } from "@/components/ui/map";
 import type { Neighborhoods } from "@/lib/data";
 import type { FirstSite } from "@/lib/urban";
-import type { HeatView, HeatRow } from "@/lib/heatmaps";
+import { lowerBound, type HeatView, type DisplayRow, type HeatRow } from "@/lib/heatmaps";
 import { resultExplanation } from "./urban-details";
 import styles from "./heat.module.css";
 
@@ -26,7 +26,7 @@ export function heatColors(view?: HeatView) {
 const home: [[number, number], [number, number]] = [[-56.305, -34.935], [-56.055, -34.77]];
 
 type Props = {
-  existing?: HeatRow[]; census?: FeatureCollection; view?: HeatView; geo: Neighborhoods; selected: string | null; onSelect: (id: string | null) => void; focus: HeatRow | null;
+  existing?: HeatRow[]; census?: FeatureCollection; view?: HeatView; geo: Neighborhoods; selected: string | null; onSelect: (id: string | null) => void; focus: DisplayRow | null;
 };
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -44,8 +44,11 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
   useEffect(() => {
     if (!map || !isLoaded) return;
     const label = map.getStyle().layers.find(layer => layer.type === "symbol")?.id;
-    map.addSource("areas", { type: "geojson", data: geo });
-    map.addSource("values", { type: "geojson", promoteId: "key", data: { type: "FeatureCollection", features: [] } });
+    const micro = "minimoM2" in geo;
+    // Keep shared zone edges identical in the outline and filled layers.
+    const options = micro ? { tolerance: 0 } : {};
+    map.addSource("areas", { type: "geojson", ...options, data: geo });
+    map.addSource("values", { type: "geojson", ...options, promoteId: "key", data: { type: "FeatureCollection", features: [] } });
     map.addSource("first", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addSource("site", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addSource("existing", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -67,7 +70,13 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     map.addLayer({ id: "distance", source: "values", type: "line", filter: ["==", ["geometry-type"], "LineString"],
       paint: { "line-color": "#10234a", "line-dasharray": [2, 1], "line-width": 2 } });
     if (map.getStyle().glyphs) {
-      map.addLayer({ id: "district-labels", source: "areas", type: "symbol", minzoom: 10,
+      // A microzone may have many disconnected fragments. Label its largest part once.
+      if (micro) map.addSource("zone-labels", { type: "geojson", data: {
+        type: "FeatureCollection", features: geo.features.map(({ properties }) => ({
+          type: "Feature", properties: { name: properties.name }, geometry: { type: "Point", coordinates: properties.center },
+        })),
+      } });
+      map.addLayer({ id: "district-labels", source: micro ? "zone-labels" : "areas", type: "symbol", minzoom: micro ? 11 : 10,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"],
           "text-size": ["interpolate", ["linear"], ["zoom"], 10, 10, 13, 13],
           "text-padding": 12, "text-max-width": 10 },
@@ -103,9 +112,11 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     map.on("click", click);
     return () => {
       map.off("click", click);
+      // The parent can dispose the style first when switching boundary files.
+      if (!map.getLayer("existing-points")) return;
       for (const id of ["candidate", "first-site", "existing-points", "district-labels", "distance", "selected-area", "selected-point", "points", "borders", "surface", "landmass"]) if (map.getLayer(id)) map.removeLayer(id);
       if (map.hasImage("existing-icon")) map.removeImage("existing-icon");
-      for (const id of ["first", "site", "existing", "values", "areas"]) if (map.getSource(id)) map.removeSource(id);
+      for (const id of ["first", "site", "existing", "values", "areas", "zone-labels"]) if (map.getSource(id)) map.removeSource(id);
     };
   }, [geo, map, isLoaded, onSelect]);
 
@@ -129,8 +140,8 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
       const geometry: Geometry | undefined = row.coordenadas ? { type: "Point", coordinates: row.coordenadas }
         : row.esquinas ? { type: "Polygon", coordinates: [[...row.esquinas, row.esquinas[0]]] } : polygons.get(row.id);
       if (!geometry) continue;
-      const color = proposal ? "#cdd6df" : colors[view.cortes.filter(c => row.valor >= c).length - 1];
-      data.features.push({ type: "Feature", geometry, properties: { key: row.id, color, value: row.valor } });
+      const color = proposal ? "#cdd6df" : colors[view.cortes.filter(c => lowerBound(row) >= c).length - 1];
+      data.features.push({ type: "Feature", geometry, properties: { key: row.id, color, value: lowerBound(row) } });
     }
     if (view?.escala === "distancia" && selected) {
       const row = view.filas.find(r => r.id === selected);
@@ -157,7 +168,7 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
         geometry: { type: "Point", coordinates: point.coordenadas! } })) });
   }, [map, isLoaded, existing]);
 
-  const sites = useMemo(() => view?.escala === "inversion" ? new Map(view.filas.map(row => [row.id, row])) : null, [view]);
+  const sites = useMemo(() => view?.escala === "inversion" ? new Map(view.filas.filter((row): row is HeatRow => row.valor !== null).map(row => [row.id, row])) : null, [view]);
   useEffect(() => {
     if (!map || !isLoaded || !sites) return;
     const source = map.getSource("site") as GeoJSONSource;
@@ -264,6 +275,6 @@ export default function HeatMap(props: Props) {
         <span>En verde, las zonas que se cuentan. Tocá para ver el detalle.</span>
       </div>}
     <button className={styles.reset} onClick={() => ref.current?.fitBounds(home, { padding: 18 })}>Montevideo</button>
-    {base === null && <small className={styles.offline}>Solo límites de barrios</small>}
+    {base === null && <small className={styles.offline}>Sin mapa de fondo</small>}
   </Boundary>;
 }

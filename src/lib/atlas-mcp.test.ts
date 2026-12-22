@@ -1,3 +1,5 @@
+import type { Lighting, LightingGrid } from "./lighting";
+import { reportKeys, type Security } from "./security";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -250,6 +252,89 @@ describe("heatmaps through a read-only MCP client", () => {
       const bulk = await client.callTool({ name: "extraer_dataset", arguments: { fuente, limite: 1 } });
       expect(bulk.structuredContent).toEqual(first.structuredContent);
     }
+  });
+
+  it("matches the public Seguridad snapshot across hours, pages and zones", async () => {
+    const { mapas, generatedAt } = read("security.json") as Security;
+    for (const mapa of reportKeys) {
+      const { desde, hasta, resourceUrl, filas } = mapas[mapa];
+      for (const franja of ["todo", "noche"] as const) {
+        const response = await request(mapa, { franja, offset: 2, limite: 3 });
+        expect(response.structuredContent).toMatchObject({
+          filtros: { franja }, archivo: "/data/security.json", cobertura: { desde, hasta, generatedAt, resourceUrl },
+          total: filas.length, siguiente: 5, geografia: expect.stringContaining("neighborhoods.geojson"),
+          filas: filas.slice(2, 5).map(r => ({ id: r.id, nombre: r.nombre, valor: r[franja] })),
+        });
+        expect((await request(mapa, { franja, zona: filas[7].id })).structuredContent)
+          .toMatchObject({ total: 1, filas: [{ id: filas[7].id, valor: filas[7][franja] }] });
+      }
+    }
+    expect(heatGroups.Seguridad).toEqual(["microzonas", ...reportKeys, "homicidios"]);
+    expect(mapas).not.toHaveProperty("alumbrado");
+    expect(heatGroups.Alumbrado).toEqual(["alumbrado-100m", "alumbrado"]);
+    const lighting = read("alumbrado.json") as Lighting;
+    const row = lighting.filas[1];
+    expect((await request("alumbrado", { zona: row.id })).structuredContent)
+      .toMatchObject({ archivo: "/data/alumbrado.json", total: 1, filas: [row], cobertura: { hasta: lighting.hasta, indicador: "lighting" } });
+    for (const mapa of ["alumbrado", "homicidios", "delitos"])
+      expect((await request(mapa, { franja: "noche" })).isError).toBe(true);
+    expect((await request("arrebatos", { hora: 22 })).isError).toBe(true);
+  });
+
+  it("exports the precinct polygons and preserves suppression in homicide queries", async () => {
+    const snapshot = read("security.json") as Security;
+    const geo = read("seccionales.geojson");
+    const result = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "seccionales", offset: 1, limite: 1 } });
+    expect(result.structuredContent).toMatchObject({ total: 25, filas: [geo.features[1]],
+      fuente: { sha256: geo.sha256, reuseTerms: expect.any(String) } });
+    const layer = snapshot.mapas.homicidios;
+    const all = await request("homicidios", { limite: 25 });
+    expect(all.structuredContent).toMatchObject({ total: 25, geografia: expect.stringContaining("seccionales.geojson"),
+      filas: layer.filas, cobertura: { sha256: layer.sha256, reserva: [1, 4] } });
+    for (const row of layer.filas) {
+      if (row.valor === null) {
+        const one = await request("homicidios", { zona: row.id });
+        expect(one.structuredContent).toMatchObject({ total: 1, filas: [{ valor: null, rango: [1, 4] }] });
+      } else expect(row.valor === 0 || row.valor >= 5).toBe(true);
+    }
+  });
+
+  it("joins microzone counts to the exported polygons for each category and time filter", async () => {
+    const { mapas, generatedAt } = read("security.json") as Security;
+    const source = mapas.microzonas;
+    const geo = read("microzonas.geojson");
+    const shape = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "microzonas", offset: 2, limite: 1 } });
+    expect(shape.structuredContent).toMatchObject({ total: source.filas.length, filas: [geo.features[2]], fuente: { generatedAt } });
+    const row = source.filas[2];
+    expect(geo.features[2].properties.id).toBe(row.id);
+    for (const franja of ["todo", "noche"] as const) {
+      for (const indicador of ["todos", ...reportKeys] as const) {
+        const keys = reportKeys.filter(key => indicador === "todos" || key === indicador);
+        const expected = keys.reduce((n, k) => n + row.denuncias[k][franja], 0);
+        const skipped = keys.reduce((n, k) => n + source.sinPoligono[k][franja], 0);
+        const original = keys.reduce((n, k) => n + mapas[k].filas.reduce((v, r) => v + r[franja], 0), 0);
+        const one = await request("microzonas", { indicador, franja, zona: row.id });
+        expect(one.structuredContent).toMatchObject({ total: 1, filtros: { indicador, franja },
+          cobertura: { generatedAt, conPoligono: original - skipped, sinPoligono: skipped },
+          filas: [{ id: row.id, seccionales: row.seccionales, barrio: row.barrio, valor: expected }] });
+      }
+    }
+    expect((await request("microzonas", { indicador: "homicidios" })).isError).toBe(true);
+    expect((await request("arrebatos", { zona: row.id })).isError).toBe(true);
+  });
+
+  it("retrieves the same 100 m cells, coordinates and repeat months as the public grid", async () => {
+    const { filas, generatedAt, totalReclamos } = read("alumbrado-100m.json") as LightingGrid;
+    const sample = filas[103];
+    const page = await request("alumbrado-100m", { offset: 102, limite: 2 });
+    expect(page.structuredContent).toMatchObject({ archivo: "/data/alumbrado-100m.json", siguiente: 104,
+      total: filas.length, filas: filas.slice(102, 104), cobertura: { celdaMetros: 100, generatedAt, totalReclamos } });
+    const months = await request("alumbrado-100m", { indicador: "meses", zona: sample.id });
+    expect(months.structuredContent).toMatchObject({ total: 1, unidad: "meses con reclamos",
+      filas: [{ ...sample, valor: sample.mesesConReclamos, reclamos: sample.valor }] });
+    const invalid: Record<string, string>[] = [{ franja: "noche" }, { indicador: "todos" }, { zona: "1-2" }];
+    for (const args of invalid)
+      expect((await request("alumbrado-100m", args)).isError).toBe(true);
   });
 
   it("retrieves the two spatial sources through the catalog and paged exports", async () => {

@@ -38,6 +38,7 @@ def main():
     run("build-facts.py")
     run("build-action.py")
     run("build-heatmaps.py")
+    run("build-security.py", *source_args)
     run("urban.py", *source_args)
     run("build-explorer.py")
     run("build-profiles.py")

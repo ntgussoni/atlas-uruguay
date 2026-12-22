@@ -257,6 +257,32 @@ def main():
     parents = ["urban-census", "urban-streets", "boundaries", *access["dates"]]
     walking = (" Usamos el Censo 2023 y un punto dentro de cada zona, unido a la calle más cercana por hasta 200 m. "
                "Caminando, 15 minutos son 1.200 m. No revisamos veredas, cruces ni cupos. Las zonas que no se conectan con las calles quedan fuera.")
+    security = load(root, "security.json")
+    lighting = load(root, "alumbrado.json")
+    recorded = {entry["file"]: entry["sha256"] for entry in security["inputs"] + lighting["inputs"]}
+    if any(recorded[entry["file"]] != entry["sha256"] for entry in hashes(root, recorded)):
+        raise ValueError("Recalcular Seguridad con scripts/build-security.py")
+    names = (*names, "security.json", "seccionales.geojson", "microzonas.geojson", "alumbrado.json", "alumbrado-100m.json")
+    grid = load(root, "alumbrado-100m.json")
+    zones = load(root, "microzonas.geojson")
+    sources.append({
+        "id": "microzonas", "title": "Límites de microzonas delictivas", "group": "Seguridad",
+        "publisher": "Atlas Uruguay", "license": None, "reuseTerms": DAG + " · Resolución IM 640/10",
+        "url": "/calor?mapa=microzonas", "file": "/data/microzonas.geojson", "parents": ["seccionales", "boundaries"],
+        "description": "Intersecciones entre barrios y seccionales de 2024. Las menores de 5 ha se unen a una zona mayor del mismo barrio. El ID combina barrio y seccional principal.",
+        "date": "2024", "from": None, "mcp": "extraer_dataset · fuente microzonas",
+        "generatedAt": zones["generatedAt"], "sha256": recorded["microzonas.geojson"],
+        "barriosSha256": zones["barriosSha256"], "seccionalesSha256": zones["seccionalesSha256"],
+    })
+    precincts = load(root, "seccionales.geojson")
+    sources.append({
+        "id": "seccionales", "title": "Seccionales policiales de Montevideo", "group": "Seguridad",
+        "publisher": "Ministerio del Interior", "license": DAG, "reuseTerms": DAG,
+        "url": "https://catalogodatos.gub.uy/dataset/tic-ministerio-del-interior-seccionales-policiales",
+        "description": "Jurisdicciones policiales de Montevideo según el Ministerio del Interior. Excluyen Prefectura. Los límites pueden cambiar.",
+        "date": "2024", "from": None, "file": "/data/seccionales.geojson", "mcp": "extraer_dataset · fuente seccionales",
+        **{k: precincts[k] for k in ("resourceUrl", "generatedAt", "sha256", "received", "published")},
+    })
     layers = [
         ("tendencias", "Reclamos en aumento", "profiles.json", "Cuántos reclamos más o menos recibió la Intendencia en los últimos 3, 6 o 12 meses, comparando con los mismos meses del año anterior. Muestra en cuántos meses subieron y el total de la ciudad.",
          sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
@@ -310,6 +336,21 @@ def main():
         layers.append((key, f"Distancia a {name}", "access.json",
                        f"A cuántos metros en línea recta está {nearest}, desde el centro de cada cuadrado de 250 m.",
                        dates[0] if dates[0] != dates[-1] else None, dates[-1], [*parents, "boundaries"]))
+    layers.append(("alumbrado", "Reclamos de alumbrado", "alumbrado.json",
+                   "Reclamos al SUR por barrio y meses con reclamos. Un mismo problema puede generar varios avisos.",
+                   lighting["desde"], lighting["hasta"], ["sur", "boundaries"]))
+    layers.append(("alumbrado-100m", "Alumbrado cada 100 m", "alumbrado-100m.json",
+                   "Reclamos de alumbrado y meses con reclamos en cuadros de 100 m de lado. Se muestran solo cuadros con avisos. Una falla puede generar varios avisos.",
+                   grid["desde"], grid["hasta"], ["sur", "boundaries"]))
+    reports = " Denuncias por barrio, incluidas las tentativas. Todo el día o de 22 a 04:59, hora local."
+    for key, title, detail, parents in [
+            ("microzonas", "Microzonas delictivas", "Arrebatos a transeúntes y rapiñas a transeúntes o motociclistas por cruce de barrio y seccional. Incluye tentativas. Permite elegir categoría y horario. Excluye Prefectura. Las intersecciones menores de 5 ha se agrupan dentro del barrio.", ["crime", "microzonas"]),
+            ("arrebatos", "Arrebatos a transeúntes", "Hurtos clasificados como arrebatos a transeúntes." + reports, ["crime", "boundaries"]),
+            ("rapinas-peatones", "Rapiñas a transeúntes", "Rapiñas a personas que iban a pie." + reports, ["crime", "boundaries"]),
+            ("rapinas-motociclistas", "Rapiñas a motociclistas", "La víctima iba en moto." + reports, ["crime", "boundaries"]),
+            ("homicidios", "Homicidios por seccional", "Víctimas de homicidios dolosos consumados según la jurisdicción registrada. Los conteos de 1 a 4 se agrupan. Los límites pueden haber cambiado.", ["crime", "seccionales"])]:
+        data = security["mapas"][key]
+        layers.append((key, title, "security.json", detail, data["desde"], data["hasta"], parents))
     for key, title, filename, description, start, end, parents in layers:
         terms = sorted({s.get("reuseTerms") or s["license"] or f'Consultar a {s["publisher"]}'
                         for s in sources if s["id"] in parents})
@@ -318,6 +359,16 @@ def main():
                         "description": description, "mcp": "consultar_calor · mapa " + key,
                         "file": "/data/" + filename, "date": end, "from": start, "license": None,
                         "reuseTerms": " · ".join(terms), "parents": parents})
+        if key in ("alumbrado", "alumbrado-100m"):
+            data = grid if key == "alumbrado-100m" else lighting
+            sources[-1].update(resourceUrl=data["resourceUrl"], generatedAt=data["generatedAt"], tema="Alumbrado")
+        elif filename == "security.json":
+            data = security["mapas"][key]
+            sources[-1].update(resourceUrl=data["resourceUrl"], generatedAt=security["generatedAt"], tema="Seguridad")
+        else:
+            continue
+        if "sha256" in data:
+            sources[-1]["sha256"] = data["sha256"]
     investment = next(s for s in sources if s["id"] == "calor-inversion")
     investment["resourceUrl"] = "/data/urban-drive.json"
     investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
@@ -325,7 +376,7 @@ def main():
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

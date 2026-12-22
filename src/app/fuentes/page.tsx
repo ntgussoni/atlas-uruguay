@@ -102,6 +102,8 @@ export default async function SourcesPage() {
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-horarios</code>, <code>parada</code> y <code>dia</code>, la hora prevista de cada ómnibus en esa parada.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-line-details</code>, variantes, paradas y salidas por hora semanal; con <code>fuente: stm-corridors</code>, celdas atravesadas por las líneas. Ambos admiten el filtro <code>linea</code>.</li>
                 <li><code>consultar_calor</code> Los mapas de calor: servicios que faltan, ómnibus por hora y de noche, líneas y distancias a servicios, valor del terreno, reclamos y denuncias por mes, recolección de basura, población y la simulación de dónde sumar un servicio.</li>
+                <li><code>consultar_calor</code> En Seguridad, consultá <code>arrebatos</code>, <code>rapinas-peatones</code> y <code>rapinas-motociclistas</code> con <code>franja</code> todo o noche. En <code>microzonas</code>, elegí una de esas categorías o <code>todos</code>. Para <code>homicidios</code>, elegí la seccional con <code>zona</code>.</li>
+                <li><code>consultar_calor</code> En Alumbrado, consultá <code>alumbrado</code> por barrio o <code>alumbrado-100m</code> por cuadro con el indicador <code>reclamos</code> o <code>meses</code>. Usá <code>zona</code> con el identificador de la fila.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
                 <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>
               </ul>

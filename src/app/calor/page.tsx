@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
   title: "Mapas de calor de Montevideo",
-  description: "Mirá en el mapa cuántos ómnibus pasan, cuánto vale el terreno, qué servicios quedan cerca, las denuncias, la recolección de basura y cuánta gente vive en cada barrio.",
+  description: "Mirá en el mapa cuántos ómnibus pasan, cuánto vale el terreno, qué servicios quedan cerca, las denuncias por barrio, los homicidios por seccional, los reclamos de alumbrado, la recolección de basura y cuánta gente vive en cada barrio.",
   path: "/calor",
 });
 
