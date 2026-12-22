@@ -1,5 +1,6 @@
 """Refresh public report aggregates, context snapshots, and Hechos."""
 import argparse
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +33,10 @@ def main():
     except subprocess.CalledProcessError:
         # The published timetable stays, with its date on screen. The other sources still refresh.
         print("::warning title=Horarios por parada::No se pudieron actualizar. Se conserva la edición publicada.", flush=True)
+        # Lets the workflow end in error after publishing the rest.
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a", encoding="utf-8") as file:
+                file.write("paradas=failure\n")
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")

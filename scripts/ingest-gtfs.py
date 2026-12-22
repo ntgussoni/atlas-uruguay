@@ -13,7 +13,7 @@ import sys
 import unicodedata
 import zipfile
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -282,6 +282,34 @@ def build(archive_path, frequency=None, explorer=None):
     return manifest, {"type": "FeatureCollection", "features": features, "compiledAt": compiled, "sourceUrl": DOCS, "feed": feed}
 
 
+def today():
+    return datetime.now(timezone(timedelta(hours=-3))).date()
+
+
+def check_validity(feed, day, days=0):
+    """Reject a feed that does not cover the local day that is `days` after `day`."""
+    end = feed.get("validThrough")
+    if not end:
+        raise ValueError("El GTFS no declara hasta cuándo es válido")
+    if date.fromisoformat(end) < day + timedelta(days=days):
+        when = "ya venció" if date.fromisoformat(end) < day else "vence antes de la próxima actualización"
+        raise ValueError(f"El horario STM {when}: es válido hasta {end}")
+
+
+def check_replacement(manifest, frequency, previous, day):
+    """Keep the published schedule when the download is expired, older or suspiciously different."""
+    check_validity(manifest["feed"], day)
+    if manifest["feed"]["validThrough"] < previous["feed"].get("validThrough", ""):
+        raise ValueError("La vigencia del GTFS retrocedió respecto del publicado")
+    for key, old in previous["counts"].items():
+        # The upper bound catches overlapping calendars, which would count the same departures twice.
+        if not old * 0.65 <= manifest["counts"][key] <= old * 1.5:
+            raise ValueError(f"Cambio inesperado en {key} del GTFS: {old} → {manifest['counts'][key]}")
+    for index in range(7):
+        if not any(sum(stop["departures"][index * 24:(index + 1) * 24]) for stop in frequency["stops"]):
+            raise ValueError(f"El GTFS no tiene salidas para {DAYS[index]}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true")
@@ -289,7 +317,14 @@ def main():
     parser.add_argument("--archive", type=Path, help="Use an already downloaded official ZIP")
     parser.add_argument("--output", type=Path, default=PUBLIC)
     parser.add_argument("--explorer-only", action="store_true", help="Build explorer data from the same ZIP as the published GTFS snapshot")
+    parser.add_argument("--check-validity", type=int, metavar="DAYS",
+                        help="Only check that the published schedule is still valid DAYS from today")
     args = parser.parse_args()
+    if args.check_validity is not None:
+        feed = json.loads((args.output / "gtfs.json").read_text(encoding="utf-8"))["feed"]
+        check_validity(feed, today(), args.check_validity)
+        print(f"Horario STM válido hasta {feed['validThrough']}")
+        return
     if args.offline and args.refresh:
         parser.error("--offline y --refresh son incompatibles")
     path = args.archive or CACHE / "stm-gtfs.zip"
@@ -307,6 +342,13 @@ def main():
         if published["sha256"] != manifest["sha256"] or published["feed"] != manifest["feed"]:
             raise ValueError("El GTFS en caché no coincide con el publicado")
         manifest = published
+    published = args.output / "gtfs.json"
+    if args.refresh and not args.explorer_only and published.exists():
+        previous = json.loads(published.read_text(encoding="utf-8"))
+        check_replacement(manifest, frequency, previous, today())
+        if previous["sha256"] == manifest["sha256"]:
+            print(f"El GTFS no cambió: válido hasta {previous['feed']['validThrough']}")
+            return
     metadata = {key: manifest[key] for key in ("compiledAt", "sha256", "feed", "sourceUrl")}
     frequency.update(metadata)
     for data in explorer.values():
@@ -321,7 +363,7 @@ def main():
         temporary = target.with_suffix(target.suffix + ".tmp")
         temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
         temporary.replace(target)
-    print(f"GTFS importado: {manifest['counts']}")
+    print(f"GTFS importado: {manifest['counts']}, válido hasta {manifest['feed'].get('validThrough', 'sin fecha')}")
 
 
 if __name__ == "__main__":

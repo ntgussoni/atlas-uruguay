@@ -3,6 +3,7 @@ import importlib.util
 import tempfile
 import unittest
 import zipfile
+from datetime import date
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("ingest_gtfs", Path(__file__).with_name("ingest-gtfs.py"))
@@ -91,6 +92,33 @@ class GTFSChecks(unittest.TestCase):
             self.build({"feed_info.txt":
                 "feed_publisher_name,feed_publisher_url,feed_lang,feed_start_date,feed_end_date\n"
                 "STM,https://montevideo.gub.uy,es,20270107,20261207\n"})
+
+    def test_validity_covers_the_next_run(self):
+        feed = {"validThrough": "2027-01-07"}
+        gtfs.check_validity(feed, date(2026, 12, 30), 7)
+        gtfs.check_validity(feed, date(2027, 1, 7))
+        with self.assertRaisesRegex(ValueError, "vence antes de la próxima"):
+            gtfs.check_validity(feed, date(2027, 1, 6), 7)
+        with self.assertRaisesRegex(ValueError, "ya venció"):
+            gtfs.check_validity(feed, date(2027, 1, 8), 7)
+        with self.assertRaisesRegex(ValueError, "no declara"):
+            gtfs.check_validity({}, date(2027, 1, 8))
+
+    def test_replacement_rejects_regressions(self):
+        def manifest(end="2027-02-07", trips=100):
+            return {"feed": {"validThrough": end}, "counts": {"trips": trips}}
+        week = {"stops": [{"departures": [1] * 168}]}
+        previous, day = manifest("2027-01-07"), date(2026, 12, 23)
+        gtfs.check_replacement(manifest(trips=80), week, previous, day)
+        for new, frequency, message in (
+            (manifest("2026-12-22"), week, "ya venció"),
+            (manifest("2027-01-06"), week, "retrocedió"),
+            (manifest(trips=60), week, "Cambio inesperado"),
+            (manifest(trips=200), week, "Cambio inesperado"),
+            (manifest(), {"stops": [{"departures": [1] * 144 + [0] * 24}]}, "sunday"),
+        ):
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                gtfs.check_replacement(new, frequency, previous, day)
 
     def test_broken_trip_reference(self):
         with self.assertRaisesRegex(ValueError, "sin línea válida"):
