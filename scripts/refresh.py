@@ -37,6 +37,15 @@ def main():
         if output := os.environ.get("GITHUB_OUTPUT"):
             with open(output, "a", encoding="utf-8") as file:
                 file.write("paradas=failure\n")
+    if not args.offline:
+        try:
+            run("build-traffic.py", "--refresh")
+        except subprocess.CalledProcessError:
+            # The published snapshot stays, with its dates on screen. The other sources still refresh.
+            print("::warning title=Tránsito::No se pudo revisar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("transito=failure\n")
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")

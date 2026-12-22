@@ -33,6 +33,7 @@ jobs:
       gtfs: ${{ steps.gtfs.outcome }}
       vigencia: ${{ steps.vigencia.outcome }}
       paradas: ${{ steps.fuentes.outputs.paradas }}
+      transito: ${{ steps.fuentes.outputs.transito }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -135,18 +136,19 @@ jobs:
           git push origin "HEAD:refs/heads/$TARGET_BRANCH"
 
   horarios:
-    # Después de publicar, para que un error del STM no frene las demás fuentes.
+    # Después de publicar, para que un error del STM o de tránsito no frene las demás fuentes.
     if: always() && needs.refresh.result == 'success'
     needs: [refresh, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Confirmar los horarios del STM
+      - name: Confirmar los horarios del STM y los datos de tránsito
         env:
           GTFS: ${{ needs.refresh.outputs.gtfs }}
           VIGENCIA: ${{ needs.refresh.outputs.vigencia }}
           PARADAS: ${{ needs.refresh.outputs.paradas }}
+          TRANSITO: ${{ needs.refresh.outputs.transito }}
         run: |
           status=0
           if [[ "$GTFS" != "success" ]]; then
@@ -159,6 +161,10 @@ jobs:
           fi
           if [[ "$PARADAS" == "failure" ]]; then
             echo "::error title=Horarios por parada::Falló la actualización de los horarios por parada y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
+            status=1
+          fi
+          if [[ "$TRANSITO" == "failure" ]]; then
+            echo "::error title=Datos de tránsito::Falló la revisión de multas, siniestros y fallecidos y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
             status=1
           fi
           exit "$status"

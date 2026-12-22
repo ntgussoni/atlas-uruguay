@@ -16,12 +16,13 @@ export type TrafficHour = {
 export type Traffic = {
   methodVersion: number;
   generatedAt: string;
+  checkedAt: string;
   periodos: Record<string, string[]>;
   fuentes: string[];
   lado: number;
   minimoEsquina: number;
   cobertura: Record<string, number>;
-  archivos: { url: string; sha256?: string }[];
+  archivos: { nombre: string; url: string; modificado: string | null; sha256?: string }[];
   resultados: Record<FineKind, Association> & {
     velocidadRoja: Association & { zonasSinActividad: number };
   };
@@ -30,6 +31,9 @@ export type Traffic = {
   esquinas: { esquina: string; centro: [number, number]; siniestros: number; graves: number }[];
   horas: TrafficHour[];
 };
+
+/** "2022" or "2013 a 2018". */
+export const periodLabel = ([from, through]: string[]) => (from === through ? from : `${from} a ${through}`);
 
 export const dayGroups = {
   todos: { label: "Todos los días", days: [0, 1, 2, 3, 4, 5, 6] },
@@ -100,13 +104,13 @@ export function trafficOption(key: TrafficKey, value?: string) {
 }
 
 export function trafficView(key: TrafficKey, data: Traffic, query: HeatFilters): HeatView {
-  const { cobertura, periodos, lado, generatedAt } = data;
+  const { cobertura, periodos, lado, generatedAt, checkedAt } = data;
   const [from, through] = periodos[key];
-  const fecha = from === through ? from : from + " a " + through;
+  const fecha = periodLabel(periodos[key]);
   if (key === "fallecidos") return {
     fecha, filtros: {}, unidad: "personas fallecidas en el tránsito", cortes: [0, 5, 10, 15, 20, 30, 40],
-    cobertura: { generatedAt, desde: from, hasta: through, fallecidos: cobertura.fallecidos, sinUbicar: cobertura.fallecidosSinUbicar },
-    detalle: "Personas que murieron en siniestros de tránsito en cada barrio, sumando los siete años. Un barrio más grande o con rutas nacionales suele tener más. "
+    cobertura: { generatedAt, checkedAt, desde: from, hasta: through, fallecidos: cobertura.fallecidos, sinUbicar: cobertura.fallecidosSinUbicar },
+    detalle: "Personas que murieron en siniestros de tránsito en cada barrio, sumando de " + from + " a " + through + ". Un barrio más grande o con rutas nacionales suele tener más. "
       + cobertura.fallecidosSinUbicar + " de las " + cobertura.fallecidos + " muertes no se pudieron ubicar en un barrio.",
     filas: data.barrios.map((row) => ({ id: row.id, nombre: row.barrio, valor: row.fallecidos })),
   };
@@ -118,10 +122,10 @@ export function trafficView(key: TrafficKey, data: Traffic, query: HeatFilters):
     : { multas: cobertura.multas, sinEsquina: cobertura.multasSinEsquina };
   return {
     fecha, filtros: { indicador }, unidad: units[option], cortes: cuts[option],
-    cobertura: { generatedAt, desde: from, hasta: through, celdaMetros: lado, proyeccion: "EPSG:32721", indicadores: Object.keys(trafficOptions[key]), ...located },
+    cobertura: { generatedAt, checkedAt, desde: from, hasta: through, celdaMetros: lado, proyeccion: "EPSG:32721", indicadores: Object.keys(trafficOptions[key]), ...located },
     detalle: (key === "siniestros"
-      ? "Siniestros de tránsito con al menos una persona lesionada o fallecida. Solo está publicado 2022 con ubicación. Donde circula más gente suele haber más siniestros."
-      : fineNotes[option] + " La publicación termina en 2018.")
+      ? "Siniestros de tránsito con al menos una persona lesionada o fallecida. " + through + " es el último año publicado con ubicación. Donde circula más gente suele haber más siniestros."
+      : fineNotes[option] + " La última publicación es de " + through + ".")
       + ` Cada cuadrado mide ${lado} m de lado. Los que no tienen casos quedan sin color.`,
     filas: data.zonas.filter((zone) => zone[column] > 0).map((zone) => ({
       id: zone.id, nombre: zone.barrio ?? "Borde de la ciudad", esquinas: zone.esquinas, valor: zone[column] })),

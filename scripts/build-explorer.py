@@ -289,15 +289,15 @@ def main():
     query = "extraer_dataset · fuente hechos-transito · tabla zonas, barrios, esquinas u horas"
     for ident, title, publisher, dataset, period, description in [
             ("multas-transito", "Multas de tránsito", "Intendencia de Montevideo", "intendencia-montevideo-multas-de-transito", periods["multas"],
-             "Cada multa de tránsito con su artículo, fecha y esquina. La publicación termina en 2018."),
+             f"Cada multa de tránsito con su artículo, fecha y esquina. La última publicación es de {periods['multas'][1]}."),
             ("lesionados-transito", "Personas lesionadas en siniestros de tránsito", "UNASEV · Intendencia de Montevideo",
              "intendencia-montevideo-base-anual-de-personas-lesionadas-en-siniestros-de-transito", periods["siniestros"],
-             "Personas heridas o fallecidas en siniestros de tránsito en Montevideo, con hora y lugar. Solo está publicado 2022."),
+             f"Personas heridas o fallecidas en siniestros de tránsito en Montevideo, con hora y lugar. Atlas usa {periods['siniestros'][1]}, el último año publicado."),
             ("fallecidos-transito", "Fallecidos en siniestros de tránsito", "UNASEV", "unasev-fallecidos_siniestros_transito", periods["fallecidos"],
              "Personas fallecidas en siniestros de tránsito, con fecha y lugar. Atlas usa las de Montevideo."),
             ("conteo-vehicular", "Conteo de vehículos en avenidas", "Intendencia de Montevideo",
              "intendencia-montevideo-conteo-vehicular-en-las-principales-avenidas-de-montevideo", [periods["conteo"][0], periods["conteo"][-1]],
-             "Vehículos que cuentan los sensores de las avenidas cada 5 minutos. Atlas usa marzo, junio y octubre de 2022.")]:
+             f"Vehículos que cuentan los sensores de las avenidas cada 5 minutos. Atlas usa marzo, junio y octubre de {periods['siniestros'][1]}.")]:
         sources.append({"id": ident, "title": title, "group": "Tránsito", "publisher": publisher,
                         "url": "https://catalogodatos.gub.uy/dataset/" + dataset, "license": DAG, "description": description,
                         "file": None, "date": period[1], "from": period[0] if period[0] != period[1] else None, "mcp": query})
@@ -370,9 +370,9 @@ def main():
         data = security["mapas"][key]
         layers.append((key, title, "security.json", detail, data["desde"], data["hasta"], parents))
     for key, title, detail, source, parents in [
-            ("siniestros", "Siniestros de tránsito", "Siniestros con personas lesionadas o fallecidas en cuadrados de 500 m. Permite ver solo los graves o fatales. Solo está publicado 2022 con ubicación.", "siniestros", ["lesionados-transito", "boundaries"]),
-            ("multas", "Multas de tránsito", "Multas en cuadrados de 500 m: velocidad y luz roja puestas por inspectores, estacionamiento y cámaras fijas. La publicación termina en 2018.", "multas", ["multas-transito", "boundaries"]),
-            ("fallecidos", "Muertes en el tránsito", "Personas fallecidas en siniestros de tránsito en cada barrio, sumando de 2013 a 2019.", "fallecidos", ["fallecidos-transito", "boundaries"])]:
+            ("siniestros", "Siniestros de tránsito", f"Siniestros con personas lesionadas o fallecidas en cuadrados de 500 m. Permite ver solo los graves o fatales. {periods['siniestros'][1]} es el último año publicado con ubicación.", "siniestros", ["lesionados-transito", "boundaries"]),
+            ("multas", "Multas de tránsito", f"Multas en cuadrados de 500 m: velocidad y luz roja puestas por inspectores, estacionamiento y cámaras fijas. La última publicación es de {periods['multas'][1]}.", "multas", ["multas-transito", "boundaries"]),
+            ("fallecidos", "Muertes en el tránsito", f"Personas fallecidas en siniestros de tránsito en cada barrio, sumando de {periods['fallecidos'][0]} a {periods['fallecidos'][1]}.", "fallecidos", ["fallecidos-transito", "boundaries"])]:
         first, last = periods[source]
         layers.append((key, title, "traffic.json", detail, first if first != last else None, last, parents))
     for key, title, filename, description, start, end, parents in layers:
@@ -398,7 +398,7 @@ def main():
             sources[-1]["sha256"] = data["sha256"]
     sources.append({"id": "hechos-transito", "title": "Hechos de tránsito", "group": "Calculados por Atlas", "publisher": "Atlas Uruguay",
                     "url": "/hechos?tema=transito", "license": None, "reuseTerms": DAG + " · Resolución IM 640/10",
-                    "description": "Multas y siniestros por cuadrados de 500 m, barrio, esquina y hora. Las multas llegan hasta 2018 y los siniestros con ubicación son solo de 2022.",
+                    "description": f"Multas y siniestros por cuadrados de 500 m, barrio, esquina y hora. Las multas llegan hasta {periods['multas'][1]} y los siniestros son de {periods['siniestros'][1]}, el último año publicado con ubicación.",
                     "file": "/data/traffic.json", "date": periods["siniestros"][1], "from": periods["multas"][0], "mcp": query,
                     "generatedAt": traffic["generatedAt"], "parents": [*traffic["fuentes"], "boundaries"]})
     investment = next(s for s in sources if s["id"] == "calor-inversion")

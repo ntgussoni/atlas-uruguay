@@ -1,6 +1,6 @@
-"""Build the Hechos about fines, crashes and dangerous hours from closed official releases.
+"""Build the Hechos and maps about fines, crashes and dangerous hours from the yearly official releases.
 
-The inputs are historical files that no longer change, so the weekly refresh does not run this script.
+With --refresh it first reads the official catalogs and rebuilds only when a file was added or replaced.
 """
 import argparse
 import csv
@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import math
+import re
 import subprocess
 import zipfile
 from collections import Counter, defaultdict
@@ -18,55 +19,91 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".data-cache/traffic"
 DAG = "Licencia de Datos Abiertos de Uruguay"
-CKAN = "https://ckan-data.montevideo.gub.uy/dataset"
-CATALOG = "https://catalogodatos.gub.uy/dataset"
-FINES = f"{CKAN}/ab33f6c1-b918-4f66-a4c6-b5213d86a765/resource"
-COUNTS = f"{CKAN}/a2b2243b-358f-4f03-b7bc-0a32c25ed10c/resource"
-DEATHS = f"{CATALOG}/02e693b4-0ea9-4b35-a468-8981a5f7ebea/resource"
-FILES = {
-    "multas-2013-2014.zip": "https://datos-abiertos.montevideo.gub.uy/multas/multas_transito_sucive_2013_en_adelante.zip",
-    "multas-2015.zip": f"{FINES}/66c3691a-e841-4180-9f4f-a5241e3fdb36/download/multas2015_sucive_origen.csv.zip",
-    "multas-2016.zip": f"{FINES}/82301b98-2d3a-46e1-9119-64ade22203b7/download/multas2016_sucive_origen.csv.zip",
-    "multas-2017.zip": f"{FINES}/f881ab1e-519d-438e-bc90-9dec566de320/download/multas2017_sucive_origen.zip",
-    "multas-2018.zip": f"{FINES}/f28a2af5-d089-4685-b5f7-dffc87edf7fd/download/multas2018_sucive_origen.csv.zip",
-    "lesionados-2022.csv": f"{CKAN}/d8b39296-5fcf-4a8e-ac9f-d02a24698b97/resource/f1157e84-9577-4d8f-b2f3-92c1d720ae93/download/siniestros2022.csv",
-    "fallecidos-2013.csv": f"{DEATHS}/89008a45-d126-4d9e-aca0-da34384c14c4/download/datos-fallecidos-en-siniestros-de-trnsito-2013.csv",
-    "fallecidos-2014.csv": f"{DEATHS}/1cbac119-274b-4c07-a380-74c1f5b02566/download/datos-fallecidos-en-siniestros-de-trnsito-2014.csv",
-    "fallecidos-2015.csv": f"{DEATHS}/29d32b53-a1bd-47a6-a63b-eed44841f577/download/datos-fallecidos-en-siniestros-de-trnsito-2015.csv",
-    "fallecidos-2016.csv": f"{DEATHS}/84389a68-383b-406b-b605-c054f79936ab/download/datos-fallecidos-en-siniestros-de-trnsito-2016.csv",
-    "fallecidos-2017.csv": f"{DEATHS}/da4ed9a8-a09c-4e05-8c0c-8efe33debc6e/download/datos-fallecidos-en-siniestros-de-trnsito-2017.csv",
-    "fallecidos-2018.csv": f"{DEATHS}/88b9f0e9-2800-4f00-aee4-31f5183bee2f/download/datos-fallecidos-en-siniestros-de-trnsito-2018.csv",
-    "fallecidos-2019.csv": f"{DEATHS}/39e86b6b-ae19-4f71-a75a-4a83bfcb2d14/download/fallecidos-nueva-2019.csv",
-    "cruces.json": "https://montevideo.gub.uy/app/geoserver/ows?service=WFS&version=1.1.0&request=GetFeature"
-                   "&typeName=mapstore-base:cb_v_sig_cruces_montevideo&outputFormat=application%2Fjson&srsName=EPSG:32721",
+CROSSINGS = ("https://montevideo.gub.uy/app/geoserver/ows?service=WFS&version=1.1.0&request=GetFeature"
+             "&typeName=mapstore-base:cb_v_sig_cruces_montevideo&outputFormat=application%2Fjson&srsName=EPSG:32721")
+PACKAGES = {
+    "multas": "https://ckan.montevideo.gub.uy/api/3/action/package_show?id=multas-de-transito",
+    "lesionados": "https://ckan.montevideo.gub.uy/api/3/action/package_show?id=base-anual-de-personas-lesionadas-en-siniestros-de-transito",
+    "fallecidos": "https://catalogodatos.gub.uy/api/3/action/package_show?id=unasev-fallecidos_siniestros_transito",
+    "conteo": "https://ckan.montevideo.gub.uy/api/3/action/package_show?id=conteo-vehicular-en-las-principales-avenidas-de-montevideo",
 }
-# One month per season. Each file has about 340 MB, so it is summed while it downloads.
-VOLUMES = {
-    "2022-03": f"{COUNTS}/1f78357e-f7d4-47b7-883b-b50d586d0171/download/autoscope_03_2022_volumen.csv",
-    "2022-06": f"{COUNTS}/3e67506c-757f-4fef-af2e-b988c1c02059/download/autoscope_06_2022_volumen.csv",
-    "2022-10": f"{COUNTS}/f9fc394d-52c8-4542-8505-6ed22ddcad8a/download/autoscope_10_2022_volumen.csv",
-}
+# One month per season. Each count file has about 340 MB, so it is summed while it downloads.
+COUNT_MONTHS = {"marzo": "03", "junio": "06", "octubre": "10"}
 SIDE = 500
 MIN_CORNER = 5
 SAME_JUNCTION = 150  # Metres between nodes of one pair of streets in a wide junction.
 CURL = ["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--max-time", "600"]
 
 
-def fetch(name):
-    path = CACHE / name
+def catalog(kind):
+    body = subprocess.run([*CURL, PACKAGES[kind]], check=True, capture_output=True).stdout
+    return json.loads(body)["result"]["resources"]
+
+
+def select(resources):
+    """Every year of fines and deaths, the latest year of crashes, and the vehicle counts of that year."""
+    files = {}
+
+    def add(name, resource):
+        if name in files:
+            raise ValueError(f"Hay más de un archivo para {name}")
+        files[name] = {"url": resource["url"], "modificado": resource.get("last_modified")}
+
+    crashes = {}
+    for kind, word in (("multas", "multas"), ("lesionados", "lesionadas"), ("fallecidos", "fallecidos")):
+        for resource in resources[kind]:
+            years = re.findall(r"\b20\d\d\b", resource["name"])
+            if word not in resource["name"].lower() or not years or not resource["format"].upper().startswith("CSV"):
+                continue
+            if kind == "lesionados":
+                crashes[max(years)] = resource
+            else:
+                add(f"{kind}-{'-'.join(years)}", resource)
+    year = max(crashes)
+    add(f"lesionados-{year}", crashes[year])
+    for resource in resources["conteo"]:
+        words = resource["name"].lower().split()
+        for month, number in COUNT_MONTHS.items():
+            if month in words and year in words and resource["format"].upper().startswith("CSV"):
+                add(f"conteo-{year}-{number}", resource)
+    for kind, expected in (("multas", 1), ("fallecidos", 1), ("conteo", len(COUNT_MONTHS))):
+        if sum(name.startswith(kind) for name in files) < expected:
+            raise ValueError(f"Faltan archivos de {kind}")
+    return dict(sorted(files.items()))
+
+
+def changes(previous, files):
+    """Names of the releases that were added, replaced or withdrawn since the published snapshot."""
+    old = {entry["nombre"]: (entry["url"], entry["modificado"]) for entry in previous["archivos"]}
+    new = {name: (entry["url"], entry["modificado"]) for name, entry in files.items()}
+    return sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name))
+
+
+def years_of(files, kind):
+    return sorted({year for name in files if name.startswith(kind) for year in re.findall(r"20\d\d", name)})
+
+
+def cached(name, entry):
+    # A replaced release gets its own cache entry.
+    revision = hashlib.sha256(f"{entry['url']} {entry['modificado']}".encode()).hexdigest()[:8]
+    return CACHE / f"{name}.{revision}"
+
+
+def fetch(name, entry):
+    path = cached(name, entry)
     if not path.exists():
         temp = path.with_suffix(".part")
-        subprocess.run([*CURL, "-o", str(temp), FILES[name]], check=True)
+        subprocess.run([*CURL, "-o", str(temp), entry["url"]], check=True)
         temp.replace(path)
     return path
 
 
-def fetch_volume(month):
+def fetch_volume(name, entry):
     """Average vehicles per weekday and hour. Lanes with no reading add nothing."""
-    path = CACHE / f"conteo-{month}.json"
+    path = cached(name, entry)
     if not path.exists():
         totals, seen, weekdays = Counter(), defaultdict(set), {}
-        process = subprocess.Popen([*CURL, VOLUMES[month]], stdout=subprocess.PIPE)
+        process = subprocess.Popen([*CURL, entry["url"]], stdout=subprocess.PIPE)
         for row in csv.DictReader(io.TextIOWrapper(process.stdout, encoding="latin-1", newline="")):
             day = row["fecha"]
             if day not in weekdays:
@@ -75,7 +112,7 @@ def fetch_volume(month):
             totals[slot] += int(float(row["volume"]))
             seen[slot].add(day)
         if process.wait() or len(totals) != 168:
-            raise ValueError(f"Conteo vehicular incompleto en {month}")
+            raise ValueError(f"Conteo vehicular incompleto en {name}")
         path.write_text(json.dumps({slot: totals[slot] / len(seen[slot]) for slot in totals}), encoding="utf-8")
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -161,9 +198,9 @@ def fine_kind(ordinance, article, section, origin):
     return None
 
 
-def read_fines():
-    for name in [n for n in FILES if n.startswith("multas")]:
-        with zipfile.ZipFile(fetch(name)) as archive:
+def read_fines(paths):
+    for path in paths:
+        with zipfile.ZipFile(path) as archive:
             for member in sorted(n for n in archive.namelist() if n.lower().endswith(".csv") and "tipos" not in n):
                 with archive.open(member) as file:
                     for row in csv.reader(io.TextIOWrapper(file, encoding="latin-1", newline="")):
@@ -177,10 +214,12 @@ def read_fines():
                         yield (ordinance, row[1], row[2].strip()), corner, row[7].strip() if len(row) > 7 else ""
 
 
-def read_crashes():
+def read_crashes(path):
     crashes = {}
-    rows = csv.reader(io.StringIO(fetch("lesionados-2022.csv").read_bytes().decode("latin-1")))
-    next(rows)
+    rows = csv.reader(io.StringIO(path.read_bytes().decode("latin-1")))
+    header = next(rows)
+    if len(header) != 19 or header[11].strip() != "Hora":
+        raise ValueError("Cambió el formato de los lesionados")
     people = 0
     for row in rows:
         row = [cell.strip() for cell in row]
@@ -191,10 +230,10 @@ def read_crashes():
     return list(crashes.values()), people
 
 
-def read_deaths():
+def read_deaths(paths):
     located, total = [], 0
-    for name in [n for n in FILES if n.startswith("fallecidos")]:
-        for row in csv.reader(io.StringIO(fetch(name).read_bytes().decode("latin-1"))):
+    for path in paths:
+        for row in csv.reader(io.StringIO(path.read_bytes().decode("latin-1"))):
             if row[1].strip() != "MONTEVIDEO":
                 continue
             total += 1
@@ -205,10 +244,18 @@ def read_deaths():
     return located, total
 
 
-def build(root):
+def build(root, files):
     from pyproj import Transformer
     from shapely.geometry import Point, shape
     from shapely.strtree import STRtree
+
+    kinds_of_file = ("multas", "lesionados", "fallecidos")
+    downloads = {name: entry for name, entry in files.items() if name.startswith(kinds_of_file)}
+    with ThreadPoolExecutor(6) as pool:
+        streets_file = pool.submit(fetch, "cruces", {"url": CROSSINGS, "modificado": date.today().isoformat()})
+        paths = dict(zip(downloads, pool.map(fetch, downloads, downloads.values())))
+        volumes = list(pool.map(fetch_volume, *zip(*((n, e) for n, e in files.items() if n.startswith("conteo")))))
+    by_kind = {kind: [path for name, path in paths.items() if name.startswith(kind)] for kind in kinds_of_file}
 
     geography = json.loads((root / "neighborhoods.geojson").read_bytes())["features"]
     names = {f["properties"]["id"]: f["properties"]["name"] for f in geography}
@@ -224,7 +271,7 @@ def build(root):
         return ids[int(found[0])] if len(found) else None
 
     streets, crossings = {}, []
-    for feature in json.loads(fetch("cruces.json").read_bytes())["features"]:
+    for feature in json.loads(streets_file.result().read_bytes())["features"]:
         p = feature["properties"]
         for end in ("ini", "fin"):
             streets[p[f"cod_nombre_via_{end}"]] = p[f"nom_calle_{end}"]
@@ -248,7 +295,7 @@ def build(root):
 
     kinds = ("velocidadRoja", "estacionar", "camaras")
     fines, speeding, read, unlocated = {k: Counter() for k in kinds}, Counter(), 0, 0
-    for article, pair, origin in read_fines():
+    for article, pair, origin in read_fines(by_kind["multas"]):
         read += 1
         corner = corner_of.get(pair)
         if corner is None:
@@ -259,8 +306,8 @@ def build(root):
         kind = fine_kind(*article, origin)
         if kind:
             fines[kind][corner] += 1
-    crashes, people = read_crashes()
-    deaths, all_deaths = read_deaths()
+    crashes, people = read_crashes(by_kind["lesionados"][0])
+    deaths, all_deaths = read_deaths(by_kind["fallecidos"])
 
     at_corner, severe_at_corner, away = Counter(), Counter(), 0
     for crash in crashes:
@@ -318,8 +365,6 @@ def build(root):
     neighborhoods = [{"id": i, "barrio": names[i], **{k: areas[i][k] for k in ("fallecidos", "multasVelocidad", "siniestros", "graves")}} for i in ids]
     neighborhoods.sort(key=lambda row: (-row["fallecidos"], row["barrio"]))
 
-    with ThreadPoolExecutor(3) as pool:
-        volumes = list(pool.map(fetch_volume, VOLUMES))
     slots = Counter((c["day"], c["hour"]) for c in crashes)
     severe = Counter((c["day"], c["hour"]) for c in crashes if c["severe"])
     hours = [{"dia": d, "hora": h, "siniestros": slots[d, h], "graves": severe[d, h],
@@ -328,9 +373,12 @@ def build(root):
     ranking.sort(key=lambda c: (-at_corner[c], -severe_at_corner[c], labels[c]))
     corners = [{"esquina": labels[c], "centro": lnglat(centre[c]),
                 "siniestros": at_corner[c], "graves": severe_at_corner[c]} for c in ranking]
+    span = {kind: [years_of(files, kind)[0], years_of(files, kind)[-1]] for kind in kinds_of_file}
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return {
-        "methodVersion": 2, "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "periodos": {"multas": ["2013", "2018"], "siniestros": ["2022", "2022"], "fallecidos": ["2013", "2019"], "conteo": list(VOLUMES)},
+        "methodVersion": 2, "generatedAt": now, "checkedAt": now,
+        "periodos": {"multas": span["multas"], "siniestros": span["lesionados"], "fallecidos": span["fallecidos"],
+                     "conteo": [name.removeprefix("conteo-") for name in files if name.startswith("conteo")]},
         "fuentes": ["multas-transito", "lesionados-transito", "fallecidos-transito", "conteo-vehicular"],
         "lado": SIDE, "minimoEsquina": MIN_CORNER,
         "cobertura": {
@@ -339,25 +387,49 @@ def build(root):
             "fallecidosSinUbicar": all_deaths - len(deaths) + no_area["fallecidos"],
             "zonas": len(zones), "esquinas": len(members),
         },
-        "archivos": [{"url": FILES[n], "sha256": hashlib.sha256(fetch(n).read_bytes()).hexdigest()} for n in FILES]
-                    + [{"url": VOLUMES[m]} for m in VOLUMES],
+        "archivos": [{"nombre": name, **entry, **({"sha256": hashlib.sha256(paths[name].read_bytes()).hexdigest()} if name in paths else {})}
+                     for name, entry in files.items()],
         "resultados": results, "zonas": zones, "barrios": neighborhoods, "esquinas": corners, "horas": hours,
     }
+
+
+def check_coverage(previous, current):
+    """Keep the published snapshot when an official release loses years or records."""
+    for kind in ("multas", "siniestros", "fallecidos"):
+        before, after = previous["periodos"][kind], current["periodos"][kind]
+        if after[-1] < before[-1] or (kind != "siniestros" and after[0] > before[0]):
+            raise ValueError(f"La cobertura retrocedió en {kind}")
+        # Crashes cover one year, which can be calmer than the last. The others only accumulate.
+        floor = 0.6 if kind == "siniestros" else 0.95
+        if current["cobertura"][kind] < previous["cobertura"][kind] * floor:
+            raise ValueError(f"Caída inesperada de registros en {kind}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "public/data")
+    parser.add_argument("--refresh", action="store_true", help="Rebuild only when the official catalogs have new files")
     args = parser.parse_args()
     CACHE.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(6) as pool:
-        list(pool.map(fetch, FILES))
-    data = build(args.data)
     target = args.data / "traffic.json"
+    previous = json.loads(target.read_text(encoding="utf-8")) if target.exists() else None
+    with ThreadPoolExecutor(len(PACKAGES)) as pool:
+        files = select(dict(zip(PACKAGES, pool.map(catalog, PACKAGES))))
+    changed = changes(previous, files) if previous else list(files)
+    if args.refresh and not changed:
+        data = {**previous, "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        print("Tránsito: sin archivos nuevos en los catálogos oficiales")
+    else:
+        data = build(args.data, files)
+        if previous:
+            check_coverage(previous, data)
+        if args.refresh:
+            print(f"::warning title=Tránsito::Hay archivos nuevos ({', '.join(changed)}). Revisá los textos de los Hechos y la tesis de las cámaras.", flush=True)
     temporary = target.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     temporary.replace(target)
-    print(json.dumps({"cobertura": data["cobertura"], "resultados": data["resultados"]}, ensure_ascii=False, indent=1))
+    if changed or not args.refresh:
+        print(json.dumps({"cobertura": data["cobertura"], "resultados": data["resultados"]}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

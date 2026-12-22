@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ChevronDown, Download, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatCount } from "@/lib/data";
 import { correlation, decimal, describeStrength, signedCorrelation } from "@/lib/facts";
-import { dayGroups, deadliestShare, riskByBand, trafficPath, type DayGroup, type Traffic } from "@/lib/traffic";
+import { dayGroups, deadliestShare, periodLabel, riskByBand, trafficPath, type DayGroup, type Traffic } from "@/lib/traffic";
 
 const percent = (n: number) => `${Math.round(n * 100)}%`;
 const street = (name: string) =>
@@ -13,8 +13,8 @@ const street = (name: string) =>
 const sourceUrl = (id: string) => `https://catalogodatos.gub.uy/dataset/${id}`;
 const links = {
   fines: ["Multas de tránsito", sourceUrl("intendencia-montevideo-multas-de-transito")],
-  crashes: ["Personas lesionadas en 2022", sourceUrl("intendencia-montevideo-base-anual-de-personas-lesionadas-en-siniestros-de-transito")],
-  deaths: ["Fallecidos de 2013 a 2019", sourceUrl("unasev-fallecidos_siniestros_transito")],
+  crashes: ["Personas lesionadas", sourceUrl("intendencia-montevideo-base-anual-de-personas-lesionadas-en-siniestros-de-transito")],
+  deaths: ["Fallecidos", sourceUrl("unasev-fallecidos_siniestros_transito")],
   counts: ["Conteo de vehículos", sourceUrl("intendencia-montevideo-conteo-vehicular-en-las-principales-avenidas-de-montevideo")],
 };
 
@@ -45,8 +45,12 @@ export default function TrafficFacts() {
   );
 }
 
-function Links({ items, maps }: { items: string[][]; maps: string[][] }) {
+function Links({ items, maps, checked }: { items: string[][]; maps: string[][]; checked: string }) {
   return (
+    <>
+    <p className="fact-note">
+      Cada semana revisamos si hay publicaciones nuevas. Última revisión: {new Date(checked).toLocaleDateString("es-UY", { timeZone: "America/Montevideo" })}.
+    </p>
     <div className="facts-links">
       {maps.map(([label, url]) => <a key={url} href={url}>{label} <MapIcon size={13} /></a>)}
       {items.map(([label, url]) => (
@@ -58,6 +62,7 @@ function Links({ items, maps }: { items: string[][]; maps: string[][] }) {
         Descargar datos (JSON) <Download size={13} />
       </a>
     </div>
+    </>
   );
 }
 
@@ -66,6 +71,7 @@ function FinesCard({ data }: { data: Traffic }) {
   const { cobertura } = data;
   const share = deadliestShare(data.barrios, 10);
   const rho = velocidadRoja.zonas;
+  const [fines, crashes, deaths] = [data.periodos.multas, data.periodos.siniestros, data.periodos.fallecidos].map(periodLabel);
   return (
     <article className="fact-card" aria-labelledby="pregunta-multas-siniestros">
       <div className="fact-overview">
@@ -73,7 +79,7 @@ function FinesCard({ data }: { data: Traffic }) {
           <p className="fact-topic">Tránsito</p>
           <h2 id="pregunta-multas-siniestros">¿Hay más siniestros donde se ponen más multas?</h2>
           <p className="fact-period">
-            Multas de 2013 a 2018, las últimas publicadas · siniestros con lesionados de 2022, el único año publicado con ubicación
+            Multas de {fines}, las últimas publicadas · siniestros con lesionados de {crashes}, el último año publicado con ubicación
           </p>
         </div>
         <div className="fact-result">
@@ -93,7 +99,7 @@ function FinesCard({ data }: { data: Traffic }) {
         esas zonas hay más movimiento.
       </p>
       <p className="fact-sensitivity">
-        Los 10 barrios con más muertes en el tránsito suman {percent(share.fallecidos)} de los fallecidos de 2013 a 2019 y{" "}
+        Los 10 barrios con más muertes en el tránsito suman {percent(share.fallecidos)} de los fallecidos de {deaths} y{" "}
         {percent(share.multasVelocidad)} de las multas por velocidad.
       </p>
       <details className="fact-evidence">
@@ -101,8 +107,8 @@ function FinesCard({ data }: { data: Traffic }) {
         <div className="fact-evidence-body">
           <div className="fact-reasoning">
             <p>
-              Las multas publicadas llegan hasta 2018 y los siniestros con ubicación son solo de 2022. Comparamos lugares, no
-              el mismo año. No se puede saber si multar más cambió la cantidad de siniestros.
+              Las multas publicadas son de {fines} y los siniestros, de {crashes}. Comparamos lugares, no los
+              mismos años. No se puede saber si multar más cambió la cantidad de siniestros.
             </p>
             <p>
               Ubicamos cada multa en su esquina y contamos multas y siniestros en {formatCount(cobertura.zonas)} cuadrados de {data.lado} m. Si se descuenta el
@@ -125,12 +131,12 @@ function FinesCard({ data }: { data: Traffic }) {
             {percent(cobertura.multasSinEsquina / cobertura.multas)} de las multas no se pudo ubicar. Las cámaras empezaron a multar en
             diciembre de 2016 y están en pocos lugares. Una parte de las muertes ocurre en rutas nacionales, que no controla la Intendencia.
           </p>
-          <Links items={[links.fines, links.crashes, links.deaths]} maps={[["Mapa de multas", "/calor?mapa=multas"], ["Mapa de siniestros", "/calor?mapa=siniestros"], ["Mapa de muertes", "/calor?mapa=fallecidos"]]} />
+          <Links checked={data.checkedAt} items={[links.fines, links.crashes, links.deaths]} maps={[["Mapa de multas", "/calor?mapa=multas"], ["Mapa de siniestros", "/calor?mapa=siniestros"], ["Mapa de muertes", "/calor?mapa=fallecidos"]]} />
           <details className="fact-table">
             <summary>Ver los {data.barrios.length} barrios</summary>
             <div className="fact-table-scroll">
               <table>
-                <thead><tr><th scope="col">Barrio</th><th scope="col">Fallecidos 2013–2019</th><th scope="col">Multas por velocidad 2013–2018</th></tr></thead>
+                <thead><tr><th scope="col">Barrio</th><th scope="col">Fallecidos {deaths}</th><th scope="col">Multas por velocidad {fines}</th></tr></thead>
                 <tbody>
                   {data.barrios.map((row) => (
                     <tr key={row.id}><th scope="row">{row.barrio}</th><td>{formatCount(row.fallecidos)}</td><td>{formatCount(row.multasVelocidad)}</td></tr>
@@ -147,6 +153,7 @@ function FinesCard({ data }: { data: Traffic }) {
 
 function HoursCard({ data }: { data: Traffic }) {
   const [group, setGroup] = useState<DayGroup>("todos");
+  const crashes = periodLabel(data.periodos.siniestros);
   const week = riskByBand(data.horas, "todos");
   const bands = riskByBand(data.horas, group);
   const worst = week.reduce((a, b) => (b.indice > a.indice ? b : a));
@@ -159,7 +166,7 @@ function HoursCard({ data }: { data: Traffic }) {
         <div>
           <p className="fact-topic">Tránsito</p>
           <h2 id="pregunta-horas-siniestros">¿A qué hora es más peligroso circular?</h2>
-          <p className="fact-period">{formatCount(data.cobertura.siniestros)} siniestros con lesionados de 2022, el único año publicado con ubicación</p>
+          <p className="fact-period">{formatCount(data.cobertura.siniestros)} siniestros con lesionados de {crashes}, el último año publicado con ubicación</p>
         </div>
         <div className="fact-result">
           <div className="fact-score">
@@ -196,18 +203,18 @@ function HoursCard({ data }: { data: Traffic }) {
           <div className="fact-reasoning">
             <p>
               Dividimos los siniestros graves o fatales de cada franja por los vehículos que contaron los sensores de la
-              Intendencia en marzo, junio y octubre de 2022. Los sensores están en avenidas y representan peor a la periferia.
+              Intendencia en marzo, junio y octubre de {crashes}. Los sensores están en avenidas y representan peor a la periferia.
             </p>
             <p>
-              Los lesionados con ubicación publicados son solo de 2022. Con un año, las franjas con pocos casos pueden variar por azar.
+              Usamos {crashes}, el último año de lesionados publicado con ubicación. Con un año, las franjas con pocos casos pueden variar por azar.
             </p>
           </div>
-          <Links items={[links.crashes, links.counts]} maps={[["Mapa de siniestros graves", "/calor?mapa=siniestros&indicador=graves"]]} />
+          <Links checked={data.checkedAt} items={[links.crashes, links.counts]} maps={[["Mapa de siniestros graves", "/calor?mapa=siniestros&indicador=graves"]]} />
           <details className="fact-table">
             <summary>Ver las esquinas con {data.minimoEsquina} siniestros o más ({data.esquinas.length})</summary>
             <div className="fact-table-scroll">
               <table>
-                <thead><tr><th scope="col">Esquina</th><th scope="col">Siniestros 2022</th><th scope="col">Graves o fatales</th></tr></thead>
+                <thead><tr><th scope="col">Esquina</th><th scope="col">Siniestros {crashes}</th><th scope="col">Graves o fatales</th></tr></thead>
                 <tbody>
                   {data.esquinas.map((row) => (
                     <tr key={row.centro.join()}>
