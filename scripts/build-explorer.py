@@ -318,7 +318,19 @@ def main():
         sources.append({"id": ident, "title": title, "group": "Tránsito", "publisher": publisher,
                         "url": "https://catalogodatos.gub.uy/dataset/" + dataset, "license": DAG, "description": description,
                         "file": None, "date": period[1], "from": period[0] if period[0] != period[1] else None, "mcp": query})
+    sidewalks = load(root, "veredas.geojson")
+    names = (*names, "veredas.geojson")
+    sources.append({"id": "veredas", "title": "Relevamiento de accesibilidad de veredas", "group": "Servicios urbanos",
+                    "publisher": "Intendencia de Montevideo", "license": DAG, "file": "/data/veredas.geojson",
+                    "url": "https://ckan.montevideo.gub.uy/dataset/datos-de-accesibilidad-de-veredas",
+                    "description": "Veredas que la Intendencia revisó en persona: superficie, ancho, rampas y peligros. No cubre toda la ciudad. "
+                                   "Las fechas salen de las fotos. Atlas agrega la calle más cercana y el barrio.",
+                    "date": sidewalks["hasta"], "from": sidewalks["desde"], "fetchedAt": sidewalks["generatedAt"], "mcp": "extraer_dataset · fuente veredas",
+                    **{key: sidewalks[key] for key in ("resourceUrl", "generatedAt", "checkedAt", "sha256")}})
     layers = [
+        ("veredas", "Estado de las veredas", "veredas.geojson",
+         "Estado de cada vereda que relevó la Intendencia: sin vereda, incompleta, inadecuada, regular o aceptable. Puede haber cambiado desde entonces.",
+         sidewalks["desde"], sidewalks["hasta"], ["veredas", "urban-streets", "boundaries"]),
         ("tendencias", "Reclamos en aumento", "profiles.json", "Cuántos reclamos más o menos recibió la Intendencia en los últimos 3, 6 o 12 meses, comparando con los mismos meses del año anterior. Muestra en cuántos meses subieron y el total de la ciudad.",
          sur["observedFrom"], sur["observedThrough"], ["sur", "boundaries"]),
         ("transporte", "Zonas con pocos ómnibus", "urban.json", "Cuántos ómnibus por hora pasan por la mejor parada a 400 m o menos de cada zona, en línea recta, según el horario previsto. Se compara con el lunes a las 8. Usa las zonas con personas del Censo 2023.",
@@ -425,7 +437,7 @@ def main():
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], sidewalks["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)
