@@ -4,6 +4,7 @@ import { isTraffic, trafficPath, trafficTables, type Traffic } from "./traffic";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { actionPath, filterCases, type ActionData } from "./action";
+import { factPath, factTopics, factView, filterFacts, type Release } from "./facts";
 import { facilities, factors, investmentFile, metricKeys, modelKeys } from "./urban";
 import { days, heatFiles, heatKeys, heatView, type HeatData, type HeatFilters, type HeatKey } from "./heatmaps";
 import type { Dataset } from "./data";
@@ -129,8 +130,39 @@ export function createAtlasMcp() {
     })) });
   });
 
+  server.registerTool("consultar_hechos", {
+    description: "Hechos con hipótesis, propósito, límites, coeficientes de Spearman y puntos del gráfico. Usá barrio general para Montevideo, código INE o nombre para un barrio, o comparar para tasas entre barrios. Tema noche o alumbrado compara solo barrios con delitos de 22:00 a 04:59 y todos los avisos de alumbrado. La referencia allHours incluye la noche. Con anterior se consultan los 12 meses previos cuando existen. Filtrá por comparacion con el id devuelto. Hasta tres comparaciones por página.",
+    annotations, inputSchema: { tema: z.enum([...Object.keys(factTopics), "alumbrado"] as (keyof typeof factTopics | "alumbrado")[]).default("todos"),
+      barrio: text.optional(), comparacion: text.optional(), anterior: z.boolean().default(false), ...page },
+  }, async ({ tema, barrio, comparacion, anterior, offset, limite }) => {
+    const [data, catalog] = await Promise.all([readPublicData<Release>(factPath), loadCatalog()]);
+    const { comparisons, ...metadata } = data;
+    const requested = comparacion ? comparisons.find(item => item.id === comparacion) : undefined;
+    if (comparacion && !requested) return failure("Comparación desconocida. Consultá extraer_dataset con fuente hechos.");
+    const topic = tema === "alumbrado" ? "noche" : tema;
+    const spatialOnly = anterior || topic === "noche" || (requested && !requested.monthly);
+    const choice = barrio ?? (spatialOnly ? "comparar" : "general");
+    const scope = choice === "comparar" || choice === "general" ? choice :
+      Object.keys(data.neighborhoods).find(id => id === choice || normalizeName(data.neighborhoods[id]) === normalizeName(choice));
+    if (!scope) return failure("Barrio desconocido.");
+    if (scope !== "comparar" && spatialOnly)
+      return failure("Para esa consulta usá barrio comparar.");
+    const matches = filterFacts(data, topic, scope).filter(item =>
+      (!requested || item === requested) && (!anterior || item.cross.previous));
+    if (anterior && !matches.length) return failure("Sin cobertura para los doce meses anteriores.");
+    const { filas, ...pagination } = paginate(matches, offset, Math.min(3, limite));
+    return result({ ...metadata, fuente: catalog.sources.find(s => s.id === "hechos"), archivo: factPath,
+      barrio: scope, tema, anterior, ...pagination,
+      columnasRaw: scope === "comparar" ? ["barrio_id", "poblacion_2023", "total_x", "total_y"]
+        : ["mes", "x", "x_anio_anterior", "y", "y_anio_anterior"],
+      filas: filas.map(item => ({
+        id: item.id, question: item.question, purpose: item.purpose, layers: item.layers, note: item.note,
+        ...factView(item, data, scope, anterior),
+      })) });
+  });
+
   server.registerTool("consultar_accion", {
-    description: "Casos de Atlas Acción con historial, fotos públicas y coordenadas de la parada. Filtros opcionales por caso, motivo (código SUR), estado de seguimiento, vigencia en el corte y búsqueda de barrio, calle o parada.",
+    description: "Casos de Atlas Acción con historial, fotos públicas y coordenadas de la parada. Filtros opcionales por caso, motivo (código SUR, 821 para alumbrado público), estado de seguimiento, vigencia en el corte y búsqueda de barrio, calle o parada.",
     annotations, inputSchema: { caso: text.optional(), motivo: text.optional(), estado: text.optional(),
       buscar: text.optional(), vigente: z.boolean().optional(), ...page },
   }, async ({ offset, limite, ...filters }) => {
@@ -207,10 +239,6 @@ export function createAtlasMcp() {
     const catalog = await loadCatalog();
     const heat = heatKeys.find(key => fuente === "calor-" + key);
     if (heat) return heatPage(heat, {}, offset, limite);
-    if (fuente === "hechos") {
-      const { comparisons, ...metadata } = await readPublicData<{ comparisons: object[] }>("/data/facts.json");
-      return result({ ...metadata, ...paginate(comparisons, offset, Math.min(3, limite)), archivo: "/data/facts.json" });
-    }
     const source = catalog.sources.find((item) => item.id === fuente);
     if (source && fuente === "hechos-transito") {
       const { zonas, barrios, esquinas, horas, fuentes, ...metadata } = await readPublicData<Traffic>(trafficPath);
@@ -220,6 +248,11 @@ export function createAtlasMcp() {
         unidad: { zonas: "multas y siniestros con lesionados por cuadrado, según periodos", barrios: "fallecidos, multas por velocidad y siniestros, según periodos",
           esquinas: "siniestros con lesionados, según periodos", horas: "siniestros y vehículos contados por los sensores en un día promedio; día 0 es lunes" }[table],
         ...paginate<object>({ zonas, barrios, esquinas, horas }[table], offset, limite) });
+    }
+    if (fuente === "hechos") {
+      const { comparisons, ...metadata } = await readPublicData<Release>(factPath);
+      return result({ ...metadata, ...paginate(comparisons, offset, Math.min(3, limite)), archivo: factPath,
+        fuente: source, consulta: "consultar_hechos" });
     }
     if (source && fuente === "stm-live") {
       try {

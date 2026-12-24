@@ -49,10 +49,10 @@ def main():
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
-    run("build-facts.py")
     run("build-action.py")
     run("build-heatmaps.py")
     run("build-security.py", *source_args)
+    run("build-facts.py")
     run("urban.py", *source_args)
     run("build-explorer.py")
     run("build-profiles.py")

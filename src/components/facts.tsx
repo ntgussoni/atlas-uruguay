@@ -2,66 +2,23 @@
 
 import { useEffect, useState } from "react";
 import {
+  ArrowUpRight,
   ChevronDown,
   Download,
   ExternalLink,
   TrendingUp,
 } from "lucide-react";
 import { formatCount, MONTHS } from "@/lib/data";
-import { correlation, decimal, describeStrength, signedCorrelation } from "@/lib/facts";
+import {
+  correlation, decimal, describeStrength, signedCorrelation,
+  factPath, factTopics, factView, filterFacts, type Comparison,
+  type Observation, type Release,
+} from "@/lib/facts";
 import ExplorerNav from "./explorer-nav";
 import TrafficFacts from "./traffic-facts";
 
-type Source = {
-  name: string;
-  url: string;
-  observedFrom: string;
-  observedThrough: string;
-  diagnostics: Record<string, number>;
-};
-type Metric = {
-  id: string;
-  label: string;
-  source: string;
-  filters: Record<string, string>;
-};
-type SpatialComparison = {
-  rho: number | null;
-  rawRho: number | null;
-  periods: string[];
-  counts: [string, number, number, number][];
-};
-type Comparison = {
-  id: string;
-  category: string;
-  question: string;
-  note: string;
-  layers: [Metric, Metric];
-  cross: SpatialComparison & { previous?: SpatialComparison };
-  monthly: {
-    periods: string[];
-    series: Record<
-      string,
-      { rho: number | null; counts: [number, number, number, number][] }
-    >;
-  };
-};
-type Release = {
-  methodVersion: number;
-  dataUpdatedAt: string;
-  sources: Record<string, Source>;
-  neighborhoods: Record<string, string>;
-  boundaries: string;
-  census: string;
-  inputs: { file: string; sha256: string }[];
-  comparisons: Comparison[];
-};
-type Observation = {
-  label: string;
-  x: number;
-  y: number;
-  raw: (string | number)[];
-};
+const topics = { ...factTopics, transito: "Tránsito" };
+type Topic = keyof typeof topics;
 
 const dates = new Intl.DateTimeFormat("es-UY", {
   day: "numeric",
@@ -73,8 +30,6 @@ const period = (month: string) =>
   `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`;
 const periodRange = (months: string[]) =>
   `${period(months[0])} a ${period(months.at(-1)!)}`;
-const topics = { todos: "Todos", seguridad: "Seguridad", transito: "Tránsito" };
-type Topic = keyof typeof topics;
 
 export default function Facts() {
   const [data, setData] = useState<Release | null>(null);
@@ -85,7 +40,7 @@ export default function Facts() {
     const controller = new AbortController();
     const params = new URLSearchParams(location.search);
     const requested = params.get("barrio");
-    fetch("/data/facts.json", { signal: controller.signal })
+    fetch(factPath, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("facts unavailable");
         return response.json() as Promise<Release>;
@@ -96,8 +51,9 @@ export default function Facts() {
           (requested && Object.hasOwn(release.neighborhoods, requested))
         )
           setScope(requested);
-        const theme = params.get("tema");
-        if (theme === "seguridad" || theme === "transito") setTopic(theme);
+        const theme = params.get("tema") === "alumbrado" ? "noche" : params.get("tema");
+        if (theme && Object.hasOwn(topics, theme)) setTopic(theme as Topic);
+        if (theme === "noche") setScope("comparar");
         setData(release);
       })
       .catch((reason) => {
@@ -106,22 +62,19 @@ export default function Facts() {
     return () => controller.abort();
   }, []);
 
-  function changeScope(value: string) {
+  function changeView(value: string, theme: Topic) {
     setScope(value);
+    setTopic(theme);
     const url = new URL(location.href);
     if (value === "general") url.searchParams.delete("barrio");
     else url.searchParams.set("barrio", value);
+    if (theme === "todos") url.searchParams.delete("tema");
+    else url.searchParams.set("tema", theme);
     window.history.replaceState(null, "", url);
   }
 
-  function changeTopic(value: Topic) {
-    setTopic(value);
-    const url = new URL(location.href);
-    if (value === "todos") url.searchParams.delete("tema");
-    else url.searchParams.set("tema", value);
-    window.history.replaceState(null, "", url);
-  }
-
+  const comparisons = data && topic !== "transito" ? filterFacts(data, topic, scope) : [];
+  const showTraffic = topic === "transito" || (topic === "todos" && scope === "general");
   const scopeName =
     scope === "general"
       ? "Montevideo · 62 barrios"
@@ -139,9 +92,9 @@ export default function Facts() {
           </span>
           <h1>Hechos</h1>
           <p>
-            Explorá qué registros tienden a moverse juntos en Montevideo. Cada
-            comparación incluye el período, las fuentes y los datos para repetir
-            el cálculo.
+            Explorá qué muestran los reclamos, las denuncias y los datos de tránsito en Montevideo.
+            Cada comparación explica qué esperamos encontrar, para qué sirve
+            saberlo y hasta dónde llegan los datos.
           </p>
         </div>
         {error && (
@@ -158,13 +111,10 @@ export default function Facts() {
         {data && (
           <>
             <div className="facts-topics" role="group" aria-label="Tema">
-              {(Object.keys(topics) as Topic[]).map((key) => (
-                <button
-                  key={key}
-                  onClick={() => changeTopic(key)}
-                  aria-pressed={topic === key}
-                >
-                  {topics[key]}
+              {(Object.keys(topics) as Topic[]).map((id) => (
+                <button key={id} onClick={() => changeView(id === "noche" ? "comparar" : scope, id)}
+                  aria-pressed={topic === id}>
+                  {topics[id]}
                 </button>
               ))}
             </div>
@@ -176,7 +126,7 @@ export default function Facts() {
                 <span>Área de análisis</span>
                 <select
                   value={scope}
-                  onChange={(event) => changeScope(event.target.value)}
+                  onChange={(event) => changeView(event.target.value, topic === "noche" ? "todos" : topic)}
                 >
                   <option value="general">
                     Montevideo · total de los 62 barrios
@@ -195,12 +145,17 @@ export default function Facts() {
                 <ChevronDown size={16} aria-hidden="true" />
               </label>
               <div>
-                <strong>{scopeName}</strong>
+                <strong aria-live="polite">{scopeName} · {comparisons.length} comparaciones{showTraffic && " más las de tránsito"}</strong>
                 <p>
-                  {scope === "comparar"
+                  {topic === "noche"
+                    ? "Solo entre barrios. Cruzamos todos los reclamos de alumbrado con denuncias de hechos ocurridos entre las 22:00 y las 04:59."
+                    : scope === "comparar"
                     ? "Cada punto es un barrio. Comparamos los mismos doce meses y mostramos tasas y totales."
                     : "Cada punto es un mes. Comparamos cuánto cambió cada registro frente al mismo mes del año anterior."}
                 </p>
+                {topic === "noche" && (
+                  <a href="/accion?motivo=821">Ver casos de alumbrado cerca de paradas en Acción <ArrowUpRight size={14} /></a>
+                )}
               </div>
             </section>}
             <p className="facts-scale-key">
@@ -209,28 +164,22 @@ export default function Facts() {
               sentido opuesto. Cerca de 0, hay poca tendencia en ambos sentidos.
             </p>
             <div className="facts-list">
-              {topic !== "transito" && data.comparisons
-                .filter(
-                  (item) =>
-                    topic === "todos" ||
-                    item.layers.some((layer) => layer.source === "crime"),
-                )
-                .map((item) => (
-                  <FactCard
-                    key={`${scope}-${item.id}`}
-                    item={item}
-                    release={data}
-                    scope={scope}
-                  />
-                ))}
-              {(topic === "transito" ||
-                (topic === "todos" && scope === "general")) && <TrafficFacts />}
+              {comparisons.map((item) => (
+                <FactCard
+                  key={`${scope}-${item.id}`}
+                  item={item}
+                  release={data}
+                  scope={scope}
+                />
+              ))}
+              {showTraffic && <TrafficFacts />}
             </div>
             {topic !== "transito" && <details className="facts-method" id="metodologia">
               <summary>Metodología, actualización y archivos</summary>
               <p>
-                Comparamos pares definidos de antemano y publicamos todos los
-                resultados. El coeficiente de Spearman va de −1 a 1 y mide si el
+                Cada cruce plantea una hipótesis descriptiva. Publicamos también
+                los resultados débiles o contrarios a lo esperado. El coeficiente
+                de Spearman va de −1 a 1 y mide si el
                 orden de los valores tiende a coincidir. Las asociaciones son
                 descriptivas y pueden deberse a factores comunes. Los reclamos
                 miden uso del canal de reporte, además de problemas observados.
@@ -251,6 +200,12 @@ export default function Facts() {
                 asociación con los totales. No calculamos el coeficiente con
                 menos de 12 meses, menos de 20 barrios o si alguno de los
                 indicadores es constante.
+              </p>
+              <p>
+                Para la noche, Seguridad publica un total por barrio de los últimos
+                12 meses completos. Usamos ese mismo período para los reclamos de
+                alumbrado, aunque haya meses más recientes en el SUR. La hora se
+                aplica solo a las denuncias. Este cruce no tiene serie mensual.
               </p>
               <p>
                 Datos procesados el {dates.format(new Date(data.dataUpdatedAt))}
@@ -281,7 +236,7 @@ export default function Facts() {
                 <a href={data.boundaries} target="_blank" rel="noreferrer">
                   Límites barriales <ExternalLink size={13} />
                 </a>
-                <a href="/data/facts.json" download>
+                <a href={factPath} download>
                   Resultados e insumos (JSON) <Download size={13} />
                 </a>
                 <a
@@ -319,63 +274,36 @@ function FactCard({
   const [showPrevious, setShowPrevious] = useState(false);
   const [first, second] = item.layers;
   const geographic = scope === "comparar";
-  const series = item.monthly.series[scope];
-  const spatial =
-    showPrevious && item.cross.previous ? item.cross.previous : item.cross;
+  const { hypothesis, rho, periods, observations, unit } = factView(item, release, scope, showPrevious);
+  const spatial = showPrevious && item.cross.previous ? item.cross.previous : item.cross;
   const otherWindow = showPrevious ? item.cross : item.cross.previous;
-  const { rho, periods } = geographic
-    ? spatial
-    : { rho: series.rho, periods: item.monthly.periods };
-  const observations: Observation[] = geographic
-    ? spatial.counts.map(([id, pop, a, b]) => ({
-        label: release.neighborhoods[id],
-        x: (a * 1000) / pop,
-        y: (b * 1000) / pop,
-        raw: [id, pop, a, b],
-      }))
-    : series.counts.map(([a, a0, b, b0], i) => ({
-        label: period(periods[i]),
-        x: a - a0,
-        y: b - b0,
-        raw: [periods[i], a, a0, b, b0],
-      }));
   const formatValue = geographic
     ? (n: number) => decimal.format(n)
     : (n: number) => (n > 0 ? `+${formatCount(n)}` : formatCount(n));
-  const unit = geographic
-    ? "registros por 1.000 hab."
-    : "cambio interanual de registros";
   const firstLabel = first.label.toLocaleLowerCase("es-UY");
   const secondLabel = second.label.toLocaleLowerCase("es-UY");
-  const subject = geographic ? "Los barrios" : "Los meses";
-  const higher = geographic
-    ? "una tasa más alta"
-    : "un cambio interanual más alto";
-  const lower = geographic
-    ? "una tasa más baja"
-    : "un cambio interanual más bajo";
-  const measure = geographic ? "tasa" : "cambio interanual";
-  const metricPreposition = geographic ? "de" : "en";
+  const subject = geographic ? "Las tasas por barrio" : "Los cambios interanuales";
   const reading =
     rho === null
       ? "El cálculo requiere suficientes observaciones y que ambos indicadores varíen."
       : Math.abs(rho) < 0.2
-        ? `Al ordenar ${subject.toLowerCase()} de menor a mayor ${measure} ${metricPreposition} ${firstLabel}, hay poca tendencia a que los valores de ${secondLabel} suban o bajen.`
-        : `${subject} con ${higher} ${metricPreposition} ${firstLabel} tendieron a tener ${rho > 0 ? `también ${higher}` : lower} ${metricPreposition} ${secondLabel}.`;
-  const example = geographic ? spatial.counts[0] : series.counts.at(-1)!;
+        ? `${subject} mostraron poca relación entre sí en este período.`
+        : `${subject} tendieron a ordenarse en ${rho > 0 ? "el mismo sentido" : "sentidos opuestos"}.`;
   const examplePoint = geographic ? observations[0] : observations.at(-1)!;
+  const [, ...example] = examplePoint.raw;
   const sourceIds = [...new Set(item.layers.map((item) => item.source))];
 
   function downloadCsv() {
+    const secondId = item.securityMap ? second.id + "_noche" : second.id;
     const columns = geographic
       ? [
           "barrio",
           "barrio_id",
           "poblacion_censo_2023",
           `${first.id}_total`,
-          `${second.id}_total`,
+          `${secondId}_total`,
           `${first.id}_por_1000`,
-          `${second.id}_por_1000`,
+          `${secondId}_por_1000`,
         ]
       : [
           "mes",
@@ -388,13 +316,17 @@ function FactCard({
           `${second.id}_cambio`,
         ];
     const rows = [
-      columns,
-      ...observations.map((observation) => [
-        observation.label,
-        ...observation.raw,
-        observation.x,
-        observation.y,
-      ]),
+      item.allHours ? [...columns, `${second.id}_todas_las_horas_total`, `${second.id}_todas_las_horas_por_1000`] : columns,
+      ...observations.map((observation, index) => {
+        const reference = item.allHours?.counts[index];
+        return [
+          observation.label,
+          ...observation.raw,
+          observation.x,
+          observation.y,
+          ...(reference ? [reference[3], reference[3] * 1000 / reference[1]] : []),
+        ];
+      }),
     ];
     const csv = rows
       .map((row) =>
@@ -424,6 +356,7 @@ function FactCard({
           <p className="fact-period">
             {periodRange(periods)} · {observations.length}{" "}
             {geographic ? "barrios" : "meses"}
+            {item.securityMap && " · Hechos de 22:00 a 04:59"}
           </p>
         </div>
         <div className="fact-result">
@@ -449,7 +382,18 @@ function FactCard({
           )}
         </div>
       </div>
-      <p className="fact-reading">{reading}</p>
+      <dl className="fact-reading">
+        <div><dt>Hipótesis</dt><dd>{hypothesis}</dd></div>
+        <div><dt>Para qué sirve</dt><dd>{item.purpose}</dd></div>
+        <div><dt>Resultado</dt><dd>{reading}</dd></div>
+        <div><dt>Límite</dt><dd>{item.note}</dd></div>
+      </dl>
+      {item.allHours && (
+        <p className="fact-sensitivity">
+          Con denuncias de todas las horas, el coeficiente en tasas es{" "}
+          <strong>{correlation(item.allHours.rho)}</strong>. Esa referencia incluye los hechos nocturnos.
+        </p>
+      )}
       {geographic && (
         <p className="fact-sensitivity">
           Si comparamos los totales de registros por barrio, el coeficiente es{" "}
@@ -491,9 +435,9 @@ function FactCard({
             {geographic ? (
               <p>
                 Por ejemplo, en <strong>{examplePoint.label}</strong> hubo{" "}
-                {formatCount(example[2])} registros de {firstLabel} y{" "}
-                {formatCount(example[3])} de {secondLabel}. Con{" "}
-                {formatCount(example[1])} residentes, las tasas son{" "}
+                {formatCount(example[1])} registros de {firstLabel} y{" "}
+                {formatCount(example[2])} de {secondLabel}. Con{" "}
+                {formatCount(example[0])} residentes, las tasas son{" "}
                 {formatValue(examplePoint.x)} y {formatValue(examplePoint.y)}{" "}
                 por cada 1.000 habitantes, respectivamente.
               </p>
@@ -501,7 +445,7 @@ function FactCard({
               <p>
                 Por ejemplo, en <strong>{examplePoint.label}</strong>, los
                 registros de {firstLabel} pasaron de {formatCount(example[1])} a{" "}
-                {formatCount(Number(example[0]))} frente al mismo mes del año
+                {formatCount(example[0])} frente al mismo mes del año
                 anterior ({formatValue(examplePoint.x)}). Los de {secondLabel}{" "}
                 pasaron de {formatCount(example[3])} a {formatCount(example[2])}{" "}
                 ({formatValue(examplePoint.y)}).
@@ -514,8 +458,12 @@ function FactCard({
             second={second.label}
             unit={unit}
           />
-          <p className="fact-note">{item.note}</p>
           <div className="facts-links">
+            {item.securityMap && (
+              <a href={`/calor?mapa=${item.securityMap}&franja=noche`}>
+                Ver denuncias en el mapa nocturno <ExternalLink size={13} />
+              </a>
+            )}
             {sourceIds.map((id) => (
               <a
                 key={id}

@@ -1,0 +1,134 @@
+[
+  {
+    "id": "arbolado-caidas",
+    "category": "Arbolado",
+    "question": "¿Los pedidos de extracción o por deterioro de árboles coinciden con los avisos de caídas?",
+    "layers": [["damaged-trees", "Pedidos de extracción o avisos de deterioro"], ["fallen-trees", "Avisos de árboles o ramas caídos"]],
+    "hypothesis": {
+      "monthly": "Los meses con mayores aumentos interanuales en pedidos de extracción o por deterioro también suelen tener mayores aumentos en avisos de caídas.",
+      "cross": "Los barrios con más pedidos de extracción o por deterioro por habitante también tienden a registrar más avisos de caídas por habitante."
+    },
+    "purpose": "Ayuda a los municipios a evaluar si conviene coordinar la agenda de inspecciones del arbolado con la de atención de caídas.",
+    "note": "Los avisos pueden referirse a árboles distintos. No sabemos si hubo un pedido antes de cada caída."
+  },
+  {
+    "id": "contenedores-reparacion",
+    "category": "Residuos",
+    "question": "¿Los reclamos por contenedores rotos y por contenedores llenos siguen el mismo patrón?",
+    "layers": [["broken-containers", "Reclamos por contenedores rotos"], ["full-containers", "Reclamos por contenedores llenos"]],
+    "hypothesis": {
+      "monthly": "Los meses con mayores aumentos interanuales en avisos de roturas también suelen tener mayores aumentos en avisos de contenedores llenos.",
+      "cross": "Donde hay más avisos de roturas por habitante, también suele haber más reclamos por contenedores llenos por habitante."
+    },
+    "purpose": "Permite a los equipos de limpieza evaluar si conviene revisar el estado de los contenedores al controlar las recorridas de recolección.",
+    "note": "Una misma unidad puede generar varios avisos. Los reclamos por llenado y rotura pueden corresponder a contenedores distintos."
+  },
+  {
+    "id": "residuos",
+    "category": "Residuos",
+    "question": "¿Coinciden los reclamos por contenedores llenos y por residuos afuera?",
+    "layers": [["full-containers", "Contenedores llenos"], ["waste-outside", "Residuos fuera del contenedor"]],
+    "hypothesis": {
+      "monthly": "Los cambios frente al mismo mes del año anterior tienden a ir en el mismo sentido para ambos tipos de reclamo.",
+      "cross": "Los barrios con más avisos de contenedores llenos por habitante también tienden a tener más avisos de residuos afuera por habitante."
+    },
+    "purpose": "Sirve para decidir si al revisar la frecuencia de vaciado conviene incluir una inspección de la limpieza del entorno.",
+    "note": "Los dos avisos pueden describir un mismo episodio. La cantidad de reclamos también depende del uso del canal municipal."
+  },
+  {
+    "id": "calles-drenaje",
+    "category": "Calles y saneamiento",
+    "question": "¿Coinciden los reclamos por baches y por desagües obstruidos?",
+    "layers": [["potholes", "Reclamos por baches"], ["blocked-drains", "Reclamos por bocas de tormenta obstruidas"]],
+    "hypothesis": {
+      "monthly": "Los meses con mayores aumentos interanuales en avisos de baches suelen registrar mayores aumentos en avisos de desagües tapados.",
+      "cross": "Las tasas de reclamos por baches y por desagües tapados tienden a ser altas en los mismos barrios."
+    },
+    "purpose": "Vialidad y Saneamiento pueden usar este cruce para decidir si vale la pena coordinar sus inspecciones de calles.",
+    "note": "Los reclamos pueden pertenecer a cuadras distintas. Para atribuir un bache al drenaje haría falta verificar el tramo."
+  },
+  {
+    "id": "arrebatos-rapinas",
+    "category": "Seguridad peatonal",
+    "question": "¿Los arrebatos y las rapiñas a transeúntes siguen el mismo patrón?",
+    "layers": [["theft-a-transeunte-arrebato", "Arrebatos a transeúntes"], ["robbery-transeunte", "Rapiñas a transeúntes"]],
+    "hypothesis": {
+      "monthly": "Los cambios interanuales en las denuncias de arrebatos y de rapiñas a peatones tienden a ir en el mismo sentido.",
+      "cross": "Las tasas de denuncias de arrebatos y de rapiñas a peatones tienden a ser altas en los mismos barrios."
+    },
+    "purpose": "Permite a las organizaciones vecinales detectar si un informe sobre rapiñas deja fuera un patrón distinto de arrebatos.",
+    "note": "Los arrebatos figuran como hurtos. Las dos series incluyen tentativas y desconocemos cuántas personas circulaban a pie."
+  },
+  {
+    "id": "hurtos-vehiculos",
+    "category": "Vehículos",
+    "question": "¿Coinciden los hurtos de vehículos y los hurtos de objetos en su interior?",
+    "layers": [["theft-de-vehiculo", "Hurtos de vehículos"], ["theft-en-int-de-vehiculo", "Hurtos dentro de vehículos"]],
+    "hypothesis": {
+      "monthly": "Las denuncias por el hurto del vehículo y por el de objetos en su interior tienden a cambiar en el mismo sentido frente al año anterior.",
+      "cross": "Los barrios con más denuncias de hurto de vehículos por habitante suelen tener también más denuncias por hurtos en su interior por habitante."
+    },
+    "purpose": "Al informar sobre hurtos vinculados a vehículos, ayuda a detectar si una cifra conjunta ocultaría patrones distintos.",
+    "note": "Las cifras incluyen tentativas. Sin datos de vehículos estacionados o en circulación no se puede estimar el riesgo por vehículo."
+  },
+  {
+    "id": "comercios",
+    "category": "Comercios",
+    "question": "¿Las denuncias de hurtos y rapiñas a comercios siguen la misma tendencia?",
+    "layers": [["theft-comercio", "Hurtos a comercios"], ["robbery-comercio", "Rapiñas a comercios"]],
+    "hypothesis": {
+      "monthly": "Los meses con mayores aumentos interanuales de hurtos denunciados en comercios suelen registrar mayores aumentos de rapiñas a comercios.",
+      "cross": "Las tasas de hurtos y rapiñas denunciados en comercios por cada 1.000 residentes tienden a ser altas en los mismos barrios."
+    },
+    "purpose": "Las asociaciones de comerciantes pueden identificar cuándo un informe centrado en hurtos omite una evolución distinta de las rapiñas.",
+    "note": "Se incluyen tentativas. El número de locales y sus horarios varían entre barrios. La tasa por residente no mide el riesgo por comercio."
+  },
+  {
+    "id": "hurtos-rapinas",
+    "category": "Delitos",
+    "question": "¿Los hurtos y las rapiñas siguen el mismo patrón?",
+    "layers": [["theft", "Hurtos"], ["robbery", "Rapiñas"]],
+    "hypothesis": {
+      "monthly": "Los cambios interanuales en las denuncias de hurtos y de rapiñas tienden a ir en el mismo sentido.",
+      "cross": "Los barrios con una tasa alta de hurtos denunciados suelen presentar también una tasa alta de rapiñas denunciadas."
+    },
+    "purpose": "Sirve para detectar si agrupar ambos delitos en una sola cifra oculta diferencias entre las dos series.",
+    "note": "Las denuncias incluyen tentativas y distintos tipos de víctimas. El movimiento de visitantes puede afectar los totales de un barrio."
+  },
+  {
+    "id": "alumbrado-rapinas-noche",
+    "category": "Alumbrado y seguridad nocturna",
+    "question": "¿Coinciden los reclamos de alumbrado y las rapiñas nocturnas a transeúntes?",
+    "securityMap": "rapinas-peatones",
+    "layers": [["lighting", "Reclamos de alumbrado"], ["robbery-transeunte", "Rapiñas nocturnas a transeúntes"]],
+    "hypothesis": {
+      "cross": "Los barrios con más reclamos de alumbrado por habitante tienden a registrar más denuncias de rapiñas nocturnas a peatones por habitante."
+    },
+    "purpose": "Permite evaluar si los barrios que surgen de los reclamos de alumbrado ameritan también una revisión de los recorridos peatonales nocturnos.",
+    "note": "Los avisos de cualquier hora pueden repetirse. Desconocemos la luz que había al ocurrir cada hecho y cuántas personas caminaban por allí."
+  },
+  {
+    "id": "alumbrado-arrebatos-noche",
+    "category": "Alumbrado y seguridad nocturna",
+    "question": "¿Coinciden los reclamos de alumbrado y los arrebatos nocturnos a transeúntes?",
+    "securityMap": "arrebatos",
+    "layers": [["lighting", "Reclamos de alumbrado"], ["theft-a-transeunte-arrebato", "Arrebatos nocturnos a transeúntes"]],
+    "hypothesis": {
+      "cross": "Las tasas de reclamos de alumbrado y de denuncias de arrebatos nocturnos tienden a ser altas en los mismos barrios."
+    },
+    "purpose": "Ayuda a evaluar si priorizar recorridas solo por reclamos de alumbrado dejaría fuera barrios con más denuncias de arrebatos nocturnos.",
+    "note": "El SUR reúne avisos de cualquier hora y de distintos tipos. La coincidencia barrial no permite ubicar el arrebato junto a una luminaria averiada."
+  },
+  {
+    "id": "alumbrado-motos-noche",
+    "category": "Alumbrado y seguridad nocturna",
+    "question": "¿Coinciden los reclamos de alumbrado y las rapiñas nocturnas a motociclistas?",
+    "securityMap": "rapinas-motociclistas",
+    "layers": [["lighting", "Reclamos de alumbrado"], ["robbery-motociclista", "Rapiñas nocturnas a motociclistas"]],
+    "hypothesis": {
+      "cross": "Los barrios con más reclamos de alumbrado por habitante tienden a tener más denuncias de rapiñas nocturnas a motociclistas por habitante."
+    },
+    "purpose": "Orienta a los equipos de movilidad sobre si vale la pena relevar recorridos de motos y luz efectiva en los mismos barrios antes de proponer una intervención.",
+    "note": "Los avisos de cualquier hora no miden la iluminación de una vía. Faltan los recorridos y el volumen de motos para estimar exposición."
+  }
+]

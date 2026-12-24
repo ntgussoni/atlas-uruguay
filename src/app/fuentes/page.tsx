@@ -107,7 +107,8 @@ export default async function SourcesPage() {
                 <li><code>consultar_calor</code> En Seguridad, consultá <code>arrebatos</code>, <code>rapinas-peatones</code> y <code>rapinas-motociclistas</code> con <code>franja</code> todo o noche. En <code>microzonas</code>, elegí una de esas categorías o <code>todos</code>. Para <code>homicidios</code>, elegí la seccional con <code>zona</code>.</li>
                 <li><code>consultar_calor</code> En Alumbrado, consultá <code>alumbrado</code> por barrio o <code>alumbrado-100m</code> por cuadro con el indicador <code>reclamos</code> o <code>meses</code>. Usá <code>zona</code> con el identificador de la fila.</li>
                 <li><code>consultar_grafo</code> Relaciones entre barrios y líneas, con las paradas que las respaldan.</li>
-                <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento.</li>
+                <li><code>consultar_hechos</code> Hipótesis, propósito, límites y datos del gráfico por tema y barrio. Usá el tema <code>noche</code> para cruzar denuncias nocturnas y alumbrado.</li>
+                <li><code>consultar_accion</code> Casos por motivo, estado, ubicación o código, con evidencia y seguimiento. El motivo <code>821</code> corresponde a alumbrado público.</li>
               </ul>
             </details>
           </div>

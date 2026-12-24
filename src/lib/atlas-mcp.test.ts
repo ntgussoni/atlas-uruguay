@@ -6,6 +6,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { facilities, investmentImpact, urbanView, type Urban, type Zone } from "./urban";
 import { heatKeys, heatGroups, heatLabels, type HeatRow } from "./heatmaps";
 import type { ActionData } from "./action";
+import type { Release } from "./facts";
+import { project } from "../app/accion/project";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createAtlasMcp } from "./atlas-mcp";
 import { clock, passesOn, type BusLineTimes } from "./bus-times";
@@ -31,6 +33,57 @@ beforeEach(async () => {
 
 afterEach(async () => { await client.close(); await server.close(); });
 
+it("discovers Hechos and reproduces the public night comparisons and graph inputs", async () => {
+  const data: Release = JSON.parse(readFileSync("public/data/facts.json", "utf8"));
+  const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
+  expect(catalog.structuredContent).toMatchObject({ sources: expect.arrayContaining([
+    expect.objectContaining({ id: "hechos", file: "/data/facts.json", mcp: expect.stringContaining("consultar_hechos"),
+      generatedAt: data.dataUpdatedAt, reuseTerms: expect.any(String) }),
+  ]) });
+  const raw = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "hechos", limite: 1 } });
+  expect(raw.structuredContent).toMatchObject({ total: data.comparisons.length, filas: [data.comparisons[0]], siguiente: 1 });
+  const nights = data.comparisons.filter(item => item.securityMap);
+  const response = await client.callTool({ name: "consultar_hechos", arguments: { tema: "noche", limite: 1, offset: 1 } });
+  const item = nights[1];
+  expect(response.structuredContent).toMatchObject({ total: 3, siguiente: 2, barrio: "comparar",
+    dataUpdatedAt: data.dataUpdatedAt, inputs: data.inputs, filas: [{
+      id: item.id, layers: item.layers, periods: item.cross.periods, rho: item.cross.rho, rawRho: item.cross.rawRho,
+      hypothesis: item.hypothesis.cross, purpose: item.purpose, note: item.note, allHours: item.allHours,
+      unit: "registros por 1.000 hab.",
+      observations: item.cross.counts.map(([id, pop, a, b]) => ({
+        label: data.neighborhoods[id], x: a * 1000 / pop, y: b * 1000 / pop, raw: [id, pop, a, b],
+      })),
+    }] });
+  for (const args of [{ tema: "noche", barrio: "Centro" }, { anterior: true, comparacion: item.id }])
+    expect((await client.callTool({ name: "consultar_hechos", arguments: args })).isError).toBe(true);
+});
+
+it("matches monthly changes for a named barrio and the preceding neighborhood window", async () => {
+  const data: Release = JSON.parse(readFileSync("public/data/facts.json", "utf8"));
+  const item = data.comparisons.find(item => item.id === "arbolado-caidas")!;
+  const [area, name] = Object.entries(data.neighborhoods)[0];
+  const { periods, series } = item.monthly!;
+  const query = { comparacion: item.id, tema: "servicios" };
+  const response = await client.callTool({ name: "consultar_hechos", arguments: { ...query, barrio: name } });
+  expect(response.structuredContent).toMatchObject({ total: 1, barrio: area, filas: [{
+    id: item.id, periods, rho: series[area].rho, hypothesis: item.hypothesis.monthly, purpose: item.purpose, note: item.note,
+    observations: series[area].counts.map(([a, a0, b, b0], i) => ({
+      raw: [periods[i], a, a0, b, b0], x: a - a0, y: b - b0,
+    })),
+  }] });
+  const previous = await client.callTool({ name: "consultar_hechos", arguments: { ...query, anterior: true } });
+  expect(previous.structuredContent).toMatchObject({ total: 1, barrio: "comparar", filas: [{
+    id: item.id, periods: item.cross.previous!.periods, rho: item.cross.previous!.rho, hypothesis: item.hypothesis.cross,
+  }] });
+});
+
+it("keeps the lighting alias on the nighttime comparisons and omits retired pairs", async () => {
+  const query = (args: Record<string, string>) => client.callTool({ name: "consultar_hechos", arguments: args });
+  const result = await query({ tema: "alumbrado" });
+  expect(result.structuredContent).toMatchObject({ total: 3, barrio: "comparar" });
+  expect((await query({ comparacion: "alumbrado-arbolado" })).isError).toBe(true);
+});
+
 it("discovers Acción and matches public evidence, filters and pagination through MCP", async () => {
   const data: ActionData = JSON.parse(readFileSync("public/data/action.json", "utf8"));
   const catalog = await client.callTool({ name: "listar_fuentes", arguments: {} });
@@ -38,6 +91,10 @@ it("discovers Acción and matches public evidence, filters and pagination throug
     expect.objectContaining({ id: "accion", file: "/data/action.json", date: data.through }),
   ]) });
   const first = data.cases[0];
+  const lights = data.cases.filter(c => c.code === "821");
+  expect(lights.length).toBeGreaterThan(0);
+  const lighting = await client.callTool({ name: "consultar_accion", arguments: { motivo: "821", limite: 1 } });
+  expect(lighting.structuredContent).toMatchObject({ total: lights.length, filas: [lights[0]], totals: { "821": data.totals["821"] } });
   const page = await client.callTool({ name: "extraer_dataset", arguments: { fuente: "accion", limite: 1 } });
   expect(page.structuredContent).toMatchObject({ total: data.cases.length, filas: [first], siguiente: 1 });
   const response = await client.callTool({ name: "consultar_accion", arguments: {
@@ -47,6 +104,8 @@ it("discovers Acción and matches public evidence, filters and pagination throug
   const excluded = await client.callTool({ name: "consultar_accion", arguments: { caso: first.id, vigente: !first.active } });
   expect(excluded.structuredContent).toMatchObject({ total: 0, filas: [] });
   for (const c of data.cases) {
+    const [x, y] = project(c.coordinates);
+    expect(x >= 0 && x <= 800 && y >= 0 && y <= 430).toBe(true);
     expect(c.reports.reduce((n, d) => n + d.received + d.processing, 0)).toBe(c.count);
     expect(c.reports.length).toBe(c.days);
     expect(c.days).toBeGreaterThanOrEqual(2);

@@ -33,3 +33,11 @@ Every public dataset Atlas exposes must update on a schedule. When adding a data
 - Take the periods shown in the app, the source catalog and the MCP from the data. Do not write years into the text. Record when the source was last checked.
 - If the source fails or its coverage drops, keep the published snapshot and end the workflow in error, so the failure is visible.
 - If a source cannot be checked automatically, say so in the README and in the pull request, with the reason.
+
+## Review statistical comparisons before calculating them
+
+Whenever planning a new statistical comparison for Atlas or changing the question, measures or scope of an existing one, convene a board of three independent Luna subagents. Ask them to assess statistical validity, practical use and editorial value separately. Give them the proposed thesis, definitions, coverage and limitations without coefficients or rankings. Have each recommend keeping, revising or dropping the comparison and explain why.
+
+Record the decision and any disagreements in `docs/hechos-review.md`. A comparison needs a specific audience, a decision or question it helps resolve, a testable descriptive hypothesis for each view and a clear limit on interpretation. Drop or redesign pairs that lack a purpose. For Hechos, declare the approved questions in `scripts/hechos.json` before calculating results. Keep the hypothesis, purpose and limitations visible in Atlas and available via MCP.
+
+Keep weak, contrary and inconclusive results for accepted comparisons. Routine refreshes of the same approved definitions reuse the decisions.

@@ -13,6 +13,7 @@ from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parents[1] / "public" / "data"
 TYPES = {"401": "Baches", "441": "Bocas de tormenta obstruidas",
+         "821": "Alumbrado público",
          "1421": "Contenedores rotos", "1422": "Contenedores que obstruyen el paso"}
 OPEN = {"39": "En Proceso", "41": "Ingresado"}
 
@@ -87,6 +88,7 @@ def load(archive):
         with z.open(name) as f:
             reader = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
             fields = next(reader)
+            area = fields.index("CODIGO_AREA")
             num, entered, status, label, kind, lat, lon = map(fields.index, (
                 "NUMERO_RECLAMO", "FECHA_INGRESO_RECLAMO", "CODIGO_ESTADO", "DESC_ESTADO",
                 "CODIGO_TIPOPROBLEMA", "LATITUD", "LONGITUD"))
@@ -94,6 +96,8 @@ def load(archive):
                 day = row[entered][:10]
                 latest = max(latest, day)
                 if row[kind] in TYPES:
+                    if row[kind] == "821" and row[area] != "121":
+                        raise ValueError("Revisá el área de los reclamos de alumbrado")
                     if row[status] in OPEN and row[label].strip().lower() != OPEN[row[status]].lower():
                         raise ValueError("Cambió el significado de un estado SUR")
                     records.append((row[num],day,row[status],row[kind],row[lat],row[lon]))

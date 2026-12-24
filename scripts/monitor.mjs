@@ -20,6 +20,7 @@ const statuses = ["revisar", "confirmado", "consultado", "reparado", "descartado
 const offices = {
   "401": "División de Vialidad · division.vialidad@imm.gub.uy",
   "441": "Operación y Mantenimiento de Saneamiento · 1950 3000 opción 3",
+  "821": "Unidad Técnica de Alumbrado Público · https://montevideo.gub.uy/institucional/dependencias/unidad-tecnica-de-alumbrado-publico-utap",
   "1421": "División Limpieza · division.limpieza@imm.gub.uy",
   "1422": "División Limpieza · division.limpieza@imm.gub.uy",
 };
@@ -86,13 +87,15 @@ async function draft(scan, previous) {
       providerOptions: { anthropic: { effort: "low" } },
       output: Output.object({ schema: z.object({
         baches: question, drenaje: question, rotos: question, paso: question,
+        ...(scan.totals["821"] ? { alumbrado: question } : {}),
       }) }),
       system: "Redactá para la Intendencia de Montevideo una pregunta breve y concreta por categoría, en español uruguayo formal. Cada campo debe contener una única pregunta que empiece con ¿ y termine con ?. Se añadirá luego del resumen de los reclamos cercanos a una parada. Pedí verificar las actuaciones o la vigencia del problema. Si casi todos figuran abiertos, consultá cómo se registran intervenciones. No incluyas cifras, enlaces, nombres ni afirmaciones de hechos o incumplimientos. Máximo 220 caracteres por pregunta.",
       prompt: JSON.stringify(input), maxOutputTokens: 900, maxRetries: 0,
       abortSignal: AbortSignal.timeout(30000),
     });
-    const { baches, drenaje, rotos, paso } = result.output;
-    const questions = { "401": baches, "441": drenaje, "1421": rotos, "1422": paso };
+    const { baches, drenaje, rotos, paso, alumbrado } = result.output;
+    const questions = { "401": baches, "441": drenaje, "1421": rotos, "1422": paso,
+      ...(scan.totals["821"] ? { "821": alumbrado } : {}) };
     if (!Object.values(questions).every(q => /^¿[^\d\r\n<>@?¿\[\]]{8,218}\?$/u.test(q))) {
       throw new Error("Formato de borrador inválido");
     }

@@ -15,9 +15,9 @@ export const metadata: Metadata = pageMetadata({
 });
 
 export default async function ActionPage({ searchParams }: {
-  searchParams: Promise<{ caso?: string }>;
+  searchParams: Promise<{ caso?: string; motivo?: string }>;
 }) {
-  const [{ caso }, data, areas] = await Promise.all([
+  const [{ caso, motivo }, data, areas] = await Promise.all([
     searchParams, readPublicData<ActionData>(actionPath),
     readPublicData<Neighborhoods>("/data/neighborhoods.geojson"),
   ]);
@@ -30,7 +30,7 @@ export default async function ActionPage({ searchParams }: {
   return (
     <div className="explorer-shell">
       <ExplorerNav active="accion" />
-      <ActionExplorer data={data} initial={caso}>{shapes}</ActionExplorer>
+      <ActionExplorer data={data} initial={caso} motivo={motivo}>{shapes}</ActionExplorer>
     </div>
   );
 }

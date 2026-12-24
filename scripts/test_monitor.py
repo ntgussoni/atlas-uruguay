@@ -20,6 +20,20 @@ def report(number, day, status="41", longitude=-56.19999):
 
 
 class MonitorTest(unittest.TestCase):
+    def test_lighting_requires_its_own_open_dates_at_each_stop(self):
+        records = [report("1", "2026-01-02"),
+                   ("2", "2026-01-03", "41", "821", "-34.9", "-56.2"),
+                   ("3", "2026-01-04", "40", "821", "-34.9", "-56.2")]
+        stops = [stop("1", -56.2)]
+        through = date(2026, 2, 28)
+        self.assertEqual(analyze(records, stops, through)["signals"], [])
+        records.append(("4", "2026-01-05", "39", "821", "-34.9", "-56.2"))
+        scan = analyze(records, stops, through)
+        self.assertEqual([s["id"] for s in scan["signals"]], ["821-1"])
+        self.assertEqual(scan["signals"][0]["reports"], [
+            {"date": "2026-01-03", "received": 1, "processing": 0},
+            {"date": "2026-01-05", "received": 0, "processing": 1}])
+
     def test_nearest_stop_across_grid_boundary_and_year(self):
         stops = [stop("near", -56.20001), stop("far", -56.1998)]
         records = [report("1", "2025-11-30"), report("2", "2025-12-01"),

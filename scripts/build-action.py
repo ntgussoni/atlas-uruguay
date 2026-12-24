@@ -12,12 +12,14 @@ from monitor_sur import PUBLIC, load
 
 ROOT = PUBLIC.parents[1]
 CACHE = Path(os.environ.get("ATLAS_DATA_CACHE", ROOT / ".data-cache"))
-# Reviewed Haiku 5.5 templates. Only the scanner fills in quantities.
+# The original four templates were reviewed with Haiku 5.5. Lighting uses a local template.
 CATEGORIES = {
     "401": ("División de Vialidad", "vialidad",
             "Una visita permitiría comprobar si hay pozos visibles y en qué sector de la cuadra se concentran."),
     "441": ("Operación y Mantenimiento de Saneamiento", "operacion-y-mantenimiento-de-saneamiento",
             "Una visita permitiría comprobar si hay residuos sobre las rejillas o agua acumulada junto al cordón."),
+    "821": ("Unidad Técnica de Alumbrado Público", "unidad-tecnica-de-alumbrado-publico-utap",
+            "El SUR agrupa varios problemas de alumbrado. Para verificar el caso, conviene identificar las luminarias de la cuadra y comprobar de noche cuáles funcionan."),
     "1421": ("División Limpieza y Gestión de Residuos", "division-limpieza-y-gestion-de-residuos",
              "Una visita permitiría revisar el estado de la tapa, las ruedas y la estructura de los contenedores."),
     "1422": ("División Limpieza y Gestión de Residuos", "division-limpieza-y-gestion-de-residuos",

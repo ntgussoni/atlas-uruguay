@@ -196,12 +196,29 @@ def main():
         names = (*names, "stm/index.json")
     sources = catalog_sources(atlas, population, parcels, valuations, gtfs, stop_times)
     action = load(root, "action.json")
-    names = (*names, "action.json")
+    facts = load(root, "facts.json")
+    names = (*names, "action.json", "facts.json")
+    monthly = [c["monthly"]["periods"] for c in facts["comparisons"] if "monthly" in c]
+    sources.append({
+        "id": "hechos", "title": "Hechos · comparaciones por barrio y por mes", "group": "Calculados por Atlas",
+        "publisher": "Atlas Uruguay · IM · Ministerio del Interior · INE", "url": "/hechos",
+        "description": "Cada comparación explica la hipótesis, para qué sirve y sus límites. "
+                       "Comparamos tasas por 1.000 habitantes, totales y cambios interanuales en Montevideo. "
+                       "En los cruces de alumbrado mostramos las denuncias nocturnas y, como referencia, las de todas las horas.",
+        "file": "/data/facts.json", "date": max(p[-1] for p in monthly), "from": min(p[0] for p in monthly),
+        "generatedAt": facts["dataUpdatedAt"],
+        "license": None, "reuseTerms": "SUR y denuncias · Licencia de Datos Abiertos de Uruguay. "
+        "Barrios · Resolución IM 640/10. Consultá las condiciones del Censo 2023 en el INE. Citá a Atlas Uruguay y las fuentes.",
+        "mcp": "consultar_hechos · tema, barrio, comparacion y anterior · extraer_dataset con fuente hechos",
+        "sha256": hashlib.sha256((root / "facts.json").read_bytes()).hexdigest(),
+    })
     sources.append({
         "id": "accion", "title": "Atlas Acción · seguimiento de reclamos", "group": "Calculados por Atlas",
         "publisher": "Atlas Uruguay · Intendencia de Montevideo", "url": "/accion",
-        "description": "Reclamos que se repiten cerca de una parada de ómnibus. El lugar que se muestra es la parada. "
-                       "Incluye el historial y las novedades públicas. Criterio: " + action["method"],
+        "description": "Reclamos de alumbrado, baches, bocas de tormenta y contenedores que se repiten cerca de una parada de ómnibus. "
+                       "Se muestra la ubicación de la parada y el historial de cada caso. " + action["method"],
+        "mcp": "consultar_accion · motivo 821 para alumbrado público · extraer_dataset con fuente accion",
+        "generatedAt": action["generatedAt"],
         "file": "/data/action.json", "date": action["through"], "from": action["start"],
         "license": None, "reuseTerms": "SUR y paradas STM · Licencia de Datos Abiertos de Uruguay. "
         "Barrios · Resolución IM 640/10. Citá a Atlas Uruguay y las fuentes. Cada foto conserva sus condiciones de uso.",

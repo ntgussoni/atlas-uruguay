@@ -14,6 +14,14 @@ const first = {
 const today = "2026-01-31";
 const scan = { through: today, stopsDate: today, surHash: "sample", signals: [first] };
 
+it("accepts pre-lighting snapshots and rejects lighting cases without totals", () => {
+  const legacy = structuredClone(published);
+  delete legacy.totals["821"];
+  legacy.cases = legacy.cases.filter(c => c.code !== "821");
+  expect(() => publishedScan(legacy, {})).not.toThrow();
+  expect(() => publishedScan({ ...published, totals: legacy.totals }, {})).toThrow();
+});
+
 it("replays the public snapshot and upgrades earlier ledgers without adding cases or observations", () => {
   const { scan } = publishedScan(published, {});
   const state = { cases: {} };

@@ -2244,6 +2244,8 @@ select {
 }
 .facts-topics {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   padding: 3px;
   margin: 20px 0 0;
@@ -2310,6 +2312,16 @@ select {
   line-height: 1.6;
   margin-top: 5px;
 }
+.facts-scope a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 7px;
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 650;
+}
+.facts-scope a:hover { text-decoration: underline; }
 .facts-list {
   display: grid;
   gap: 12px;
@@ -2408,10 +2420,20 @@ select {
 }
 .fact-reading {
   margin: 0 22px 13px;
+  display: grid;
+  gap: 8px;
   color: var(--ink);
   font-size: 14px;
   line-height: 1.6;
 }
+.fact-reading > div {
+  display: grid;
+  grid-template-columns: 113px minmax(0, 1fr);
+  gap: 12px;
+}
+.fact-reading dt { font-weight: 650; color: var(--brand); }
+.fact-reading dd { margin: 0; }
+.fact-reading > div:last-child { color: var(--muted); }
 .fact-sensitivity,
 .fact-window {
   margin: 0 22px 12px;
@@ -2569,12 +2591,6 @@ select {
   text-align: center;
   margin-top: 6px;
 }
-.fact-note {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.65;
-  margin-top: 12px;
-}
 .facts-links {
   display: flex;
   flex-wrap: wrap;
@@ -2651,6 +2667,12 @@ select {
   .facts-main {
     padding: 26px 15px 34px;
   }
+  .facts-main > .facts-topics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .facts-main > .facts-topics button { padding-inline: 5px; }
+  .facts-main > .facts-topics button:first-child { grid-column: 1 / -1; }
   .facts-scope {
     grid-template-columns: minmax(0, 1fr);
     gap: 11px;
@@ -2666,6 +2688,10 @@ select {
   }
   .fact-result {
     max-width: 220px;
+  }
+  .fact-reading > div {
+    grid-template-columns: 1fr;
+    gap: 1px;
   }
   .fact-reading,
   .fact-sensitivity,

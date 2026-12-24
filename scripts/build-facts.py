@@ -6,37 +6,23 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# Pairs declared by subject, before calculating their coefficients. Each layer
-# measures distinct records. Publish weak and inconsistent results as well.
-COMPARISONS = [
-    ("residuos", "Residuos", "¿Coinciden los reclamos por contenedores llenos y por residuos afuera?",
-     "full-containers", "Contenedores llenos", "waste-outside", "Residuos fuera del contenedor",
-     "Dos tipos de reclamo del SUR. El uso del canal de reclamos puede aumentar ambos conteos."),
-    ("hurtos-rapinas", "Delitos", "¿Los hurtos y las rapiñas siguen el mismo patrón?",
-     "theft", "Hurtos", "robbery", "Rapiñas",
-     "Denuncias registradas, incluidas las tentativas. La actividad comercial y la afluencia de visitantes también influyen en los registros por barrio."),
-    ("calles-drenaje", "Calles", "¿Coinciden los reclamos por baches y por desagües obstruidos?",
-     "potholes", "Baches", "blocked-drains", "Bocas de tormenta obstruidas",
-     "Los reclamos registran problemas señalados a la Intendencia. Un cambio en la forma de reportar puede afectar ambos indicadores."),
-    ("transporte-calles", "Movilidad", "¿Coinciden los reclamos de transporte y los reclamos por baches?",
-     "sur-area-161", "Reclamos de transporte", "potholes", "Baches",
-     "Los reclamos de transporte incluyen distintos motivos. La comparación puede reflejar actividad y uso de calles, entre otros factores."),
-    ("residuos-hurtos", "Limpieza y delitos", "¿Coinciden los reclamos por residuos afuera y los hurtos denunciados?",
-     "waste-outside", "Residuos fuera del contenedor", "theft", "Hurtos",
-     "Cruza dos sistemas de registro. Las diferencias de población, actividad, visitantes y acceso a los canales de denuncia pueden afectar la comparación."),
-    ("alumbrado-rapinas", "Alumbrado y seguridad", "¿Coinciden los problemas de alumbrado reportados y las rapiñas a transeúntes?",
-     "lighting", "Reclamos de alumbrado", "robbery-transeunte", "Rapiñas a transeúntes",
-     "El SUR agrupa varios problemas de alumbrado en un solo tipo. Para medir cuánta luz había cuando ocurrió cada rapiña harían falta datos de funcionamiento y horarios."),
-    ("mobiliario-rapinas", "Espacio público y seguridad", "¿Coinciden los reclamos por mobiliario deteriorado y las rapiñas a transeúntes?",
-     "sur-141-841", "Reclamos por mobiliario deteriorado o roto", "robbery-transeunte", "Rapiñas a transeúntes",
-     "La categoría del SUR cuenta avisos de equipamiento urbano deteriorado o roto. Los barrios pueden tener distinto equipamiento y distinta propensión a reportar problemas."),
-    ("basurales-hurtos", "Limpieza y seguridad", "¿Coinciden los reclamos por basurales y los hurtos denunciados?",
-     "dump-sites", "Reclamos por basurales grandes", "theft", "Hurtos",
-     "El SUR cuenta reclamos por basurales de grandes dimensiones. Un mismo basural puede generar varios reclamos. La movilidad y la actividad comercial también influyen en las denuncias de hurto."),
-    ("omnibus-rapinas", "Movilidad y seguridad", "¿Coinciden los reclamos por el servicio de ómnibus y las rapiñas a transeúntes?",
-     "bus-service", "Reclamos por el servicio de ómnibus", "robbery-transeunte", "Rapiñas a transeúntes",
-     "El SUR incluye demoras, servicios faltantes, ómnibus que no paran y desvíos. El tránsito de personas y la cantidad de servicios pueden influir en los dos registros."),
-]
+PLAN = ROOT / "scripts/hechos.json"
+
+
+def validate_plan(plan):
+    """Check the editorial requirements before looking at any coefficients."""
+    seen = set()
+    for item in plan:
+        key = item["id"]
+        scopes = {"cross"} if "securityMap" in item else {"cross", "monthly"}
+        if not key or key in seen or set(item.get("hypothesis", {})) != scopes:
+            raise ValueError(f"Identificador o alcance inválido en {key}")
+        seen.add(key)
+        for text in [item.get("question"), item.get("purpose"), item.get("note"), *item["hypothesis"].values()]:
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError(f"Falta pregunta, hipótesis, propósito o límite en {key}")
+        if len(item["layers"]) != 2 or item["layers"][0][0] == item["layers"][1][0]:
+            raise ValueError(f"Se requieren dos indicadores distintos en {key}")
 
 
 def rank(values):
@@ -85,6 +71,10 @@ def spatial_comparison(periods, ids, population, values_a, values_b):
          sum(values_b[m].get(ident, 0) for m in periods)]
         for ident in ids
     ]
+    return spatial_result(periods, counts)
+
+
+def spatial_result(periods, counts):
     return {
         "periods": periods, "counts": counts,
         "rho": spearman([(x * 1000 / pop, y * 1000 / pop) for _, pop, x, y in counts], 20),
@@ -92,11 +82,14 @@ def spatial_comparison(periods, ids, population, values_a, values_b):
     }
 
 
-def aggregate_comparisons(data, neighborhoods, population):
+def aggregate_comparisons(data, neighborhoods, population, security, plan):
+    validate_plan(plan)
     layers = {layer["id"]: layer for layer in data["layers"]}
     ids = list(neighborhoods)
     result = []
-    for key, category, question, a, label_a, b, label_b, note in COMPARISONS:
+    for definition in plan:
+        key = definition["id"]
+        (a, label_a), (b, label_b) = definition["layers"]
         # Fail on missing/redefined layers and absent month dictionaries.
         first, second = [layers[layer_id] for layer_id in (a, b)]
         if not (first["completeCoverage"] and second["completeCoverage"]):
@@ -105,12 +98,27 @@ def aggregate_comparisons(data, neighborhoods, population):
         monthly = sorted(p for p in common if year_ago(p) in common)[-36:]
         spatial = sorted(common)[-24:]
         recent = spatial[-12:]
-        if not monthly or len(recent) < 12:
+        if len(recent) < 12 or ("securityMap" not in definition and not monthly):
             raise ValueError(f"Inadequate shared coverage for {key}")
         if not consecutive(recent):
             raise ValueError(f"Nonconsecutive spatial comparison window for {key}")
         values_a, values_b = data["values"][a], data["values"][b]
         cross = spatial_comparison(recent, ids, population, values_a, values_b)
+        item = {
+            **definition,
+            "layers": [{"id": a, "label": label_a, "filters": first.get("filters", {}), "source": first["sourceId"]},
+                       {"id": b, "label": label_b, "filters": second.get("filters", {}), "source": second["sourceId"]}],
+            "cross": cross,
+        }
+        result.append(item)
+        if "securityMap" in item:
+            # The all-hours comparison is a reference for the same window, not a second finding.
+            item["allHours"] = cross
+            item["cross"] = night_comparison(item, security["mapas"][item["securityMap"]])
+            item["layers"][1]["filters"] = {
+                **second["filters"], "franja": "noche", "horario": "22:00–04:59", "zonaHoraria": "America/Montevideo",
+            }
+            continue
         if len(spatial) == 24 and consecutive(spatial):
             cross["previous"] = spatial_comparison(spatial[:12], ids, population, values_a, values_b)
         series = {}
@@ -123,42 +131,62 @@ def aggregate_comparisons(data, neighborhoods, population):
                 "rho": spearman([(x - x0, y - y0) for x, x0, y, y0 in counts], 12),
                 "counts": counts,
             }
-        result.append({
-            "id": key, "category": category, "question": question, "note": note,
-            "layers": [{"id": a, "label": label_a, "filters": first.get("filters", {}), "source": first["sourceId"]},
-                       {"id": b, "label": label_b, "filters": second.get("filters", {}), "source": second["sourceId"]}],
-            "cross": cross,
-            "monthly": {"periods": monthly, "series": series},
-        })
+        item["monthly"] = {"periods": monthly, "series": series}
     return result
+
+
+def night_comparison(item, data):
+    key = item["id"]
+    lighting, crime = item["layers"]
+    reference = item["allHours"]
+    periods = reference["periods"]
+    if (data["indicador"] != crime["id"] or lighting["id"] != "lighting"
+            or [data["desde"], data["hasta"]] != [periods[0], periods[-1]]):
+        raise ValueError(f"Indicador o período de Seguridad distinto al de Hechos en {key}")
+    rows = {row["id"]: row for row in data["filas"]}
+    if len(rows) != len(data["filas"]) or set(rows) != {row[0] for row in reference["counts"]}:
+        raise ValueError(f"Barrios incompletos o repetidos en {key}")
+    counts = []
+    for area, population, reports, total in reference["counts"]:
+        row = rows[area]
+        night = row["noche"]
+        if row["todo"] != total or type(night) is not int or not 0 <= night <= total:
+            raise ValueError(f"Conteo nocturno inconsistente en {key}, barrio {area}")
+        counts.append([area, population, reports, night])
+    return spatial_result(periods, counts)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "public/data")
     args = parser.parse_args()
-    paths = {name: args.data / name for name in ("atlas.json", "neighborhoods.geojson", "population.json")}
-    atlas, geography, census = (load(path) for path in paths.values())
+    paths = {name: args.data / name for name in ("atlas.json", "neighborhoods.geojson", "population.json", "security.json")}
+    atlas, geography, census, security = (load(path) for path in paths.values())
+    inputs = [{"file": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for name, path in paths.items()]
+    if not all(entry in security["inputs"] for entry in inputs[:2]):
+        raise ValueError("Recalculá Seguridad con los mismos datos y límites de Atlas")
     neighborhoods = {f["properties"]["id"]: f["properties"]["name"] for f in geography["features"]}
     population = census["byYear"]["2023"]
     if len(neighborhoods) != 62 or set(neighborhoods) != set(population) or any(v <= 0 for v in population.values()):
         raise ValueError("El censo y la cartografía deben identificar los mismos 62 barrios")
+    comparisons = aggregate_comparisons(atlas, neighborhoods, population, security, load(PLAN))
     result = {
-        "methodVersion": 2,
-        "dataUpdatedAt": atlas["generatedAt"],
-        "inputs": [{"file": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for name, path in paths.items()],
+        "methodVersion": 4,
+        "dataUpdatedAt": max(atlas["generatedAt"], security["generatedAt"]),
+        "inputs": inputs,
         "sources": {source["id"]: {k: source[k] for k in ("name", "url", "observedFrom", "observedThrough", "diagnostics")} for source in atlas["sources"]},
         "boundaries": atlas["boundaries"]["url"],
         "census": next(source["url"] for source in census["sources"] if source["year"] == 2023),
         "neighborhoods": neighborhoods,
-        "comparisons": aggregate_comparisons(atlas, neighborhoods, population),
+        "comparisons": comparisons,
     }
     target = args.data / "facts.json"
     temporary = target.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
     temporary.replace(target)
     for comparison in result["comparisons"]:
-        print(comparison["id"], comparison["cross"]["rho"], comparison["monthly"]["series"]["general"]["rho"])
+        print(comparison["id"], comparison["cross"]["rho"],
+              comparison["monthly"]["series"]["general"]["rho"] if "monthly" in comparison else "Solo barrios")
 
 
 if __name__ == "__main__":

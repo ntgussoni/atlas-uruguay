@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const code = z.enum(["401", "441", "1421", "1422"]);
+const code = z.enum(["401", "441", "821", "1421", "1422"]);
 const count = z.int().nonnegative();
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
 const day = z.iso.date();
@@ -12,7 +12,9 @@ const signal = z.object({
 const snapshot = z.object({
   version: z.literal(1), generatedAt: z.iso.datetime({ offset: true }),
   start: day, through: day, stopsDate: day, surHash: hash, stopsHash: hash,
-  totals: z.record(code, z.object({ label: z.string(), total: z.int().positive(), open: count, nearby: count, stops: count })),
+  // Snapshots from before the lighting rollout still contain the original four categories.
+  totals: z.partialRecord(code, z.object({ label: z.string(), total: z.int().positive(), open: count, nearby: count, stops: count }))
+    .refine(totals => code.options.every(key => key === "821" || totals[key])),
   cases: z.array(signal.extend({ active: z.boolean(), status: z.string(), through: day })),
 });
 
@@ -23,7 +25,7 @@ export function publishedScan(data, state) {
   const ids = new Set();
   scan.signals = [];
   for (const { active, status, through, ...s } of cases) {
-    if (ids.has(s.id) || s.id !== s.code + "-" + s.stop) throw new Error("Caso inválido o duplicado");
+    if (!scan.totals[s.code] || ids.has(s.id) || s.id !== s.code + "-" + s.stop) throw new Error("Caso inválido o duplicado");
     ids.add(s.id);
     if (!active) continue;
     if (through !== scan.through || s.first < scan.start || s.last > through ||

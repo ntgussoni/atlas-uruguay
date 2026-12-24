@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowLeft, ArrowUpRight, BusFront, Camera, Check, ChevronRight, CircleHelp, Construction,
-  Download, Droplets, Landmark, Link2, MapPinned, PersonStanding, Search, Trash2, X,
+  Download, Droplets, Landmark, Lightbulb, Link2, MapPinned, PersonStanding, Search, Trash2, X,
 } from "lucide-react";
 import { actionPath, filterCases, type ActionData, type ActionCase } from "@/lib/action";
 import { MONTHS } from "@/lib/data";
@@ -12,8 +12,23 @@ import { project } from "./project";
 import styles from "./action.module.css";
 
 const Street = dynamic(() => import("./street"), { ssr: false });
-const icons = { "401": Construction, "441": Droplets, "1421": Trash2, "1422": PersonStanding };
-const legend = { "401": "Baches", "441": "Bocas de tormenta", "1421": "Contenedor roto", "1422": "Paso obstruido" };
+const icons = { "401": Construction, "441": Droplets, "821": Lightbulb, "1421": Trash2, "1422": PersonStanding };
+const legend = { "401": "Baches", "441": "Bocas de tormenta", "821": "Alumbrado", "1421": "Contenedor roto", "1422": "Paso obstruido" };
+const mapLabels = [
+  { x: 227, y: 207, label: "PASO DE LA ARENA" }, { x: 496, y: 231, label: "CASAVALLE" },
+  { x: 341, y: 342, label: "CERRO" }, { x: 578, y: 343, label: "MALVÍN" },
+];
+
+function validCode(data: ActionData, code: string | undefined, id?: string) {
+  return typeof code === "string" && Object.hasOwn(data.totals, code) && (!id || id.startsWith(code + "-")) ? code : "";
+}
+
+function actionUrl(code: string, id?: string) {
+  const params = new URLSearchParams();
+  if (id) params.set("caso", id);
+  if (code) params.set("motivo", code);
+  return params.size ? "/accion?" + params : "/accion";
+}
 
 function dateLabel(value: string) {
   const [year, month, day] = value.split("-");
@@ -45,6 +60,16 @@ function Markers({ cases, current, onPick, data }: {
   }
   const choices = groups.find(g => g.items[0].id === expanded && g.items.length > 1);
   return <div ref={layer} className={styles.markers} onKeyDown={e => { if (e.key === "Escape") setExpanded(""); }}>
+    <svg viewBox="0 0 800 430" className={styles.chart} aria-hidden="true">
+      <g className={styles.labels}>
+        {mapLabels.map(({ x, y, label }) => {
+          const radius = 16 * 800 / width;
+          const covered = groups.some(g => Math.abs(g.x - x) < radius + label.length * 6 && Math.abs(g.y - y + 6) < radius + 10);
+          return covered ? null : <text key={label} x={x} y={y}>{label}</text>;
+        })}
+        <text x="302" y="406">Río de la Plata</text>
+      </g>
+    </svg>
     {groups.map(({ x, y, items }) => {
       const [c] = items;
       const several = items.length > 1;
@@ -93,7 +118,9 @@ function CaseInfo({ item, data }: { item: ActionCase; data: ActionData }) {
       <div>
         <h3>{data.totals[item.code].label}</h3>
         <p>{item.summary}</p>
-        <small>Resumen asistido por IA · Plantilla revisada</small>
+        {item.code === "821"
+          ? <a href="/hechos?tema=noche">Comparar alumbrado y denuncias nocturnas entre barrios <ArrowUpRight size={14} /></a>
+          : <small>Resumen asistido por IA · Plantilla revisada</small>}
       </div>
     </div>
     <div className={styles.office}>
@@ -140,12 +167,12 @@ function CaseInfo({ item, data }: { item: ActionCase; data: ActionData }) {
   </article>;
 }
 
-export default function ActionExplorer({ data, initial, children }: {
-  data: ActionData; initial?: string; children: ReactNode;
+export default function ActionExplorer({ data, initial, motivo, children }: {
+  data: ActionData; initial?: string; motivo?: string; children: ReactNode;
 }) {
   const [selected, setSelected] = useState(initial);
   const [search, setSearch] = useState("");
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(() => validCode(data, motivo, initial));
   const [status, setStatus] = useState("");
   const [street, setStreet] = useState(false);
   const [archive, setArchive] = useState(data.cases.find(c => c.id === initial)?.active === false);
@@ -157,13 +184,16 @@ export default function ActionExplorer({ data, initial, children }: {
   const open = selected && current?.id === selected;
   const active = data.cases.filter(c => c.active);
   const scope = archive ? data.cases.filter(c => !c.active) : active;
-  const reset = () => { setSearch(""); setCode(""); setStatus(""); };
+  const reset = () => { setSearch(""); setStatus(""); changeFilter(""); };
   useEffect(() => {
     function restore() {
-      const id = new URL(location.href).searchParams.get("caso") ?? undefined;
+      const params = new URL(location.href).searchParams;
+      const id = params.get("caso") ?? undefined;
       setSelected(id);
       setArchive(data.cases.find(c => c.id === id)?.active === false);
-      reset();
+      setCode(validCode(data, params.get("motivo") ?? undefined, id));
+      setSearch("");
+      setStatus("");
       setStreet(false);
     }
     window.addEventListener("popstate", restore);
@@ -171,7 +201,7 @@ export default function ActionExplorer({ data, initial, children }: {
   }, [data]);
   function select(id?: string) {
     if (selected !== id) {
-      window.history.pushState(null, "", id ? "/accion?caso=" + id : "/accion");
+      window.history.pushState(null, "", actionUrl(code, id));
       setSelected(id);
     }
     if (!id) {
@@ -192,8 +222,9 @@ export default function ActionExplorer({ data, initial, children }: {
         panel.current.scrollIntoView({ block: "start" });
     });
   }
-  function changeFilter() {
-    if (selected) window.history.replaceState(null, "", "/accion");
+  function changeFilter(nextCode = code) {
+    if (selected || nextCode !== code) window.history.replaceState(null, "", actionUrl(nextCode));
+    setCode(nextCode);
     setSelected(undefined);
     setStreet(false);
     if (list.current) list.current.scrollTop = 0;
@@ -212,14 +243,14 @@ export default function ActionExplorer({ data, initial, children }: {
     <details className={styles.method}>
       <summary><CircleHelp size={15} /> Cómo se detectan los casos</summary>
       <p>Atlas agrupa los reclamos ingresados o en proceso del Sistema Único de Respuesta (SUR) por motivo y parada STM más cercana, a un máximo de 40 metros. Se necesitan al menos dos fechas de ingreso distintas en los tres meses del corte. La ubicación es la de la parada y no demuestra que el problema afecte al transporte o siga presente.</p>
-      <p>El estado del caso refleja el seguimiento de Atlas. Solo una comprobación publicada permite marcarlo como resuelto. Las explicaciones usan plantillas revisadas de {data.model} con conteos del SUR. <a href="/fuentes#accion">Consultar fuentes</a></p>
+      <p>El estado del caso refleja el seguimiento de Atlas. Solo una comprobación publicada permite marcarlo como resuelto. Las explicaciones usan una plantilla local para alumbrado y plantillas revisadas de {data.model} para los demás motivos. <a href="/fuentes#accion">Consultar fuentes</a></p>
     </details>
     <div className={styles.grid} data-open={!!open}>
       <aside className={styles.sidebar}>
         <div className={styles.filters}>
           <div className={styles.listTitle}><h2 aria-live="polite">{results.length} {results.length === 1 ? "caso" : "casos"}</h2>
-            {scope.length !== data.cases.length && <button onClick={() => { changeFilter(); reset(); setArchive(!archive); }}>{archive ? "Ver actuales" : "Ver archivo"}</button>}
-            {(code || status || search) && <button onClick={() => { reset(); changeFilter(); }}>Limpiar</button>}
+            {scope.length !== data.cases.length && <button onClick={() => { reset(); setArchive(!archive); }}>{archive ? "Ver actuales" : "Ver archivo"}</button>}
+            {(code || status || search) && <button onClick={reset}>Limpiar</button>}
           </div>
           <div className={styles.search}>
             <Search size={17} />
@@ -228,7 +259,7 @@ export default function ActionExplorer({ data, initial, children }: {
             {search && <button aria-label="Borrar búsqueda" onClick={() => { setSearch(""); changeFilter(); }}><X size={15}/></button>}
           </div>
           <div className={styles.selects}>
-            <select aria-label="Motivo" value={code} onChange={e => { setCode(e.target.value); changeFilter(); }}>
+            <select aria-label="Motivo" autoComplete="off" value={code} onChange={e => changeFilter(e.target.value)}>
               <option value="">Todos los motivos</option>
               {Object.entries(data.totals).map(([k,t]) => <option key={k} value={k}>{t.label} ({scope.filter(c => c.code === k).length})</option>)}
             </select>
@@ -252,7 +283,7 @@ export default function ActionExplorer({ data, initial, children }: {
       </aside>
       {!current ? <div className={styles.empty}>
         <Search size={28} /><h2>Sin coincidencias</h2><p>Probá con otra calle, motivo o estado.</p>
-        <button onClick={() => { reset(); changeFilter(); }}>Quitar filtros</button>
+        <button onClick={reset}>Quitar filtros</button>
       </div> : <div className={styles.panel} ref={panel}>
         <button className={styles.back} onClick={() => select()}><ArrowLeft size={16} /> Volver a los casos</button>
         <div className={styles.map} role="region" aria-label="Mapa de casos">
@@ -262,18 +293,13 @@ export default function ActionExplorer({ data, initial, children }: {
           {street ? <Street item={current} /> : <>
             <svg viewBox="0 0 800 430" className={styles.chart} aria-hidden="true">
               <g fill="var(--paper)" stroke="var(--line-strong)" strokeWidth="1.25">{children}</g>
-              <g className={styles.labels}>
-                <text x="113" y="106">PASO DE LA ARENA</text><text x="458" y="137">CASAVALLE</text>
-                <text x="258" y="315">CERRO</text><text x="591" y="316">MALVÍN</text>
-                <text x="437" y="403">Río de la Plata</text>
-              </g>
             </svg>
             <Markers key={[search, code, status, archive].join("/")} cases={results} data={data} current={current}
               onPick={id => { returnRow.current = null; select(id); }} />
           </>}
         </div>
         {!street && <div className={styles.key} aria-label="Motivos del mapa">
-          {Object.entries(legend).map(([id, label]) => <span key={id} data-code={id}>{label}</span>)}
+          {Object.entries(legend).filter(([id]) => !code || id === code).map(([id, label]) => <span key={id} data-code={id}>{label}</span>)}
         </div>}
         <CaseInfo key={current.id} data={data} item={current} />
       </div>}

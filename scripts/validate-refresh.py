@@ -50,14 +50,19 @@ def compare(previous_path, previous_facts_path):
     results.extend(["", "| Comparación | Tasas entre barrios anterior → nueva | Tasas de los 12 meses previos | Montevideo anterior → nueva |", "| --- | ---: | ---: | ---: |"])
     for item in facts["comparisons"]:
         spatial = display(item["cross"]["rho"])
-        time = display(item["monthly"]["series"]["general"]["rho"])
+        time = monthly_result(item)
         old = old_comparisons.get(item["id"])
         if old is not None:
             spatial = f"{display(old['cross']['rho'])} → {spatial}"
-            time = f"{display(old['monthly']['series']['general']['rho'])} → {time}"
+            if "monthly" in item or "monthly" in old:
+                time = f"{monthly_result(old)} → {time}"
         previous_window = display(item["cross"].get("previous", {}).get("rho"))
         results.append(f"| {item['question']} | {spatial} | {previous_window} | {time} |")
     return "\n".join(results) + "\n"
+
+
+def monthly_result(item):
+    return display(item["monthly"]["series"]["general"]["rho"]) if "monthly" in item else "Solo barrios"
 
 
 def display(value):
