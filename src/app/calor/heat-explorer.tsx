@@ -5,30 +5,32 @@ import type { FeatureCollection } from "geojson";
 import { InvestmentControls, InvestmentGuide, investmentUrl } from "./investment-controls";
 import { type FirstSite, factors, investmentFile, servicePoints, serviceInventory, trendPeriods, windows, type Urban } from "@/lib/urban";
 import { Factors, serviceLabels, UrbanDetails, UrbanSummary } from "./urban-details";
-import { Car, HeartCrack, ReceiptText, MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
+import { BrickWall, Car, HeartCrack, ReceiptText, MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
   MapPin, Moon, Route, GraduationCap, Hospital, Trees, Baby, Recycle, TrendingUp, MessageSquare, Signpost, Pause, Play, Shield, Trash2, Users, X } from "lucide-react";
 import { MONTHS, normalizeName, type Neighborhoods } from "@/lib/data";
 import { isLighting } from "@/lib/lighting";
 import { isReport, isSecurity, reportKeys } from "@/lib/security";
 import { isTraffic, trafficOption, trafficOptions } from "@/lib/traffic";
+import { isSidewalkState, sidewalkStates } from "@/lib/sidewalks";
+import { SidewalkDetails } from "./sidewalk-details";
 import { lowerBound, heatReports, days, frequencyZones, heatFiles, heatGroups, heatKeys, heatLabels, heatView, nightHours, radii,
   type HeatData, type HeatFilters, type HeatKey, type DisplayRow, type HeatView } from "@/lib/heatmaps";
 import HeatMap, { busRamp, heatColors } from "./heat-map";
 import styles from "./heat.module.css";
 
 const icons = {
-  siniestros: Car, multas: ReceiptText, fallecidos: HeartCrack,
+  veredas: BrickWall, siniestros: Car, multas: ReceiptText, fallecidos: HeartCrack,
   microzonas: MapPinned, "alumbrado-100m": Grid3X3,
   arrebatos: Hand, "rapinas-peatones": PersonStanding, "rapinas-motociclistas": Motorbike, homicidios: ShieldAlert, alumbrado: Lightbulb,
   tendencias: ChartNoAxesCombined, brechas: Layers, transporte: BusFront, caminata: Footprints, inversion: MapPinPlus, nocturno: Moon, lineas: Route, paradas: Signpost, educacion: GraduationCap, salud: Hospital, caif: Baby,
   espacios: Trees, reciclaje: Recycle, cambio: TrendingUp, reclamos: MessageSquare, frecuencia: Bus, suelo: Grid2X2, servicios: MapPin, delitos: Shield, recoleccion: Trash2, poblacion: Users };
 const number = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 2 });
-const displayValue = (row: DisplayRow) => row.valor === null ? row.rango.join("–") : number.format(row.valor);
+const displayValue = (row: DisplayRow) => row.estado ? sidewalkStates[row.estado] : row.valor === null ? row.rango.join("–") : number.format(row.valor);
 const hour = (value: number) => String(value).padStart(2, "0") + ":00";
 const month = (value: string) => MONTHS[Number(value.slice(5)) - 1] + " " + value.slice(0, 4);
 // One plain name for what each map counts, so lists and footers use the same word.
 const rowNoun = (key: HeatKey, zones: boolean) => key === "recoleccion" ? "contenedores" : key === "frecuencia" ? "paradas"
-  : key === "microzonas" ? "microzonas" : key === "alumbrado-100m" ? "cuadros"
+  : key === "veredas" ? "veredas" : key === "microzonas" ? "microzonas" : key === "alumbrado-100m" ? "cuadros"
   : key === "homicidios" ? "seccionales" : isSecurity(key) || isLighting(key) || ["fallecidos", "cambio", "poblacion", "reclamos", "delitos", "tendencias"].includes(key) ? "barrios" : zones ? "zonas" : "cuadrados";
 
 function useFile<T>(path?: string) {
@@ -48,6 +50,7 @@ function useFile<T>(path?: string) {
 
 function controlsFromUrl(raw: Record<string, string>, data: HeatData, key: HeatKey): HeatFilters {
   if (isTraffic(key)) return { indicador: trafficOption(key, raw.indicador) };
+  if (key === "veredas") return { indicador: isSidewalkState(raw.indicador) ? raw.indicador : "todas" };
   if (key === "alumbrado-100m") return { indicador: raw.indicador === "meses" ? "meses" : "reclamos" };
   if (key === "microzonas") return { indicador: isReport(raw.indicador) ? raw.indicador : "todos",
     franja: raw.franja === "noche" ? "noche" : "todo" };
@@ -107,15 +110,16 @@ function Legend({ view, proposal }: { view: HeatView; proposal?: DisplayRow }) {
   return <div className={styles.legend}>
     <strong>{view.escala === "inversion" ? view.filtros.orden === "tiempo" ? "Minutos ahorrados en total" :
       view.filtros.orden === "mejora" ? "Personas que ahorrarían " + view.filtros.ahorro + " min o más" : "Personas que se sumarían" : view.unidad}</strong>
-    <div>{view.cortes.map((value, i) => <span key={value} style={{ borderColor: ramp[i] }}>
-      {view.escala === "tendencias" ? trend[i] : view.escala === "cambio" ? changes[i] : view.escala === "inversion" && value >= 1000 ? value / 1000 + " mil" : number.format(value)}
-      {i === view.cortes.length - 1 && !["noche", "cambio", "tendencias", "brechas", "caminata"].includes(view.escala ?? "") && (!view.filtros.radio || view.escala === "lineas") && "+"}
+    <div>{view.cortes.map((value, i) => <span key={value} style={{ borderColor: ramp[i], ...(view.escala === "veredas" && { flex: "1 1 auto" }) }}>
+      {view.escala === "veredas" ? Object.values(sidewalkStates)[i] : view.escala === "tendencias" ? trend[i] : view.escala === "cambio" ? changes[i] : view.escala === "inversion" && value >= 1000 ? value / 1000 + " mil" : number.format(value)}
+      {i === view.cortes.length - 1 && !["veredas", "noche", "cambio", "tendencias", "brechas", "caminata"].includes(view.escala ?? "") && (!view.filtros.radio || view.escala === "lineas") && "+"}
     </span>)}</div>
     {view.escala && view.escala !== "inversion" && <p className={styles.hint}>{{
       tendencias: "Verde: menos reclamos que en los mismos meses del año anterior. Rojo: más reclamos.",
       transporte: "Rojo: pocos ómnibus cerca. Verde: muchos ómnibus. Tocá una zona para compararla con el lunes a las 8.",
       brechas: "Rojo: faltan más servicios. Cada servicio que elegiste cuenta uno. Tocá una zona para ver qué le falta.",
       caminata: "Verde: más servicios cerca. Tocá una zona para ver cuántos minutos hay a pie hasta cada uno.",
+      veredas: "Acercá el mapa y tocá una vereda para ver qué problemas tiene.",
       cambio: "Naranja: el barrio perdió gente. Azul: el barrio ganó gente.",
       noche: "Cada cuadrado muestra en cuántas de las 7 horas pasa al menos un ómnibus.",
       distancia: "Más oscuro es más lejos. Tocá un cuadrado para ver cuál es el más cercano.",
@@ -128,15 +132,15 @@ function Legend({ view, proposal }: { view: HeatView; proposal?: DisplayRow }) {
 function RecordList({ view, noun, choose }: { view: HeatView; noun: string; choose: (row: DisplayRow) => void }) {
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(50);
-  const rows = useMemo(() => view.filas.filter(r => normalizeName([r.nombre, r.calle, r.id, r.cercano?.name].join(" ")).includes(normalizeName(filter)))
-    .sort((a, b) => view.escala === "inversion" ? 0 : (view.escala === "transporte" ? lowerBound(a) - lowerBound(b) : lowerBound(b) - lowerBound(a)) || (b.poblacion ?? 0) - (a.poblacion ?? 0)), [view, filter]);
+  const rows = useMemo(() => view.filas.filter(r => normalizeName([r.nombre, r.vereda && r.barrio, r.calle, r.id, r.cercano?.name].join(" ")).includes(normalizeName(filter)))
+    .sort((a, b) => view.escala === "inversion" ? 0 : (view.escala === "transporte" || view.escala === "veredas" ? lowerBound(a) - lowerBound(b) : lowerBound(b) - lowerBound(a)) || (b.poblacion ?? 0) - (a.poblacion ?? 0)), [view, filter]);
   return <section className={styles.records}>
     <input aria-label="Buscar en la lista" placeholder="Buscar por nombre o código" value={filter}
       onChange={e => { setFilter(e.target.value); setLimit(50); }} />
     <p>{number.format(rows.length)} {view.escala === "inversion" ? "lugares posibles" : noun} · {view.unidad}
       {view.escala === "inversion" && <>. Cada fila es una opción distinta. No sumes los resultados de varias filas.</>}</p>
     {rows.slice(0, limit).map(row => <button key={row.id} onClick={() => choose(row)}>
-      <span>{row.puesto && "#" + number.format(row.puesto) + " · "}{row.nombre} <small>{row.calle} {row.id}</small>
+      <span>{row.puesto && "#" + number.format(row.puesto) + " · "}{row.nombre} <small>{row.vereda && row.barrio + " ·"} {row.calle} {row.id}</small>
         {!!row.puesto && row.puesto <= 10 && row.sensibilidad?.filter(s => s.puesto > 10).map(s =>
           <small key={s.minutos} className={styles.unstable}>Con {s.minutos} min baja al puesto {number.format(s.puesto)}</small>)}
         {view.filtros.orden === "acceso" && row.nuevaCoberturaAlternativa !== undefined && <small>Con {view.filtros.modelo === "primaria" ? "toda ASSE" : "solo primer nivel"} se sumarían {number.format(row.nuevaCoberturaAlternativa)}</small>}
@@ -288,9 +292,10 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
               </button>)}
             </div>
           </> : key === "cambio" ? <><strong>{lowerBound(row) > 0 && "+"}{displayValue(row)} %</strong> entre 2011 y 2023</>
+            : row.vereda ? <SidewalkDetails row={row}/>
             : row.comparacion ? <><strong>{lowerBound(row) > 0 && "+"}{displayValue(row)}</strong> reclamos</>
             : <><strong>{displayValue(row)}</strong> {key === "frecuencia" ? "ómnibus en esta hora" : view.unidad}</>}
-          {row.valor !== null && <UrbanDetails row={row} view={view}/>}
+          {row.valor !== null && !row.vereda && <UrbanDetails row={row} view={view}/>}
           {row.seccionales && <p>Seccionales incluidas · {row.seccionales.join(", ")}<br/>{number.format(row.superficieKm2!)} km²</p>}
           {row.reclamos !== undefined ? <p>{number.format(row.reclamos)} reclamos en total.</p> :
             row.mesesConReclamos !== undefined && <p>Hubo reclamos en {row.mesesConReclamos} de los 12 meses.</p>}
@@ -330,6 +335,11 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           <button aria-pressed={filters.indicador === "reclamos"} onClick={() => change({ indicador: "reclamos" })}>Reclamos</button>
           <button aria-pressed={filters.indicador === "meses"} onClick={() => change({ indicador: "meses" })}>Meses con reclamos</button>
         </>}
+        {key === "veredas" && <select aria-label="Estado de la vereda" value={filters.indicador}
+          onChange={e => { select(null); change({ indicador: e.target.value }); }}>
+          <option value="todas">Todas las veredas</option>
+          {Object.entries(sidewalkStates).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>}
         {isTraffic(key) && Object.entries(trafficOptions[key]).map(([id, label]) =>
           <button key={id} aria-pressed={filters.indicador === id} onClick={() => change({ indicador: id })}>{label}</button>)}
         {filters.franja && <>
@@ -365,7 +375,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           onClick={() => change({ radio: r })}>{r} m</button>)}</>}
         {key === "poblacion" && <>Censo {[2011, 2023].map(y => <button key={y} aria-pressed={filters.anio === y}
           onClick={() => change({ anio: y })}>{y}</button>)}</>}
-        {key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
+        {key !== "veredas" && key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
       </div>}
       {view && !investment && <details className={styles.mobileAbout}><summary>Cómo se calcula · {view.fecha}</summary>
         <p>{mapView?.detalle}</p>{needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>

@@ -15,6 +15,7 @@ export const busRamp = ["transparent", "#9cddd8", "#50bcca", "#178cc3", "#2458b7
 const deficit = ["#19847e", "#69b9a2", "#acd9b3", "#f7e6ac", "#f6ac61", "#e46841", "#a41d43"];
 export function heatColors(view?: HeatView) {
   if (view?.escala === "brechas") return view.cortes.map((_, i) => deficit[Math.round(i * 6 / (view.cortes.length - 1))]);
+  if (view?.escala === "veredas") return ["#5d2a7a", "#c2489a", "#d5281f", "#f0a02e", "#2b9c86"];
   if (view?.escala === "tendencias") return deficit;
   if (view?.escala === "transporte" || view?.escala === "caminata") return [...deficit].reverse();
   if (view?.escala === "inversion") return ["#dfe5ec", "#b9e2dd", "#70c6bc", "#229da9", "#1e70ab", "#40459e", "#421665"];
@@ -61,13 +62,16 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     map.addLayer({ id: "borders", source: "areas", type: "line", paint: {
       "line-color": "#273c5c", "line-width": 0.7, "line-opacity": 0.42,
     } }, label);
+    map.addLayer({ id: "paths", source: "values", type: "line", filter: ["all", ["==", ["geometry-type"], "LineString"], ["has", "key"]],
+      layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["get", "color"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.9, 13, 2, 15, 4, 18, 9] } }, label);
     map.addLayer({ id: "points", source: "values", type: "circle", filter: ["==", ["geometry-type"], "Point"],
       layout: { "circle-sort-key": ["get", "value"] }, paint: {
         "circle-color": ["get", "color"], "circle-opacity": ["case", ["==", ["get", "value"], 0], 0.65, 0.93],
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.2, 12, 4.5, 15, 8],
         "circle-blur": ["interpolate", ["linear"], ["zoom"], 9, 0.45, 14, 0.04],
       } }, label);
-    map.addLayer({ id: "distance", source: "values", type: "line", filter: ["==", ["geometry-type"], "LineString"],
+    map.addLayer({ id: "distance", source: "values", type: "line", filter: ["all", ["==", ["geometry-type"], "LineString"], ["!", ["has", "key"]]],
       paint: { "line-color": "#10234a", "line-dasharray": [2, 1], "line-width": 2 } });
     if (map.getStyle().glyphs) {
       // A microzone may have many disconnected fragments. Label its largest part once.
@@ -84,6 +88,9 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     }
     map.addLayer({ id: "selected-area", source: "values", type: "line",
       filter: ["==", ["get", "key"], ""], paint: { "line-color": "#10234a", "line-width": 3 } });
+    map.addLayer({ id: "selected-path", source: "values", type: "line", layout: { "line-cap": "round" },
+      filter: ["==", ["get", "key"], ""], paint: { "line-color": "#10234a", "line-width": 3,
+        "line-gap-width": ["interpolate", ["linear"], ["zoom"], 10, 1, 13, 3, 15, 5, 18, 10] } });
     map.addLayer({ id: "selected-point", source: "values", type: "circle",
       filter: ["==", ["get", "key"], ""], paint: { "circle-radius": 10, "circle-color": "transparent",
         "circle-stroke-width": 3, "circle-stroke-color": "#10234a" } });
@@ -106,7 +113,10 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     map.addLayer({ id: "candidate", source: "site", type: "circle",
       paint: { "circle-color": "#ffb322", "circle-radius": 6, "circle-stroke-width": 2, "circle-stroke-color": "#10234a" } });
     const click = (event: MapMouseEvent) => {
-      const hit = map.queryRenderedFeatures(event.point, { layers: ["points", "surface"] })[0];
+      const { x, y } = event.point;
+      // A line is too thin for a finger, so accept a tap close to it.
+      const hit = map.queryRenderedFeatures(event.point, { layers: ["points", "surface"] })[0]
+        ?? map.queryRenderedFeatures([[x - 6, y - 6], [x + 6, y + 6]], { layers: ["paths"] })[0];
       onSelect(hit?.properties.key ?? null);
     };
     map.on("click", click);
@@ -114,7 +124,7 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
       map.off("click", click);
       // The parent can dispose the style first when switching boundary files.
       if (!map.getLayer("existing-points")) return;
-      for (const id of ["candidate", "first-site", "existing-points", "district-labels", "distance", "selected-area", "selected-point", "points", "borders", "surface", "landmass"]) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of ["candidate", "first-site", "existing-points", "district-labels", "distance", "selected-area", "selected-path", "selected-point", "points", "paths", "borders", "surface", "landmass"]) if (map.getLayer(id)) map.removeLayer(id);
       if (map.hasImage("existing-icon")) map.removeImage("existing-icon");
       for (const id of ["first", "site", "existing", "values", "areas", "zone-labels"]) if (map.getSource(id)) map.removeSource(id);
     };
@@ -138,7 +148,7 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
     if (view) for (const row of view.filas) {
       if (zones && !row.valor && row.id !== selected) continue;
       const geometry: Geometry | undefined = row.coordenadas ? { type: "Point", coordinates: row.coordenadas }
-        : row.esquinas ? { type: "Polygon", coordinates: [[...row.esquinas, row.esquinas[0]]] } : polygons.get(row.id);
+        : row.esquinas ? { type: "Polygon", coordinates: [[...row.esquinas, row.esquinas[0]]] } : row.trazo ?? polygons.get(row.id);
       if (!geometry) continue;
       const color = proposal ? "#cdd6df" : colors[view.cortes.filter(c => lowerBound(row) >= c).length - 1];
       data.features.push({ type: "Feature", geometry, properties: { key: row.id, color, value: lowerBound(row) } });
@@ -224,7 +234,7 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
 
   useEffect(() => {
     if (!map || !isLoaded) return;
-    for (const [layer, type] of [["selected-area", "Polygon"], ["selected-point", "Point"]]) {
+    for (const [layer, type] of [["selected-area", "Polygon"], ["selected-point", "Point"], ["selected-path", "LineString"]]) {
       map.setFilter(layer, ["all", ["==", ["geometry-type"], type], ["==", ["get", "key"], selected ?? ""]]);
     }
   }, [map, isLoaded, selected]);
@@ -239,7 +249,7 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
       map.resize();
       map.easeTo({ offset: mobile ? [0, -map.getContainer().clientHeight * 0.25] : [0, 0],
         center: [center[0], center[1]], duration: mobile ? 0 : 350,
-        zoom: focus.sitio ? 13.5 : focus.centro || focus.coordenadas || focus.esquinas ? 15 : 12.5 });
+        zoom: focus.sitio ? 13.5 : focus.trazo ? 16.5 : focus.centro || focus.coordenadas || focus.esquinas ? 15 : 12.5 });
     }
   }, [map, isLoaded, focus, geo]);
   return null;

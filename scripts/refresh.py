@@ -46,6 +46,14 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("transito=failure\n")
+        try:
+            run("build-sidewalks.py", "--refresh")
+        except subprocess.CalledProcessError:
+            # The published survey stays, with its dates on screen. The other sources still refresh.
+            print("::warning title=Veredas::No se pudo revisar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("veredas=failure\n")
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
