@@ -39,6 +39,8 @@
 .controls select, .picker, .records input { padding: 9px; border-radius: 7px; background: var(--paper); border: 1px solid var(--line-strong); min-width: 0; max-width: 100%; }
 .controls select { max-width: min(290px, 100%); }
 .controls button { border-radius: 8px; justify-content: center; min-height: 38px; padding: 6px 12px; }
+.switch { display: flex; align-items: center; gap: 8px; min-height: 38px; cursor: pointer; }
+.switch input { width: 18px; height: 18px; accent-color: var(--brand); }
 .timeline { flex: 1 1 280px; display: flex; gap: 6px; align-items: center; }
 .timeline input { flex: 1; width: 0; min-width: 65px; cursor: pointer; accent-color: var(--brand); height: 32px; }
 .timeline output { font: 700 19px var(--display-font); min-width: 85px; text-align: right; font-variant-numeric: tabular-nums; }
@@ -95,7 +97,7 @@
 }
 .summary { font-size: 13px; margin-top: 9px; padding: 9px 10px; border-radius: 7px; color: var(--brand-deep); background: var(--tint); line-height: 1.4; }
 .facts p { display: flex; justify-content: space-between; gap: 5px; }
-.facts b { color: #09766c; }
+.facts b { color: #09766c; text-align: right; }
 .facts b[data-gap=true] { color: #ae2540; }
 .series { display: inline-block; margin-top: 8px; color: var(--brand); font-weight: 650; }
 .factors { position: relative; }

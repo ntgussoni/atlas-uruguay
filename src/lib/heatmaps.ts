@@ -74,7 +74,7 @@ type Collection = { features: { geometry: { coordinates: number[] }; properties:
 export type HeatData = Sidewalks | Traffic | Lighting | LightingGrid | Security | Frequency | Land | Access | Collection | ProfileData | Urban;
 export type HeatFilters = {
   franja?: "todo" | "noche";
-  edad?: Age; base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
+  edad?: Age; veredas?: boolean; base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
   meses?: 3 | 6 | 12; servicio?: Facility; factores?: typeof factors[number][]; vista?: "zonas" | "paradas" | "puntos" | "excluidos"; dia?: typeof days[number]; hora?: number; radio?: number; indicador?: string; mes?: string; anio?: number };
 export type HeatRow = UrbanRow & {
   estado?: SidewalkState; vereda?: Sidewalk; trazo?: LineString | MultiLineString;

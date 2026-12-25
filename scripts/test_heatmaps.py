@@ -108,6 +108,30 @@ class UrbanChecks(unittest.TestCase):
         self.assertEqual(existing, [1090])
         self.assertEqual(existing[0], proposed)
 
+    def test_sidewalk_metres_follow_the_shortest_route(self):
+        import urban
+        line = heat.shapely.LineString
+        lines = [line([(0, 0), (400, 0)]), line([(400, 0), (400, 200)]), line([(0, 0), (0, 900), (400, 900), (400, 200)])]
+        # Both sides of the first street, half of the second and all of the long detour.
+        survey = [(line([(0, 10), (400, 10)]), "aceptable"), (line([(0, -10), (400, -10)]), "sin-vereda"),
+                  (line([(410, 100), (410, 200)]), "regular"), (line([(-10, 100), (-10, 800)]), "inadecuada")]
+        shares = urban.surveyed_streets(lines, survey)
+        for share, expected in zip(shares[0], (1, 0, 0.5)):
+            self.assertAlmostEqual(share, expected, delta=0.02)
+        edges = {}
+        graph, offsets, _ = urban.network(lines, heat.shapely.points([(0, 0), (400, 200)]), edges)
+        distance, metres = urban.sidewalk_routes(graph, edges, [(0, 1)], shares)[0]
+        self.assertAlmostEqual(distance, 600)
+        for value, expected in zip(metres, (600, 500, 100, 200)):
+            self.assertAlmostEqual(value, expected, delta=10)
+
+    def test_sidewalk_metres_never_exceed_the_walk(self):
+        for zone in snapshot("urban.json")["zones"]:
+            for door, (street, surveyed, regular, poor) in zip(zone["doorMetres"] or [], zone["sidewalkMetres"] or []):
+                self.assertLessEqual(street, door + 1)
+                self.assertLessEqual(surveyed, street + 1)
+                self.assertLessEqual(regular + poor, surveyed + 1)
+
     def test_investment_sources_and_filters(self):
         data = snapshot("urban.json")
         self.assertEqual(list(data["sources"])[:6], data["categories"])

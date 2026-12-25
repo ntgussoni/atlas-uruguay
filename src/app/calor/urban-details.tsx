@@ -34,17 +34,18 @@ export function resultExplanation(row: HeatRow, filters: HeatFilters) {
 }
 
 export function UrbanSummary({ view }: { view: HeatView }) {
-  const { ciudad, residentesIncluidos, afectados, pierdenFrecuencia, alcance, foco } = view.cobertura as {
+  const { ciudad, residentesIncluidos, afectados, pierdenFrecuencia, alcance, foco, residentesSinRelevar } = view.cobertura as {
     ciudad?: Comparison; residentesIncluidos?: number; afectados?: number; pierdenFrecuencia?: number;
-    alcance?: Reach[]; foco?: number;
+    alcance?: Reach[]; foco?: number; residentesSinRelevar?: number;
   };
   if (ciudad) return <p className={styles.summary}>Montevideo: de {format(ciudad.anterior)} a {format(ciudad.actual)} reclamos <b>({change(ciudad.variacion)})</b></p>;
   if (!residentesIncluidos) return null;
   if (afectados === undefined) return null;
   if (alcance) {
     const { edad } = view.filtros;
-    const { servicio, personas, adultos } = alcance[foco!];
+    const { servicio, personas, adultos, sinVeredas } = alcance[foco!];
     const share = (n: number) => Math.round(100 * n / residentesIncluidos) + " %";
+    if (residentesSinRelevar !== undefined) return <p className={styles.summary}>{servicio} a 15 minutos o menos, al paso de {ages[edad!].nombre}: <b>{share(personas)}</b> contando las veredas, {share(sinVeredas)} sin contarlas. Sin color: falta relevar más de la mitad del recorrido. No contamos a las {format(residentesSinRelevar)} personas que viven ahí.</p>;
     return <p className={styles.summary}>{servicio} a 15 minutos o menos: <b>{share(personas)}</b> de las personas{edad !== "adultos" && <>, si todas caminaran como alguien de {ages[edad!].nombre}. Como alguien de {ages.adultos.nombre}: {share(adultos)}</>}. Censo 2023.</p>;
   }
   return <p className={styles.summary}>{view.escala === "transporte"
@@ -100,9 +101,10 @@ export function UrbanDetails({ row, view }: { row: HeatRow; view: HeatView }) {
       {row.minutos && <div className={styles.facts}>
         {view.filtros.factores?.includes("frecuencia") && <p><span>Ómnibus frecuente</span><b data-gap={row.salidas! < 6}>{row.salidas} por hora</b></p>}
         {Object.entries(row.minutos).map(([name, minutes]) => <p key={name}>
-          <span>{name}</span><b data-gap={minutes > 15}>{minutes} min</b>
+          <span>{name}</span><b data-gap={minutes > 15}>{minutes} min{!!row.minutosExtra?.[name] && <small> (+{row.minutosExtra[name]} por veredas)</small>}</b>
         </p>)}
       </div>}
+      {row.relevado !== undefined && <p>Veredas relevadas en {Math.round(100 * row.relevado)} % de los recorridos cercanos</p>}
       <p>{format(row.poblacion!)} personas · Censo 2023</p>
     </>}
     {!row.sitio && <small>Zona del censo {row.id}</small>}

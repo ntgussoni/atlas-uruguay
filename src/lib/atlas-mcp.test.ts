@@ -295,7 +295,7 @@ describe("public education, care and emergency-service inventories", () => {
 
 describe("heatmaps through a read-only MCP client", () => {
   const read = (file: string) => JSON.parse(readFileSync("public/data/" + file, "utf8"));
-  const request = (mapa: string, filters: Record<string, string | number> = {}) =>
+  const request = (mapa: string, filters: Record<string, string | number | boolean> = {}) =>
     client.callTool({ name: "consultar_calor", arguments: { mapa, limite: 1, ...filters } });
 
   it("discovers all heatmaps and retrieves the same rows via both tools", async () => {
@@ -444,6 +444,21 @@ describe("heatmaps through a read-only MCP client", () => {
       expect(view.cobertura.alcance[1]).toMatchObject({ personas: reach(15 * pace), adultos: reach(1200) });
     }
     expect((await request("brechas", { edad: "80" })).isError).toBe(true);
+    expect((await request("brechas", { veredas: true })).isError).toBe(true);
+    const extra = zones.flatMap(z => {
+      if (!z.population || !z.doorMetres) return [];
+      const near = z.sidewalkMetres!.filter((_, i) => z.doorMetres![i] <= 855);
+      const sum = (part: number) => near.reduce((n, route) => n + route[part], 0);
+      if (sum(0) && sum(1) / sum(0) < 0.5) return [];
+      return [{ id: z.id, population: z.population, metres: z.doorMetres.map((m, i) => m + 0.08 * z.sidewalkMetres![i][2] + 0.5 * z.sidewalkMetres![i][3]) }];
+    });
+    const surveyed = (await request("caminata", { edad: "80", veredas: true, limite: 5 })).structuredContent as {
+      total: number; filas: { id: string; valor: number }[]; cobertura: { residentesIncluidos: number; residentesSinRelevar: number; alcance: { personas: number }[] } };
+    expect(surveyed.total).toBe(extra.length);
+    expect(surveyed.filas.map(f => [f.id, f.valor])).toEqual(extra.slice(0, 5).map(z => [z.id, z.metres.filter(m => m <= 855).length]));
+    expect(surveyed.cobertura.alcance[1].personas).toBe(extra.reduce((n, z) => n + (z.metres[1] <= 855 ? z.population : 0), 0));
+    expect(surveyed.cobertura.residentesIncluidos + surveyed.cobertura.residentesSinRelevar)
+      .toBe(zones.reduce((n, z) => n + (z.doorMetres ? z.population : 0), 0));
     const gain = zone.nearby.map(i => zones[i]).filter(z => z.metres![1] > 1200);
     const simulated = await request("inversion", { servicio: "salud", modelo: "general", zona: zone.id });
     expect(simulated.structuredContent).toMatchObject({ filas: [{ id: zone.id, nuevasZonas: gain.map(z => z.id),
@@ -552,7 +567,7 @@ describe("heatmaps through a read-only MCP client", () => {
     const result = await request("inversion", { servicio: "bomberos", zona: site.id, minutos: 3, orden: "mejora", ahorro: 2 });
     expect(result.structuredContent).toMatchObject({ archivo: "/data/urban-drive.json", filtros: { modelo: "vehiculo" },
       cobertura: { metrosPorMinuto: 400, umbralMetros: 1200, ahorroMinimoMetros: 800 }, filas: [{ nuevoAcceso }] });
-    const invalid: Record<string, string | number>[] = [{ servicio: "bomberos", minutos: 6 }, { servicio: "caif", modelo: "vehiculo" },
+    const invalid: Record<string, string | number | boolean>[] = [{ servicio: "bomberos", minutos: 6 }, { servicio: "caif", modelo: "vehiculo" },
         { servicio: "policia", modelo: "domingo22" }, { servicio: "cargadores", ahorro: 0 }];
     for (const args of invalid) {
       expect((await request("inversion", args)).isError).toBe(true);
