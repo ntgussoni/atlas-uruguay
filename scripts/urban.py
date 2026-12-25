@@ -6,7 +6,7 @@ import json
 import math
 import os
 import subprocess
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +22,8 @@ INVERSE = Transformer.from_crs(32721, 4326, always_xy=True).transform
 OMIT = {"PROYECTADA", "CARRIL EXCLUSIVO", "NO ES EJE DE MONTEVIDEO"}
 LIMIT = 1200  # 15 minutes at 80 m/min
 SNAP = 200
+SURVEY_REACH = 25  # A surveyed sidewalk belongs to the street axis at most this far from it
+POOR = {"sin-vereda", "incompleta", "inadecuada"}
 EXTRA_SERVICES = {
     "policia": "police-stations", "bomberos": "fire-stations", "genero": "domestic-violence-units",
     "escuelas": "schools", "liceos": "high-schools", "utu": "utu", "docentes": "teacher-training",
@@ -102,16 +104,62 @@ def site_distances(graph, destinations, offsets, reachable, count):
     return [math.ceil(distances[i] + offsets[i]) if i in reachable else None for i in range(count)]
 
 
-def network(lines, points):
+def surveyed_streets(lines, sidewalks):
+    """Fraction of each street axis with a surveyed sidewalk, then with a regular one and with a poor one.
+
+    Both sides share the axis. Where both were surveyed the states are averaged.
+    """
+    tree = shapely.STRtree(lines)
+    metres = defaultdict(lambda: [0.0, 0.0, 0.0])
+    for line, state in sidewalks:
+        line = shapely.line_merge(line)
+        steps = max(1, int(line.length // 10))
+        samples = [line.interpolate((k + 0.5) / steps, normalized=True) for k in range(steps)]
+        near = Counter(tree.query_nearest(samples, max_distance=SURVEY_REACH, all_matches=False)[1].tolist())
+        for j, count in near.items():
+            if count < steps / 4:  # The end of a sidewalk at a corner says nothing about the cross street.
+                continue
+            row = metres[j]
+            row[0] += line.length * count / steps
+            row[1] += line.length * count / steps * (state == "regular")
+            row[2] += line.length * count / steps * (state in POOR)
+    shares = {}
+    for j, (total, regular, poor) in metres.items():
+        covered = min(1, total / lines[j].length)
+        shares[j] = (covered, covered * regular / total, covered * poor / total)
+    return shares
+
+
+def sidewalk_routes(graph, edges, starts, shares):
+    """Shortest routes with their street metres: total, surveyed, regular and poor sidewalk."""
+    queue = [(distance, node, (0.0,) * 4) for distance, node in starts]
+    heapq.heapify(queue)
+    done = {}
+    while queue:
+        distance, node, totals = heapq.heappop(queue)
+        if node in done:
+            continue
+        done[node] = (distance, totals)
+        for other, cost in graph[node]:
+            if other not in done:
+                parts = (1, *shares.get(edges[node, other][1], (0, 0, 0)))
+                heapq.heappush(queue, (distance + cost, other, tuple(t + cost * s for t, s in zip(totals, parts))))
+    return done
+
+
+def network(lines, points, edges=None):
     # Split each axis at the projected origins and destinations. Join only shared
     # endpoints, so a crossing drawn over another street need not be a junction.
     graph, splits, ends = defaultdict(list), defaultdict(list), {}
     def endpoint(point):
         key = tuple(round(v, 1) for v in point)
         return ends.setdefault(key, len(points) + len(ends))
-    def connect(a, b, cost):
+    def connect(a, b, cost, street):
         graph[a].append((b, cost))
         graph[b].append((a, cost))
+        # Which street joins two nodes. Of two parallel ones, the shorter.
+        if edges is not None and ((a, b) not in edges or cost < edges[a, b][0]):
+            edges[a, b] = edges[b, a] = (cost, street)
     tree = shapely.STRtree(lines)
     indices = tree.nearest(points)
     nearest = tree.geometries.take(indices)
@@ -123,9 +171,9 @@ def network(lines, points):
     for j, line in enumerate(lines):
         prev, pos = endpoint(line.coords[0]), 0
         for dist, node in sorted(splits[j]):
-            connect(prev, node, dist - pos)
+            connect(prev, node, dist - pos, j)
             prev, pos = node, dist
-        connect(prev, endpoint(line.coords[-1]), line.length - pos)
+        connect(prev, endpoint(line.coords[-1]), line.length - pos, j)
     return graph, offsets, shapely.line_interpolate_point(nearest, along)
 
 
@@ -177,7 +225,13 @@ def build(root, drive=False):
     else:
         roads["features"] = [f for f in roads["features"] if f["properties"]["type"] != "RUTA NACIONAL"]
     lines = projected(roads)
-    graph, offsets, projections = network(lines, points)
+    edges = {}
+    graph, offsets, projections = network(lines, points, edges)
+    shares, survey = {}, None
+    if not drive:
+        survey = load("veredas.geojson")
+        states = [f for f in survey["features"] if f["properties"]["estado"]]
+        shares = surveyed_streets(lines, zip(projected({"features": states}), [f["properties"]["estado"] for f in states]))
     street_ids = shapely.STRtree(lines).nearest(centers)
     # Keep the destination connector for door-to-door walking only. Include zones
     # on the main component, avoiding false gaps in disconnected street data.
@@ -186,7 +240,7 @@ def build(root, drive=False):
     if sum(i in main for i in range(n)) < n * 0.9:
         raise ValueError("Disconnected street network")
     reachable = {i for i in range(n) if i in main}
-    walks, doors, matched, missing = [], [], {}, {}
+    walks, doors, sidewalks, matched, missing = [], [], [], {}, {}
     inventory = defaultdict(list)
     for i, place in enumerate(places, n):
         if i in main:
@@ -218,8 +272,9 @@ def build(root, drive=False):
             raise ValueError("Missing destinations")
         walks.append(site_distances(graph, [i for _, i in starts], offsets, reachable, n))
         if category in access["categories"]:
-            distances = dict(routes(graph, starts))
-            doors.append([math.ceil(distances[i] + offsets[i]) if i in reachable else None for i in range(n)])
+            found = sidewalk_routes(graph, edges, starts, shares)
+            doors.append([math.ceil(found[i][0] + offsets[i]) if i in reachable else None for i in range(n)])
+            sidewalks.append([[round(v) for v in found[i][1]] if i in reachable else None for i in range(n)])
     if not drive:
         stops = timetable["stops"]
         i, j = shapely.STRtree(shapely.points([PROJECT(*s["coordinates"]) for s in stops])).query(
@@ -246,7 +301,8 @@ def build(root, drive=False):
                      "metres": [w[k] for w in walks] if k in reachable else None,
                      "site": [round(v, 7) for v in INVERSE(projections[k].x, projections[k].y)] if k in reachable else None,
                      "nearby": nearby, **({"roadMetres": walk_metres} if drive else
-                     {"walkMetres": walk_metres, "doorMetres": [w[k] for w in doors] if k in reachable else None, "departures": departures[k].tolist()})})
+                     {"walkMetres": walk_metres, "doorMetres": [w[k] for w in doors] if k in reachable else None,
+                     "sidewalkMetres": [w[k] for w in sidewalks] if k in reachable else None, "departures": departures[k].tolist()})})
     schedule = {} if drive else {k: timetable[k] for k in ("feed", "compiledAt", "calendar")}
     # Change the snapshot revision when either routing or scoring changes.
     method = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
@@ -254,6 +310,7 @@ def build(root, drive=False):
     revision = hashlib.sha256(json.dumps([inputs, drive, method], sort_keys=True).encode()).hexdigest()[:12]
     return {"inputs": inputs, "method": method, "revision": revision, "unmatched": missing, "dates": dates, "inventory": inventory, "sources": categories,
             "variants": variants, "maxMetres": limit, "network": "vehiculo" if drive else "general", **schedule,
+            **({} if drive else {"sidewalks": {k: survey[k] for k in ("desde", "hasta", "total")}}),
             "streets": roads["fetchedAt"], "census": zones["fetchedAt"], "matched": matched,
             "categories": list(access["categories"]), "zones": rows}
 

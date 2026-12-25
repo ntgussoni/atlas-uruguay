@@ -353,8 +353,11 @@ def main():
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), [*parents, "stm-gtfs"]),
         ("caminata", "Servicios a 15 minutos a pie", "urban.json", "Cuántos tipos de servicio quedan a 15 minutos a pie o menos desde cada zona con personas. Podés elegir la edad, que cambia el paso: "
          "71 metros por minuto de 5 a 10 años, 80 de 20 a 59, 75 de 60 a 79 y 57 desde los 80. Son promedios de personas sanas en terreno llano "
-         "(Voss y otros, 2020, para niños; Bohannon y Andrews, 2011, para el resto). No sabemos cuántas personas de cada edad viven en cada zona." + walking.replace("Caminando, 15 minutos son 1.200 m. ", ""),
-         None, urban["streets"][:10], parents),
+         "(Voss y otros, 2020, para niños; Bohannon y Andrews, 2011, para el resto). No sabemos cuántas personas de cada edad viven en cada zona. "
+         "También podés contar el estado de las veredas relevadas: suma 3 % de tiempo en las regulares hasta los 59 años y 8 % desde los 60, según mediciones en piso desparejo, "
+         "y 50 % donde faltan, están incompletas o no se pueden transitar. Ese 50 % es un supuesto, tomado de un estudio con GPS en Toronto sobre qué calles prefiere la gente. "
+         "Las zonas con menos de la mitad del recorrido relevado quedan fuera de esa vista." + walking.replace("Caminando, 15 minutos son 1.200 m. ", "").replace("No revisamos veredas, cruces", "No revisamos cruces"),
+         None, urban["streets"][:10], [*parents, "veredas"]),
         ("inversion", "Dónde sumar un servicio", "urban.json",
          "Simula, zona por zona y con el Censo 2023, dónde convendría sumar un servicio nuevo. Podés elegir el tiempo máximo: de 1 a 15 minutos a pie (80 m por minuto) "
          "o de 1 a 5 minutos en vehículo (24 km/h, sin tránsito ni tiempo de salida, con todas las calles en ambos sentidos y sin calles peatonales). "

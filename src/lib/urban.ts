@@ -10,7 +10,9 @@ export const facilities = [...coreFacilities, "policia", "bomberos", "genero", "
 export type Facility = typeof facilities[number];
 export type Zone = {
   id: string; center: number[]; site: number[] | null; area: string; population: number;
-  doorMetres?: number[] | null; street: string | null; siteArea: string; offsetMetres: number;
+  doorMetres?: number[] | null;
+  // Per category, metres along the street route: total, surveyed, regular sidewalk, poor sidewalk.
+  sidewalkMetres?: number[][] | null; street: string | null; siteArea: string; offsetMetres: number;
   metres: number[] | null; departures: number[]; nearby: number[]; walkMetres: number[]; roadMetres?: number[];
 };
 export type Urban = {
@@ -19,6 +21,7 @@ export type Urban = {
   network: "general" | "vehiculo"; maxMetres: number; variants: Record<string, {index: number; ids: string[]}>;
   inventory: Record<string, [string, string, number, number][]>;
   sources: Record<string, string[]>;
+  sidewalks?: { desde: string; hasta: string; total: number };
   categories: string[]; zones: Zone[]; dates: Record<string, string>; feed: { validFrom: string; validThrough: string };
   streets: string; census: string; compiledAt: string; calendar: object[]; matched: Record<string, number[]>; inputs: object;
 };
@@ -33,7 +36,7 @@ export type UrbanRow = {
   nuevoAcceso?: number; mejora?: number; minutosPersona?: number; zonasDestacadas?: string[];
   conAccesoPrevio?: number; ahorroMenorUnMinuto?: number; ahorroDesdeUnMinuto?: number;
   minutosActuales?: number; fuente?: string; centro?: number[]; poblacion?: number; sitio?: number[]; nuevasZonas?: string[]; alcance?: number;
-  salidas?: number; lunes8?: number; faltantes?: string[]; minutos?: Record<string, number>;
+  salidas?: number; lunes8?: number; faltantes?: string[]; minutos?: Record<string, number>; minutosExtra?: Record<string, number>; relevado?: number;
   comparacion?: Comparison;
 };
 
@@ -45,14 +48,23 @@ export const paceSources = {
   ninos: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7388584",
 };
 export const ages = {
-  ninos: { nombre: "5 a 10 años", boton: "5 a 10", ritmo: 71, foco: 2, fuente: paceSources.ninos },
-  adultos: { nombre: "20 a 59 años", boton: "20 a 59", ritmo: 80, foco: 1, fuente: paceSources.adultos },
-  mayores: { nombre: "60 a 79 años", boton: "60 a 79", ritmo: 75, foco: 1, fuente: paceSources.adultos },
-  "80": { nombre: "80 años o más", boton: "80+", ritmo: 57, foco: 1, fuente: paceSources.adultos },
+  ninos: { nombre: "5 a 10 años", boton: "5 a 10", desparejo: 0.03, ritmo: 71, foco: 2, fuente: paceSources.ninos },
+  adultos: { nombre: "20 a 59 años", boton: "20 a 59", desparejo: 0.03, ritmo: 80, foco: 1, fuente: paceSources.adultos },
+  mayores: { nombre: "60 a 79 años", boton: "60 a 79", desparejo: 0.08, ritmo: 75, foco: 1, fuente: paceSources.adultos },
+  "80": { nombre: "80 años o más", boton: "80+", desparejo: 0.08, ritmo: 57, foco: 1, fuente: paceSources.adultos },
 } as const;
+// Extra walking time on surveyed sidewalks. `desparejo` is the measured slowdown on uneven ground: about 3 %
+// at ages 25–35 and 8 % over 70. A poor or missing sidewalk has no measured time: we borrow how much longer a
+// street feels without sidewalks on both sides (33 % shorter with them, so 1 / 0.67) in Toronto GPS walks.
+export const poorSidewalk = 0.5;
+export const minimumSurvey = 0.5;
+export const sidewalkSources = {
+  desparejo: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11195422",
+  mala: "https://uttri.utoronto.ca/research/student-theses/estimating-a-toronto-pedestrian-route/",
+};
 export type Age = keyof typeof ages;
 export const ageKeys = ["ninos", "adultos", "mayores", "80"] as const satisfies readonly Age[];
-export type Reach = { servicio: string; personas: number; adultos: number };
+export type Reach = { servicio: string; personas: number; adultos: number; sinVeredas: number };
 
 export function trendPeriods(report: ProfileReport, window: number) {
   return report.periods.slice(12 + window - 1);
@@ -294,15 +306,19 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
   const selected = query.factores ?? [...factors];
   const clock = { dia, hora };
   const edad = key === "caminata" ? query.edad ?? "adultos" : "adultos";
-  const { nombre, ritmo, foco } = ages[edad], limite = 15 * ritmo;
+  const { nombre, ritmo, foco, desparejo } = ages[edad], limite = 15 * ritmo;
+  const veredas = key === "caminata" && !!query.veredas;
+  if (veredas && !data.sidewalks) throw new Error("Recorridos sin relevamiento de veredas");
   const views = {
     transporte: {
       unidad: "ómnibus por hora", filtros: clock, cortes: [0, 1, 2, 3, 6, 12, 24],
       detalle: "Para cada zona buscamos la parada con más ómnibus por hora a 400 m o menos, en línea recta. Sumamos todas las líneas y destinos de esa parada, según el horario previsto.",
     },
     caminata: {
-      unidad: "servicios a 15 min a pie", filtros: { edad }, cortes: [0, 1, 2, 3, 4, 5, 6],
-      detalle: `Contamos qué servicios quedan a 15 minutos a pie o menos, caminando por la calle. Para personas de ${nombre} suponemos ${ritmo} metros por minuto: 15 minutos son ${limite.toLocaleString("es-UY")} m. Es un promedio medido en personas sanas, en terreno llano. No revisamos veredas, cruces, subidas ni horarios.`,
+      unidad: "servicios a 15 min a pie", filtros: { edad, ...(veredas && { veredas }) }, cortes: [0, 1, 2, 3, 4, 5, 6],
+      detalle: `Contamos qué servicios quedan a 15 minutos a pie o menos, caminando por la calle. Para personas de ${nombre} suponemos ${ritmo} metros por minuto: 15 minutos son ${limite.toLocaleString("es-UY")} m. Es un promedio medido en personas sanas, en terreno llano. `
+        + (veredas ? `Sumamos tiempo según las veredas que la Intendencia relevó en ${data.sidewalks!.hasta.slice(0, 4)}: ${Math.round(desparejo * 100)} % más en las regulares, que es lo que se midió en piso desparejo. En las que faltan, están incompletas o no se pueden transitar sumamos ${poorSidewalk * 100} %. Ese número es un supuesto: sale de cuánto más larga se siente una calle sin veredas completas. Lo que no se relevó no suma tiempo. Si se relevó menos de la mitad del recorrido, la zona queda sin color. No revisamos cruces, subidas ni horarios.`
+          : "No revisamos veredas, cruces, subidas ni horarios."),
     },
     brechas: {
       unidad: "servicios que faltan", filtros: { ...clock, factores: selected },
@@ -312,11 +328,20 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
   };
   const filas: HeatRow[] = [];
   let poblacion = 0, afectados = 0, pierdenFrecuencia = 0;
-  const alcance: Reach[] = data.categories.map(servicio => ({ servicio, personas: 0, adultos: 0 }));
+  const alcance: Reach[] = data.categories.map(servicio => ({ servicio, personas: 0, adultos: 0, sinVeredas: 0 }));
+  let sinRelevar = 0;
   for (const zone of zones) {
     if (!zone.population) continue;
     if (key !== "transporte" && !zone.metres) continue;
     const row: HeatRow = { id: zone.id, nombre: zone.area, centro: zone.center, poblacion: zone.population, valor: 0 };
+    if (veredas) {
+      // Only services in reach before the penalty can change, so only their routes need the survey.
+      const near = zone.sidewalkMetres!.filter((_, i) => zone.doorMetres![i] <= limite);
+      const [street, surveyed] = [0, 1].map(part => near.reduce((n, route) => n + route[part], 0));
+      if (street) row.relevado = surveyed / street;
+      if (street && surveyed / street < minimumSurvey) { sinRelevar += zone.population; continue; }
+      row.minutosExtra = {};
+    }
     poblacion += zone.population;
     if (key === "transporte" || key === "brechas") {
       row.salidas = zone.departures[slot];
@@ -336,11 +361,15 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
         if (key === "brechas" && i === 0) {
           if (row.salidas! < 6) row.faltantes.push(factorLabels[0]);
         } else {
-          const metres = zone.doorMetres![i];
+          const door = zone.doorMetres![i];
+          const [, , uneven, poor] = veredas ? zone.sidewalkMetres![i] : [0, 0, 0, 0];
+          const metres = door + desparejo * uneven + poorSidewalk * poor;
+          if (row.minutosExtra) row.minutosExtra[label] = Math.ceil(metres / ritmo) - Math.ceil(door / ritmo);
+          if (door <= limite) alcance[i].sinVeredas += zone.population;
           row.minutos[label] = Math.ceil(metres / ritmo);
           if (metres > limite) row.faltantes.push(label);
           else alcance[i].personas += zone.population;
-          if (metres <= 15 * ages.adultos.ritmo) alcance[i].adultos += zone.population;
+          if (door <= 15 * ages.adultos.ritmo) alcance[i].adultos += zone.population;
         }
       }
       row.valor = key === "caminata" ? data.categories.length - row.faltantes.length : row.faltantes.length;
@@ -354,6 +383,8 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
     cobertura: { ...metadata, censo: 2023, residentesEnZonas: zones.reduce((n, z) => n + z.population, 0),
       ...(key === "transporte" && { pierdenFrecuencia }),
       ...(key === "caminata" && { alcance, foco, metrosPorMinuto: ritmo, umbralMetros: limite, fuenteRitmo: ages[edad].fuente }),
+      ...(veredas && { residentesSinRelevar: sinRelevar, minimoRelevado: minimumSurvey, relevamiento: data.sidewalks,
+        recargo: { regular: desparejo, mala: poorSidewalk }, fuentesRecargo: sidewalkSources }),
       residentesIncluidos: poblacion, afectados,
       criterio: key === "transporte" ? "Menos de 3 salidas/h" : "Al menos una carencia",
       metodo: key === "transporte" ? "Punto interior por zona. Pierden frecuencia si pasan de 6 o más salidas el lunes a las 8 a menos de 3 en la hora elegida." : "Un punto interior por zona censal. Red principal de ejes viales, conexión recta de hasta 200 m por extremo. Velocidad de " + ritmo + " m/min. Sin ajuste a totales barriales ni verificación peatonal." } };

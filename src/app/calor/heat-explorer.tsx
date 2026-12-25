@@ -51,7 +51,7 @@ function useFile<T>(path?: string) {
 function controlsFromUrl(raw: Record<string, string>, data: HeatData, key: HeatKey): HeatFilters {
   if (isTraffic(key)) return { indicador: trafficOption(key, raw.indicador) };
   if (key === "veredas") return { indicador: isSidewalkState(raw.indicador) ? raw.indicador : "todas" };
-  if (key === "caminata") return { edad: ageKeys.find(id => id === raw.edad) };
+  if (key === "caminata") return { edad: ageKeys.find(id => id === raw.edad), veredas: raw.veredas === "true" };
   if (key === "alumbrado-100m") return { indicador: raw.indicador === "meses" ? "meses" : "reclamos" };
   if (key === "microzonas") return { indicador: isReport(raw.indicador) ? raw.indicador : "todos",
     franja: raw.franja === "noche" ? "noche" : "todo" };
@@ -342,7 +342,9 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           {Object.entries(sidewalkStates).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>}
         {filters.edad && <>Edad {ageKeys.map(id => <button key={id} aria-pressed={filters.edad === id}
-          onClick={() => change({ edad: id })}>{ages[id].boton}</button>)}</>}
+          onClick={() => change({ edad: id })}>{ages[id].boton}</button>)}
+          <label className={styles.switch}><input type="checkbox" role="switch" checked={!!filters.veredas}
+            onChange={e => change({ veredas: e.target.checked })}/> Contar el estado de las veredas</label></>}
         {isTraffic(key) && Object.entries(trafficOptions[key]).map(([id, label]) =>
           <button key={id} aria-pressed={filters.indicador === id} onClick={() => change({ indicador: id })}>{label}</button>)}
         {filters.franja && <>
