@@ -15,9 +15,10 @@ import {
   type Observation, type Release,
 } from "@/lib/facts";
 import ExplorerNav from "./explorer-nav";
+import SidewalkFactCards from "./sidewalk-facts";
 import TrafficFacts from "./traffic-facts";
 
-const topics = { ...factTopics, transito: "Tránsito" };
+const topics = { ...factTopics, transito: "Tránsito", veredas: "Veredas" };
 type Topic = keyof typeof topics;
 
 const dates = new Intl.DateTimeFormat("es-UY", {
@@ -73,8 +74,11 @@ export default function Facts() {
     window.history.replaceState(null, "", url);
   }
 
-  const comparisons = data && topic !== "transito" ? filterFacts(data, topic, scope) : [];
-  const showTraffic = topic === "transito" || (topic === "todos" && scope === "general");
+  // These two topics have their own cards and no neighborhood filter.
+  const comparisons = data && topic !== "transito" && topic !== "veredas" ? filterFacts(data, topic, scope) : [];
+  const everything = topic === "todos" && scope === "general";
+  const showTraffic = topic === "transito" || everything;
+  const showSidewalks = topic === "veredas" || everything;
   const scopeName =
     scope === "general"
       ? "Montevideo · 62 barrios"
@@ -92,7 +96,7 @@ export default function Facts() {
           </span>
           <h1>Hechos</h1>
           <p>
-            Explorá qué muestran los reclamos, las denuncias y los datos de tránsito en Montevideo.
+            Explorá qué muestran los reclamos, las denuncias y los datos de tránsito y veredas en Montevideo.
             Cada comparación explica qué esperamos encontrar, para qué sirve
             saberlo y hasta dónde llegan los datos.
           </p>
@@ -118,7 +122,7 @@ export default function Facts() {
                 </button>
               ))}
             </div>
-            {topic !== "transito" && <section
+            {topic !== "transito" && topic !== "veredas" && <section
               className="facts-scope"
               aria-label="Alcance de las comparaciones"
             >
@@ -145,7 +149,7 @@ export default function Facts() {
                 <ChevronDown size={16} aria-hidden="true" />
               </label>
               <div>
-                <strong aria-live="polite">{scopeName} · {comparisons.length} comparaciones{showTraffic && " más las de tránsito"}</strong>
+                <strong aria-live="polite">{scopeName} · {comparisons.length} comparaciones{showTraffic && " más las de tránsito y veredas"}</strong>
                 <p>
                   {topic === "noche"
                     ? "Solo entre barrios. Cruzamos todos los reclamos de alumbrado con denuncias de hechos ocurridos entre las 22:00 y las 04:59."
@@ -158,11 +162,11 @@ export default function Facts() {
                 )}
               </div>
             </section>}
-            <p className="facts-scale-key">
+            {topic !== "veredas" && <p className="facts-scale-key">
               El coeficiente va de <strong>−1 a +1</strong>. Cerca de +1, los
               valores tienden a ordenarse en el mismo sentido. Cerca de −1, en
               sentido opuesto. Cerca de 0, hay poca tendencia en ambos sentidos.
-            </p>
+            </p>}
             <div className="facts-list">
               {comparisons.map((item) => (
                 <FactCard
@@ -172,9 +176,10 @@ export default function Facts() {
                   scope={scope}
                 />
               ))}
+              {showSidewalks && <SidewalkFactCards />}
               {showTraffic && <TrafficFacts />}
             </div>
-            {topic !== "transito" && <details className="facts-method" id="metodologia">
+            {topic !== "transito" && topic !== "veredas" && <details className="facts-method" id="metodologia">
               <summary>Metodología, actualización y archivos</summary>
               <p>
                 Cada cruce plantea una hipótesis descriptiva. Publicamos también

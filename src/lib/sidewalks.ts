@@ -11,7 +11,7 @@ export type SidewalkState = keyof typeof sidewalkStates;
 const order = Object.keys(sidewalkStates) as SidewalkState[];
 
 export type Sidewalk = {
-  municipio: string; ancho: "inadecuado" | "regular" | "aceptable" | null; problemas: string[];
+  municipio: string; ancho: "inadecuado" | "regular" | "aceptable" | null; problemas: string[]; riesgo: boolean | null;
   rampa: boolean | null; indice: number | null; relevada: string | null;
 };
 export type Sidewalks = FeatureCollection<LineString | MultiLineString, Sidewalk & {

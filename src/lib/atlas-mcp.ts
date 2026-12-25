@@ -1,5 +1,6 @@
 import { isLighting } from "./lighting";
 import { isSecurity } from "./security";
+import type { SidewalkFacts, SidewalkPlan } from "./sidewalk-facts";
 import { sidewalkStates } from "./sidewalks";
 import { isTraffic, trafficPath, trafficTables, type Traffic } from "./traffic";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -228,7 +229,7 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro y plan-veredas podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
       acceso: z.enum(["publico", "taxis"]).optional(),
       parada: z.string().regex(/^\d{1,8}$/).optional(), dia: z.enum(days).optional(),
@@ -331,6 +332,13 @@ export function createAtlasMcp() {
       const { cases, ...metadata } = await readPublicData<ActionData>(actionPath);
       return result({ ...metadata, fuente: source, archivo: actionPath, consulta: "consultar_accion",
         ...paginate(cases, offset, limite) });
+    }
+    if (fuente === "hechos-veredas") return result({ fuente: source, archivo: source.file, ...await readPublicData<SidewalkFacts>(source.file) });
+    if (fuente === "plan-veredas") {
+      const { features, ...metadata } = await readPublicData<SidewalkPlan>(source.file);
+      const rows = padron ? features.filter((row) => row.properties.padron === String(Number(padron))) : features;
+      return result({ ...metadata, fuente: source, archivo: source.file, padron: padron ?? null, unidad: "padrones de la lista oficial",
+        coordenadas: "EPSG:4326 · longitud, latitud", ...paginate(rows, offset, Math.min(50, limite)) });
     }
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");

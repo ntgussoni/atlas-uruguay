@@ -35,6 +35,7 @@ jobs:
       paradas: ${{ steps.fuentes.outputs.paradas }}
       transito: ${{ steps.fuentes.outputs.transito }}
       veredas: ${{ steps.fuentes.outputs.veredas }}
+      plan_veredas: ${{ steps.fuentes.outputs.plan_veredas }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,6 +152,7 @@ jobs:
           PARADAS: ${{ needs.refresh.outputs.paradas }}
           TRANSITO: ${{ needs.refresh.outputs.transito }}
           VEREDAS: ${{ needs.refresh.outputs.veredas }}
+          PLAN_VEREDAS: ${{ needs.refresh.outputs.plan_veredas }}
         run: |
           status=0
           if [[ "$GTFS" != "success" ]]; then
@@ -171,6 +173,10 @@ jobs:
           fi
           if [[ "$VEREDAS" == "failure" ]]; then
             echo "::error title=Estado de las veredas::Falló la revisión de la capa de veredas y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
+            status=1
+          fi
+          if [[ "$PLAN_VEREDAS" == "failure" ]]; then
+            echo "::error title=Plan Veredas::Falló la revisión de la lista de padrones y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
             status=1
           fi
           exit "$status"

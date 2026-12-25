@@ -327,6 +327,20 @@ def main():
                                    "Las fechas salen de las fotos. Atlas agrega la calle más cercana y el barrio.",
                     "date": sidewalks["hasta"], "from": sidewalks["desde"], "fetchedAt": sidewalks["generatedAt"], "mcp": "extraer_dataset · fuente veredas",
                     **{key: sidewalks[key] for key in ("resourceUrl", "generatedAt", "checkedAt", "sha256")}})
+    plan = load(root, "plan-veredas.geojson")
+    sidewalk_facts = load(root, "hechos-veredas.json")
+    if hashes(root, [entry["file"] for entry in sidewalk_facts["inputs"]]) != sidewalk_facts["inputs"]:
+        raise ValueError("Recalcular los Hechos de veredas con scripts/build-sidewalk-facts.py")
+    names = (*names, "plan-veredas.geojson", "hechos-veredas.json")
+    published = [item["publicado"] for item in plan["listas"] if item["publicado"]]
+    sources.append({"id": "plan-veredas", "title": "Padrones del Plan Veredas", "group": "Servicios urbanos",
+                    "publisher": "Intendencia de Montevideo", "license": None, "reuseTerms": "Consultar a la Intendencia de Montevideo",
+                    "url": plan["resourceUrl"], "file": "/data/plan-veredas.geojson",
+                    "description": "Padrones que la Intendencia incluyó en el plan de reparación de veredas. La lista oficial trae solo los números. "
+                                   "Atlas agrega el dibujo de cada padrón según el catastro, el barrio y si da a una de las calles anunciadas.",
+                    "date": max(published, default=None), "from": None, "mcp": "extraer_dataset · fuente plan-veredas, con padron opcional",
+                    "parents": ["parcels", "urban-streets", "boundaries"],
+                    **{key: plan[key] for key in ("resourceUrl", "generatedAt", "checkedAt", "sha256")}})
     layers = [
         ("veredas", "Estado de las veredas", "veredas.geojson",
          "Estado de cada vereda que relevó la Intendencia: sin vereda, incompleta, inadecuada, regular o aceptable. Puede haber cambiado desde entonces.",
@@ -430,6 +444,11 @@ def main():
                     "description": f"Multas y siniestros por cuadrados de 500 m, barrio, esquina y hora. Las multas llegan hasta {periods['multas'][1]} y los siniestros son de {periods['siniestros'][1]}, el último año publicado con ubicación.",
                     "file": "/data/traffic.json", "date": periods["siniestros"][1], "from": periods["multas"][0], "mcp": query,
                     "generatedAt": traffic["generatedAt"], "parents": [*traffic["fuentes"], "boundaries"]})
+    sources.append({"id": "hechos-veredas", "title": "Hechos de veredas", "group": "Calculados por Atlas", "publisher": "Atlas Uruguay",
+                    "url": "/hechos?tema=veredas", "license": None, "reuseTerms": DAG + " · Lista del Plan Veredas: consultar a la Intendencia de Montevideo",
+                    "description": "Padrones del Plan Veredas por barrio, avenidas que prioriza, accesibilidad de las veredas relevadas y reclamos por raíces y veredas.",
+                    "file": "/data/hechos-veredas.json", "date": sidewalk_facts["reclamos"]["hasta"], "from": None, "mcp": "extraer_dataset · fuente hechos-veredas",
+                    "generatedAt": sidewalk_facts["generatedAt"], "parents": ["plan-veredas", "veredas", "sur", "boundaries"]})
     investment = next(s for s in sources if s["id"] == "calor-inversion")
     investment["resourceUrl"] = "/data/urban-drive.json"
     investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
@@ -437,7 +456,7 @@ def main():
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], sidewalks["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

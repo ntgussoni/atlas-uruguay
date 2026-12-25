@@ -54,6 +54,14 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("veredas=failure\n")
+        try:
+            run("build-sidewalk-plan.py", "--refresh")
+        except subprocess.CalledProcessError:
+            # The published list stays, with its date on screen. The other sources still refresh.
+            print("::warning title=Plan Veredas::No se pudo revisar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("plan_veredas=failure\n")
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
@@ -61,6 +69,7 @@ def main():
     run("build-heatmaps.py")
     run("build-security.py", *source_args)
     run("build-facts.py")
+    run("build-sidewalk-facts.py")
     run("urban.py", *source_args)
     run("build-explorer.py")
     run("build-profiles.py")
