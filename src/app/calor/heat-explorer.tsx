@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import { InvestmentControls, InvestmentGuide, investmentUrl } from "./investment-controls";
-import { type FirstSite, factors, investmentFile, servicePoints, serviceInventory, trendPeriods, windows, type Urban } from "@/lib/urban";
+import { ageKeys, ages, type FirstSite, factors, investmentFile, servicePoints, serviceInventory, trendPeriods, windows, type Urban } from "@/lib/urban";
 import { Factors, serviceLabels, UrbanDetails, UrbanSummary } from "./urban-details";
 import { BrickWall, Car, HeartCrack, ReceiptText, MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
   MapPin, Moon, Route, GraduationCap, Hospital, Trees, Baby, Recycle, TrendingUp, MessageSquare, Signpost, Pause, Play, Shield, Trash2, Users, X } from "lucide-react";
@@ -51,6 +51,7 @@ function useFile<T>(path?: string) {
 function controlsFromUrl(raw: Record<string, string>, data: HeatData, key: HeatKey): HeatFilters {
   if (isTraffic(key)) return { indicador: trafficOption(key, raw.indicador) };
   if (key === "veredas") return { indicador: isSidewalkState(raw.indicador) ? raw.indicador : "todas" };
+  if (key === "caminata") return { edad: ageKeys.find(id => id === raw.edad) };
   if (key === "alumbrado-100m") return { indicador: raw.indicador === "meses" ? "meses" : "reclamos" };
   if (key === "microzonas") return { indicador: isReport(raw.indicador) ? raw.indicador : "todos",
     franja: raw.franja === "noche" ? "noche" : "todo" };
@@ -340,6 +341,8 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           <option value="todas">Todas las veredas</option>
           {Object.entries(sidewalkStates).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>}
+        {filters.edad && <>Edad {ageKeys.map(id => <button key={id} aria-pressed={filters.edad === id}
+          onClick={() => change({ edad: id })}>{ages[id].boton}</button>)}</>}
         {isTraffic(key) && Object.entries(trafficOptions[key]).map(([id, label]) =>
           <button key={id} aria-pressed={filters.indicador === id} onClick={() => change({ indicador: id })}>{label}</button>)}
         {filters.franja && <>
@@ -375,7 +378,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           onClick={() => change({ radio: r })}>{r} m</button>)}</>}
         {key === "poblacion" && <>Censo {[2011, 2023].map(y => <button key={y} aria-pressed={filters.anio === y}
           onClick={() => change({ anio: y })}>{y}</button>)}</>}
-        {key !== "veredas" && key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
+        {key !== "veredas" && key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && !filters.edad && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
       </div>}
       {view && !investment && <details className={styles.mobileAbout}><summary>Cómo se calcula · {view.fecha}</summary>
         <p>{mapView?.detalle}</p>{needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>

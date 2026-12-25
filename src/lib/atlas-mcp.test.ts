@@ -435,6 +435,15 @@ describe("heatmaps through a read-only MCP client", () => {
     expect((await request("caminata", { offset })).structuredContent).toMatchObject({
       filas: [{ id: zone.id, valor: zone.doorMetres!.slice(0, 6).filter(m => m <= 1200).length }],
     });
+    for (const [edad, pace] of [["ninos", 71], ["mayores", 75], ["80", 57]] as const) {
+      const view = (await request("caminata", { edad, zona: zone.id })).structuredContent as {
+        filas: { valor: number; minutos: Record<string, number> }[]; cobertura: { alcance: { personas: number; adultos: number }[] } };
+      expect(view.filas[0].valor).toBe(zone.doorMetres!.slice(0, 6).filter(m => m <= 15 * pace).length);
+      expect(view.filas[0].minutos["Salud (ASSE)"]).toBe(Math.ceil(zone.doorMetres![1] / pace));
+      const reach = (limit: number) => zones.reduce((n, z) => n + (z.doorMetres && z.doorMetres[1] <= limit ? z.population : 0), 0);
+      expect(view.cobertura.alcance[1]).toMatchObject({ personas: reach(15 * pace), adultos: reach(1200) });
+    }
+    expect((await request("brechas", { edad: "80" })).isError).toBe(true);
     const gain = zone.nearby.map(i => zones[i]).filter(z => z.metres![1] > 1200);
     const simulated = await request("inversion", { servicio: "salud", modelo: "general", zona: zone.id });
     expect(simulated.structuredContent).toMatchObject({ filas: [{ id: zone.id, nuevasZonas: gain.map(z => z.id),
