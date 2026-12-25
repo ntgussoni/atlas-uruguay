@@ -37,6 +37,23 @@ export type UrbanRow = {
   comparacion?: Comparison;
 };
 
+// Usual walking pace in metres per minute, from published averages. Adults keep the 80 m/min of the
+// other walking maps (measured: 79 to 86). Older groups average the men's and women's decades in
+// Bohannon and Andrews 2011; children average the 5–10 bands in Voss et al. 2020.
+export const paceSources = {
+  adultos: "https://www.physicaltherapy.utoronto.ca/sites/default/files/assets/files/11walking-speed-age-and-sex-specific-normative-values-final.pdf",
+  ninos: "https://pmc.ncbi.nlm.nih.gov/articles/PMC7388584",
+};
+export const ages = {
+  ninos: { nombre: "5 a 10 años", boton: "5 a 10", ritmo: 71, foco: 2, fuente: paceSources.ninos },
+  adultos: { nombre: "20 a 59 años", boton: "20 a 59", ritmo: 80, foco: 1, fuente: paceSources.adultos },
+  mayores: { nombre: "60 a 79 años", boton: "60 a 79", ritmo: 75, foco: 1, fuente: paceSources.adultos },
+  "80": { nombre: "80 años o más", boton: "80+", ritmo: 57, foco: 1, fuente: paceSources.adultos },
+} as const;
+export type Age = keyof typeof ages;
+export const ageKeys = ["ninos", "adultos", "mayores", "80"] as const satisfies readonly Age[];
+export type Reach = { servicio: string; personas: number; adultos: number };
+
 export function trendPeriods(report: ProfileReport, window: number) {
   return report.periods.slice(12 + window - 1);
 }
@@ -276,14 +293,16 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
   const slot = days.indexOf(dia) * 24 + hora;
   const selected = query.factores ?? [...factors];
   const clock = { dia, hora };
+  const edad = key === "caminata" ? query.edad ?? "adultos" : "adultos";
+  const { nombre, ritmo, foco } = ages[edad], limite = 15 * ritmo;
   const views = {
     transporte: {
       unidad: "ómnibus por hora", filtros: clock, cortes: [0, 1, 2, 3, 6, 12, 24],
       detalle: "Para cada zona buscamos la parada con más ómnibus por hora a 400 m o menos, en línea recta. Sumamos todas las líneas y destinos de esa parada, según el horario previsto.",
     },
     caminata: {
-      unidad: "servicios a 15 min a pie", filtros: {}, cortes: [0, 1, 2, 3, 4, 5, 6],
-      detalle: "Contamos qué servicios quedan a 15 minutos a pie o menos, caminando por la calle. Suponemos 80 metros por minuto: 15 minutos son 1.200 m. No revisamos veredas, cruces ni horarios.",
+      unidad: "servicios a 15 min a pie", filtros: { edad }, cortes: [0, 1, 2, 3, 4, 5, 6],
+      detalle: `Contamos qué servicios quedan a 15 minutos a pie o menos, caminando por la calle. Para personas de ${nombre} suponemos ${ritmo} metros por minuto: 15 minutos son ${limite.toLocaleString("es-UY")} m. Es un promedio medido en personas sanas, en terreno llano. No revisamos veredas, cruces, subidas ni horarios.`,
     },
     brechas: {
       unidad: "servicios que faltan", filtros: { ...clock, factores: selected },
@@ -293,6 +312,7 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
   };
   const filas: HeatRow[] = [];
   let poblacion = 0, afectados = 0, pierdenFrecuencia = 0;
+  const alcance: Reach[] = data.categories.map(servicio => ({ servicio, personas: 0, adultos: 0 }));
   for (const zone of zones) {
     if (!zone.population) continue;
     if (key !== "transporte" && !zone.metres) continue;
@@ -316,8 +336,11 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
         if (key === "brechas" && i === 0) {
           if (row.salidas! < 6) row.faltantes.push(factorLabels[0]);
         } else {
-          row.minutos[label] = Math.ceil(zone.doorMetres![i] / 80);
-          if (zone.doorMetres![i] > 1200) row.faltantes.push(label);
+          const metres = zone.doorMetres![i];
+          row.minutos[label] = Math.ceil(metres / ritmo);
+          if (metres > limite) row.faltantes.push(label);
+          else alcance[i].personas += zone.population;
+          if (metres <= 15 * ages.adultos.ritmo) alcance[i].adultos += zone.population;
         }
       }
       row.valor = key === "caminata" ? data.categories.length - row.faltantes.length : row.faltantes.length;
@@ -330,7 +353,8 @@ export function urbanView(key: Exclude<typeof urbanKeys[number], "tendencias">, 
     : "Censo 2023 · calles " + data.streets.slice(0, 10),
     cobertura: { ...metadata, censo: 2023, residentesEnZonas: zones.reduce((n, z) => n + z.population, 0),
       ...(key === "transporte" && { pierdenFrecuencia }),
+      ...(key === "caminata" && { alcance, foco, metrosPorMinuto: ritmo, umbralMetros: limite, fuenteRitmo: ages[edad].fuente }),
       residentesIncluidos: poblacion, afectados,
       criterio: key === "transporte" ? "Menos de 3 salidas/h" : "Al menos una carencia",
-      metodo: key === "transporte" ? "Punto interior por zona. Pierden frecuencia si pasan de 6 o más salidas el lunes a las 8 a menos de 3 en la hora elegida." : "Un punto interior por zona censal. Red principal de ejes viales, conexión recta de hasta 200 m por extremo. Velocidad de 80 m/min. Sin ajuste a totales barriales ni verificación peatonal." } };
+      metodo: key === "transporte" ? "Punto interior por zona. Pierden frecuencia si pasan de 6 o más salidas el lunes a las 8 a menos de 3 en la hora elegida." : "Un punto interior por zona censal. Red principal de ejes viales, conexión recta de hasta 200 m por extremo. Velocidad de " + ritmo + " m/min. Sin ajuste a totales barriales ni verificación peatonal." } };
 }

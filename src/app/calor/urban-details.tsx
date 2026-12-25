@@ -1,5 +1,5 @@
 import type { HeatFilters, HeatRow, HeatView } from "@/lib/heatmaps";
-import { modelLabels, type FirstSite, factors, factorLabels, type Comparison, type Facility } from "@/lib/urban";
+import { ages, modelLabels, type Reach, type FirstSite, factors, factorLabels, type Comparison, type Facility } from "@/lib/urban";
 import styles from "./heat.module.css";
 
 const format = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 1 }).format;
@@ -34,12 +34,19 @@ export function resultExplanation(row: HeatRow, filters: HeatFilters) {
 }
 
 export function UrbanSummary({ view }: { view: HeatView }) {
-  const { ciudad, residentesIncluidos, afectados, pierdenFrecuencia } = view.cobertura as {
+  const { ciudad, residentesIncluidos, afectados, pierdenFrecuencia, alcance, foco } = view.cobertura as {
     ciudad?: Comparison; residentesIncluidos?: number; afectados?: number; pierdenFrecuencia?: number;
+    alcance?: Reach[]; foco?: number;
   };
   if (ciudad) return <p className={styles.summary}>Montevideo: de {format(ciudad.anterior)} a {format(ciudad.actual)} reclamos <b>({change(ciudad.variacion)})</b></p>;
   if (!residentesIncluidos) return null;
   if (afectados === undefined) return null;
+  if (alcance) {
+    const { edad } = view.filtros;
+    const { servicio, personas, adultos } = alcance[foco!];
+    const share = (n: number) => Math.round(100 * n / residentesIncluidos) + " %";
+    return <p className={styles.summary}>{servicio} a 15 minutos o menos: <b>{share(personas)}</b> de las personas{edad !== "adultos" && <>, si todas caminaran como alguien de {ages[edad!].nombre}. Como alguien de {ages.adultos.nombre}: {share(adultos)}</>}. Censo 2023.</p>;
+  }
   return <p className={styles.summary}>{view.escala === "transporte"
     ? <><b>{format(afectados)}</b> de {format(residentesIncluidos)} personas tienen menos de 3 ómnibus por hora cerca.</>
     : <>A <b>{format(afectados)}</b> de {format(residentesIncluidos)} personas les falta al menos un servicio.</>} Censo 2023.

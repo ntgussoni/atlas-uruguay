@@ -1,7 +1,7 @@
 import { lightingKeys, lightingGridView, lightingView, type LightingGrid, type Lighting } from "./lighting";
 import { isSecurity, securityKeys, securityView, type Security } from "./security";
 import { isTraffic, trafficKeys, trafficPath, trafficView, type Traffic } from "./traffic";
-import { trends, urbanKeys, urbanView, type Urban, type UrbanRow, type Facility, type Model, type Metric, type factors } from "./urban";
+import { trends, urbanKeys, urbanView, type Urban, type UrbanRow, type Facility, type Model, type Metric, type Age, type factors } from "./urban";
 import { sidewalkPath, sidewalkView, type Sidewalk, type Sidewalks, type SidewalkState } from "./sidewalks";
 import type { LineString, MultiLineString } from "geojson";
 import type { ProfileData } from "./profiles";
@@ -74,7 +74,7 @@ type Collection = { features: { geometry: { coordinates: number[] }; properties:
 export type HeatData = Sidewalks | Traffic | Lighting | LightingGrid | Security | Frequency | Land | Access | Collection | ProfileData | Urban;
 export type HeatFilters = {
   franja?: "todo" | "noche";
-  base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
+  edad?: Age; base?: string; modelo?: Model; orden?: Metric; minutos?: number; ahorro?: number;
   meses?: 3 | 6 | 12; servicio?: Facility; factores?: typeof factors[number][]; vista?: "zonas" | "paradas" | "puntos" | "excluidos"; dia?: typeof days[number]; hora?: number; radio?: number; indicador?: string; mes?: string; anio?: number };
 export type HeatRow = UrbanRow & {
   estado?: SidewalkState; vereda?: Sidewalk; trazo?: LineString | MultiLineString;

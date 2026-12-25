@@ -351,7 +351,9 @@ def main():
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), ["urban-census", "stm-gtfs", "boundaries"]),
         ("brechas", "Servicios que faltan", "urban.json", "Qué servicios quedan a más de 15 minutos a pie y si falta una parada con 6 ómnibus por hora o más a 400 m en línea recta. Cada servicio elegido suma uno." + walking,
          gtfs["feed"].get("validFrom"), gtfs["feed"].get("validThrough"), [*parents, "stm-gtfs"]),
-        ("caminata", "Servicios a 15 minutos a pie", "urban.json", "Cuántos tipos de servicio quedan a 15 minutos a pie o menos desde cada zona con personas." + walking,
+        ("caminata", "Servicios a 15 minutos a pie", "urban.json", "Cuántos tipos de servicio quedan a 15 minutos a pie o menos desde cada zona con personas. Podés elegir la edad, que cambia el paso: "
+         "71 metros por minuto de 5 a 10 años, 80 de 20 a 59, 75 de 60 a 79 y 57 desde los 80. Son promedios de personas sanas en terreno llano "
+         "(Voss y otros, 2020, para niños; Bohannon y Andrews, 2011, para el resto). No sabemos cuántas personas de cada edad viven en cada zona." + walking.replace("Caminando, 15 minutos son 1.200 m. ", ""),
          None, urban["streets"][:10], parents),
         ("inversion", "Dónde sumar un servicio", "urban.json",
          "Simula, zona por zona y con el Censo 2023, dónde convendría sumar un servicio nuevo. Podés elegir el tiempo máximo: de 1 a 15 minutos a pie (80 m por minuto) "
