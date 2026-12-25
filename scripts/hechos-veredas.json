@@ -1,0 +1,26 @@
+[
+  {
+    "id": "plan",
+    "category": "Plan Veredas",
+    "question": "¿Tu padrón está en el Plan Veredas?",
+    "hypothesis": "La lista oficial incluye padrones que no dan a las calles anunciadas.",
+    "purpose": "Quien es propietario puede saber si está en la lista antes de que llegue el aviso, y con quién confirmarlo.",
+    "note": "La Intendencia publica solo los números de padrón. Atlas los ubica con el catastro. Estar en la lista no dice cuántos metros hay que reparar ni cuánto cuesta."
+  },
+  {
+    "id": "accesibilidad",
+    "category": "Accesibilidad",
+    "question": "¿Se puede circular bien por las veredas?",
+    "hypothesis": "Pocas de las veredas completas cumplen a la vez con superficie, ancho, rampa y ausencia de peligros.",
+    "purpose": "Las organizaciones de personas con discapacidad y los municipios pueden ver qué falla más: las rampas, el ancho, la superficie o los obstáculos.",
+    "note": "El relevamiento empezó cerca de escuelas, centros de salud y espacios públicos, y evitó algunas zonas por seguridad. Los porcentajes valen para las veredas relevadas, no para todo Montevideo."
+  },
+  {
+    "id": "reclamos",
+    "category": "Reclamos",
+    "question": "¿Hay más reclamos por raíces y veredas?",
+    "hypothesis": "Los reclamos registrados cada 12 meses aumentan en las dos categorías.",
+    "purpose": "Si el daño es por raíces de árboles públicos, el arreglo lo paga la Intendencia. Conviene que quede registrado en un reclamo.",
+    "note": "Un reclamo es un aviso, no una vereda rota. Puede haber varios por el mismo problema. La primera categoría también incluye problemas subterráneos."
+  }
+]

@@ -82,6 +82,7 @@ export default async function SourcesPage() {
           <a className="explorer-link" href="/data/action.json" download><ArrowDownToLine size={15} /> Casos de Atlas Acción</a>
           <a className="explorer-link" href="/data/facts.json" download><ArrowDownToLine size={16} /> Comparaciones de Hechos</a>
           <a className="explorer-link" href="/data/traffic.json" download><ArrowDownToLine size={16} /> Hechos de tránsito</a>
+          <a className="explorer-link" href="/data/hechos-veredas.json" download><ArrowDownToLine size={16} /> Hechos de veredas</a>
           <a className="explorer-link" href="/data/graph.json" download><Network size={16} /> Relaciones del grafo</a>
         </section>
 
@@ -100,6 +101,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>
+                <li><code>extraer_dataset</code> Con <code>fuente: plan-veredas</code>, los padrones del Plan Veredas. Con <code>padron</code>, si uno está en la lista. Con <code>fuente: hechos-veredas</code>, los datos de esa sección.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-horarios</code>, <code>parada</code> y <code>dia</code>, la hora prevista de cada ómnibus en esa parada.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-line-details</code>, variantes, paradas y salidas por hora semanal; con <code>fuente: stm-corridors</code>, celdas atravesadas por las líneas. Ambos admiten el filtro <code>linea</code>.</li>

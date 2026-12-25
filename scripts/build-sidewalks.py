@@ -98,6 +98,8 @@ def build(root, features):
             "barrio": areas[int(inside[0])]["properties"]["name"] if len(inside) else None, "municipio": fields["MUNICIPIO"],
             "estado": state, "ancho": WIDTHS[width] if width is not None else None,
             "problemas": [label for key, label in PROBLEMS.items() if fields[key] == 1],
+            # The form asks first if there is any hazard. Some answers say yes and then mark none of the listed ones.
+            "riesgo": None if fields["RIESG_PUNT"] is None else fields["RIESG_PUNT"] == 1,
             "rampa": None if ramps is None else ramps == 1, "indice": fields["ACCESIB100"], "relevada": surveyed_month(fields),
         }})
     rows.sort(key=lambda row: row["properties"]["id"])

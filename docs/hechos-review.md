@@ -21,3 +21,14 @@ El panel evaluó las 17 propuestas existentes sin recibir sus resultados. Es una
 | Retirar | `omnibus-arrebatos`, `omnibus-rapinas`, `transporte-calles` | Edición contempló una revisión territorial. Prevaleció la objeción de método sobre la falta de una conexión entre cada aviso y un viaje, una parada o un tramo concreto. |
 | Incorporar | `arbolado-caidas`, `contenedores-reparacion` | El panel identificó decisiones concretas sobre coordinación de inspecciones. Se distinguen las clases de aviso y se evita inferir que una falla anticipa otra. |
 | Incorporar | `hurtos-vehiculos`, `comercios` | Las modalidades se analizan por separado para examinar qué se pierde al resumirlas en una sola tendencia. Una serie no sustituye a la otra. |
+
+## Revisión del 25 de diciembre de 2026: veredas
+
+La sección [Veredas](../scripts/hechos-veredas.json) describe cada fuente por separado. No calcula correlaciones. Tres subagentes de Claude, no de Luna, revisaron cuatro propuestas sin ver los resultados, uno por método, otro por utilidad y otro por edición. Los conteos ya se habían explorado antes de la revisión.
+
+| Decisión | Propuesta | Motivo |
+| --- | --- | --- |
+| Conservar y poner primero | `plan` | Los tres coincidieron en que la búsqueda por padrón es lo más útil. Se quitó el estado que tenían en 2021 las veredas cercanas a los padrones, porque un propietario podría leerlo como el motivo por el que está en la lista. |
+| Pasar a una tabla dentro de `plan` | Avenidas priorizadas | Edición propuso retirarla como ficha y gestión, sumarla a la primera o retirarla. La tabla muestra cuántas veredas se relevaron, no ordena las avenidas y aclara que las obras son por sectores. |
+| Conservar y acotar | `accesibilidad` | Las cifras se refieren solo a las veredas completas relevadas. La ficha informa cuántas quedan fuera y define las cuatro condiciones. |
+| Conservar con desacuerdo | `reclamos` | Gestión propuso retirarla o dejar una nota. Se conserva porque Nicolas la pidió y porque la Intendencia paga las roturas por raíces. Las dos categorías van separadas, con su nombre, en períodos de 12 meses completos. |
