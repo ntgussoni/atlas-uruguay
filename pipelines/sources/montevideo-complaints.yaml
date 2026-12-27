@@ -1,0 +1,21 @@
+title: Complaints to the city of Montevideo
+publisher: Intendencia de Montevideo
+theme: city services
+description: Requests and complaints in the city's single system (SUR) per month and neighborhood, by area and type of problem.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-reclamos-registrados-en-el-sistema-unico-de-reclamos-de-la-intendencia-d
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: neighborhood
+cadence: Monthly
+limits: Reports, not a census of physical problems. A month without a row had no reports. An open status does not prove that the problem remains.
+depends: [montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-reclamos-registrados-en-el-sistema-unico-de-reclamos-de-la-intendencia-d
+  resources:
+    - {key: complaints, format: CSV}
+transform: complaints
+options: {from: "2016-11-01"}
+checks:
+  observations: {min_rows: 300000, period: period, order: "indicator, place_id, period"}
+  indicators: {min_rows: 200, unique: [indicator]}

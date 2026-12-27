@@ -1,0 +1,20 @@
+title: Departmental police headquarters
+publisher: Ministerio del Interior
+theme: safety
+description: Location of departmental police headquarters.
+url: https://catalogodatos.gub.uy/dataset/tic-ministerio-del-interior-jefaturas
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: ckan
+  dataset: tic-ministerio-del-interior-jefaturas
+  resources:
+    - {key: places, format: KML}
+transform: places
+options:
+  layers:
+    - {file: places, kind: police-headquarters, id: OBJECTID, name: [TIPO, DEPTO], address: DIRECCION, locality: CIUDAD_LOC, department: DEPTO}
+checks:
+  features: {min_rows: 19, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

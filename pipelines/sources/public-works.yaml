@@ -1,0 +1,23 @@
+title: Public works
+publisher: Presidencia de la República
+theme: infrastructure
+description: Works on roads, schools, hospitals and other public services since 2020.
+url: https://catalogodatos.gub.uy/dataset/presidencia-de-la-republica-intervenciones_en_infraestructura_de_servicios_publicos_en_uruguay
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point and line
+cadence: Yearly
+limits: Some rows of the file are misaligned and have no usable location.
+fetch:
+  type: ckan
+  dataset: presidencia-de-la-republica-intervenciones_en_infraestructura_de_servicios_publicos_en_uruguay
+  resources:
+    - {key: works, format: CSV}
+    - {key: roads, format: GeoJSON}
+transform: places
+options:
+  layers:
+    - {file: works, kind: public-work, id: Identificador, name: Titulo, lat: Latitud, lon: Longitud, keep: {description: Descripcion, category: Categoria, agency: Organismo, period: Periodo}}
+    - {file: roads, kind: transport-work, id: obra_id, name: titulo, keep: {description: descripcion, category: categoria, agency: organismo}}
+checks:
+  features: {min_rows: 2800, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.7}}

@@ -1,0 +1,20 @@
+title: Banco República branches
+publisher: Banco República
+theme: services
+description: Branches of the state bank.
+url: https://catalogodatos.gub.uy/dataset/banco-de-la-republica-oriental-del-uruguay-sucursales-y-puntos-de-atencion
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Yearly
+fetch:
+  type: ckan
+  dataset: banco-de-la-republica-oriental-del-uruguay-sucursales-y-puntos-de-atencion
+  resources:
+    - {key: branches, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: branches, kind: bank-branch, id: Codigo punto atencion o sucursal, name: Nombre del punto atencion o sucursal, address: Ubicacion Direccion, locality: Ubicacion Barrio y Localidad o Ciudad, department: Ubicacion Codigo Departamento, lat: Ubicacion Latitud, lon: Ubicacion Longitud, keep: {hours: Horario y dias de atencion al publico}}
+checks:
+  features: {min_rows: 115, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

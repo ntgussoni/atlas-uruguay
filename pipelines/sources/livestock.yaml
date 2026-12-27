@@ -1,0 +1,28 @@
+title: Livestock declarations
+publisher: Ministerio de Ganadería, Agricultura y Pesca
+theme: economy
+description: Animals, land use, land tenure and milk by department, from the yearly sworn declaration of livestock.
+url: https://catalogodatos.gub.uy/dataset/mgap-datos-preliminares-basados-en-la-declaracion-jurada-de-existencias-dicose-snig-2025
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Yearly
+limits: Preliminary 2025 data. Police sections are the historic ones and differ from today's precincts. Each year has its own dataset.
+fetch:
+  type: ckan
+  dataset: mgap-datos-preliminares-basados-en-la-declaracion-jurada-de-existencias-dicose-snig-2025
+  resources:
+    - {key: animals, file: '/datosanimales.csv', not: '^\s*metadatos', format: CSV}
+    - {key: uses, file: '/datosusostierra.csv', not: '^\s*metadatos', format: CSV}
+    - {key: tenure, file: '/datostenenciastierra.csv', not: '^\s*metadatos', format: CSV}
+    - {key: milk, file: '/datosproduccionleche.csv', not: '^\s*metadatos', format: CSV}
+    - {key: departments, file: '/departamentos.csv', not: '^\s*metadatos', format: CSV}
+    - {key: species, file: '/especies.csv', not: '^\s*metadatos', format: CSV}
+    - {key: use_names, file: '/usostierra.csv', not: '^\s*metadatos', format: CSV}
+    - {key: tenure_names, file: '/tenenciastierra.csv', not: '^\s*metadatos', format: CSV}
+    - {key: milk_names, file: '/tiposproducciones.csv', not: '^\s*metadatos', format: CSV}
+transform: economy:livestock
+checks:
+  observations: {min_rows: 300}
+  indicators: {min_rows: 20, unique: [indicator]}
+  declared: {min_rows: 5000, description: Totals by historic police section.}

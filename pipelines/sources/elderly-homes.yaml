@@ -1,0 +1,23 @@
+title: Homes for older people
+publisher: Ministerio de Salud Pública
+theme: health
+description: Long-stay homes for older people that are certified or authorized by the ministry.
+url: https://catalogodatos.gub.uy/dataset/ministerio-de-salud-publica-establecimientos_para_personas_mayores_elepem
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: address
+cadence: Not updated since 2024
+limits: The source has addresses but no coordinates. The names of directors and contact details are not published.
+fetch:
+  type: ckan
+  dataset: ministerio-de-salud-publica-establecimientos_para_personas_mayores_elepem
+  resources:
+    - {key: certified, name: certificados, format: CSV}
+    - {key: authorized, name: habilitados, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: certified, kind: certified-elderly-home, id: N° Certificado, name: Nombre Establecimiento, address: Direccion, locality: Localidad, department: Departamento, keep: {certified_on: Fecha de Certificacion}}
+    - {file: authorized, kind: authorized-elderly-home, name: Nombre Establecimiento, address: Direccion, locality: Localidad, department: Departamento, keep: {places: Numero de Plazas}}
+checks:
+  features: {min_rows: 950, unique: [kind, id], not_null: [kind, id], filled: {lon: 0}}

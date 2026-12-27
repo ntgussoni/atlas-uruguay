@@ -1,0 +1,21 @@
+title: Burned areas
+publisher: SINAE
+theme: environment
+description: Outlines of three large wildfires in the summer of 2021 and 2022.
+url: https://catalogodatos.gub.uy/dataset/sinae01-areas-quemadas-de-incendios-forestales
+license: Licencia de DAG de Uruguay
+coverage: Canelones, Paysandú and Río Negro
+place: polygon
+cadence: Not updated since 2022
+limits: Three events only.
+fetch:
+  type: ckan
+  dataset: sinae01-areas-quemadas-de-incendios-forestales
+  resources:
+    - {key: areas, format: SHP, many: true}
+transform: places
+options:
+  layers:
+    - {file: areas, kind: burned-area, id: file_name, name: file_name}
+checks:
+  features: {min_rows: 3, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

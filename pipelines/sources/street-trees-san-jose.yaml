@@ -1,0 +1,20 @@
+title: Street trees of San José
+publisher: Intendencia de San José
+theme: environment
+description: Census of trees on sidewalks and squares in the department of San José.
+url: https://catalogodatos.gub.uy/dataset/intendencia-san-jose-arbolado-san-jose
+license: Licencia de DAG de Uruguay
+coverage: San José
+place: point
+cadence: Yearly
+fetch:
+  type: ckan
+  dataset: intendencia-san-jose-arbolado-san-jose
+  resources:
+    - {key: trees, name: '^censo', format: CSV}
+transform: places
+options:
+  layers:
+    - {file: trees, kind: street-tree, id: ObjectID, name: "Especie:", locality: "Localidad:", in_department: SJ, lat: y, lon: x, keep: {trunk_cm: "DAP (cms):", crown: "Conformación de Copa:", dead: "Árbol Seco:", condition: "Estado vegetativo:", sidewalk_condition: "Estado de la Vereda:", sidewalk_broken_by_root: "Ruptura de Vereda por Raíz:", empty_pit: "Alcorque vacío:"}}
+checks:
+  features: {min_rows: 13000, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

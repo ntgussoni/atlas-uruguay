@@ -1,0 +1,20 @@
+title: Road deaths
+publisher: UNASEV
+theme: safety
+description: Deaths in traffic crashes by month and department, and the places where they happened.
+url: https://catalogodatos.gub.uy/dataset/unasev-fallecidos_siniestros_transito
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Not updated since 2019
+limits: The files cover 2013 to 2019. Age, sex and exact time of each person are not published.
+fetch:
+  type: ckan
+  dataset: unasev-fallecidos_siniestros_transito
+  resources:
+    - {key: deaths, name: '^datos', format: CSV, many: true}
+transform: transport:road_deaths
+checks:
+  features: {min_rows: 2500, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  observations: {min_rows: 1200, period: period}
+  indicators: {min_rows: 10, unique: [indicator]}

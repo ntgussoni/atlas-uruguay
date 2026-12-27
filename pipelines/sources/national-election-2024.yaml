@@ -1,0 +1,29 @@
+title: National election of October 2024
+publisher: Corte Electoral
+theme: elections
+description: Votes by party and list, turnout and polling stations of the national election.
+url: https://catalogodatos.gub.uy/dataset/corte-electoral-elecciones-nacionales-2024
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: One time
+limits: A polling station gathers voters by ID series, not by address, so its votes do not describe its neighborhood.
+fetch:
+  type: ckan
+  dataset: corte-electoral-elecciones-nacionales-2024
+  resources:
+    - {key: stations, name: '^plan circuital', format: CSV}
+    - {key: turnout, name: '^totales', format: CSV}
+    - {key: votes, file: desglose, format: CSV}
+transform: elections
+options:
+  year: 2024
+  types: {HOJA_EN: national, VOTO_LEMA: national}
+  labels: {national: National election}
+  ballots: {SiArt11: yes_article_11, SiArt67: yes_article_67}
+checks:
+  observations: {min_rows: 250}
+  indicators: {min_rows: 10, unique: [indicator]}
+  turnout: {min_rows: 7000, unique: [department, station]}
+  stations: {min_rows: 7000}
+  votes: {min_rows: 300000}

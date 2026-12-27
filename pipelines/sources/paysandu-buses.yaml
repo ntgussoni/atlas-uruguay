@@ -1,0 +1,18 @@
+title: Paysandú city buses
+publisher: Intendencia de Paysandú
+theme: transport
+description: Lines and departures of the city buses of Paysandú.
+url: https://catalogodatos.gub.uy/dataset/idp-recorridoyhorarios-omnibus-pay
+license: Licencia de DAG de Uruguay
+coverage: Paysandú
+place: line name
+cadence: Not updated since 2022
+limits: Routes are written as street names. The timetable dates from 2022.
+fetch:
+  type: ckan
+  dataset: idp-recorridoyhorarios-omnibus-pay
+  resources:
+    - {key: timetable, name: '^recorrido', format: CSV}
+transform: transport:paysandu
+checks:
+  timetable: {min_rows: 2000}

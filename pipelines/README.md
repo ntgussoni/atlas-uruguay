@@ -1,0 +1,66 @@
+# Data pipelines
+
+Each public source has one catalog file in `sources/`. A run looks for new files, saves every original, turns it into checked Parquet tables and joins them in one DuckDB file. Git holds the code and the catalog, never the data.
+
+The live site still reads `public/data`. These pipelines do not change it.
+
+## Commands
+
+From this folder, with Python 3.12 or newer:
+
+```sh
+pip install -r requirements.txt
+python -m atlas_data validate               # check the catalog
+python -m atlas_data run                    # every source
+python -m atlas_data run crime-reports      # one source and the ones it needs
+python -m atlas_data run --offline --force  # rebuild from the saved originals
+python -m atlas_data status                 # state of every source
+python -m atlas_data compare                # crime and complaints against the live site
+python -m unittest discover -s tests
+```
+
+RAR files need `bsdtar` (package `libarchive-tools` on Debian and Ubuntu).
+
+## Where the data goes
+
+By default everything goes to `.data-store/` in the repository, which Git ignores. To use Cloudflare R2 or another S3-compatible service, set `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
+
+| Folder | Content |
+| --- | --- |
+| `raw/<source>/` | Originals, named after their content |
+| `tables/<source>/<table>/` | One Parquet file for each version |
+| `versions/<source>/` | The originals and tables of each version |
+| `state/<source>.json` | The last good version, the last check and the last error |
+| `releases/<date>-<version>/` | The DuckDB file of each release |
+| `latest.json` | The current release |
+
+## What is in the database
+
+| Table | Content |
+| --- | --- |
+| `sources`, `source_files`, `source_tables` | The catalog: publisher, limits, state, date and hash of every file, and columns of every table |
+| `places` | Departments, precincts, neighborhoods, localities, weather stations and other areas |
+| `features` | Points, lines and polygons, each with its department, precinct, neighborhood, municipality and census segment |
+| `indicators`, `observations` | Totals by place and period |
+| `<source>_<table>` | Detailed tables that belong to one source |
+
+Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometries are WKB in longitude and latitude. In `observations`, a missing row in a table of reports means zero reports.
+
+## When something goes wrong
+
+- A source that fails, loses columns, drops more than 10% of its rows or ends earlier than before keeps its last good version. The others continue and the run ends in error.
+- After reviewing a real drop, accept it with `python -m atlas_data run <source> --accept-drop`.
+- A release is published only when no place, feature or observation is repeated and every observation has a known place and indicator.
+
+## Privacy
+
+Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The originals can hold personal data, so the bucket must stay private.
+
+## Adding a source
+
+1. Create `sources/<id>.yaml`. Copy one with the same kind of data.
+2. For points, lines or areas, map the columns with `transform: places`. For anything else, add a function in `atlas_data/transforms/` that returns its tables.
+3. Declare the checks of every table: minimum rows, unique keys and required columns.
+4. Run it, look at the counts it reports, and run the tests.
+
+New files are found by matching names in the source catalog. Do not write a year or a file address unless the source has no catalog.

@@ -1,0 +1,21 @@
+title: Wildfire outbreaks
+publisher: SINAE
+theme: environment
+description: Wildfires registered in the emergency system.
+url: https://catalogodatos.gub.uy/dataset/sinae01-focos-de-incendios-registrados-en-el-sistema-mira
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Not updated since 2022
+limits: Only 2022 events entered by the emergency centers. It is not a complete record of wildfires.
+fetch:
+  type: ckan
+  dataset: sinae01-focos-de-incendios-registrados-en-el-sistema-mira
+  resources:
+    - {key: fires, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: fires, kind: wildfire, id: ObjectID, name: Tipo de incendio, department: Departamento, lat: y, lon: x, keep: {report: Número de informe MIRA, registered: Fecha de registro del evento, reported_by: Fuente, area: Área}}
+checks:
+  features: {min_rows: 100, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

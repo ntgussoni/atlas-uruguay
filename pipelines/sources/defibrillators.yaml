@@ -1,0 +1,21 @@
+title: Public defibrillators
+publisher: Ministerio de Salud Pública
+theme: health
+description: Registered automatic external defibrillators.
+url: https://catalogodatos.gub.uy/dataset/ministerio-de-salud-publica-registro-de-instalacion-de-desfibriladores-externos-automaticos-dea
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Not updated since 2025
+limits: Registration is voluntary for some institutions. The list dates from April 2025.
+fetch:
+  type: ckan
+  dataset: ministerio-de-salud-publica-registro-de-instalacion-de-desfibriladores-externos-automaticos-dea
+  resources:
+    - {key: devices, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: devices, kind: defibrillator, id: [id, n_reg_msp], name: institucion, address: [calle, numero], locality: localidad, department: departamento, lat: lat, lon: lon, keep: {status: estado, institution_type: tipo_institucion, inside: ubicación_interna, days: dia, hours: horario}}
+checks:
+  features: {min_rows: 450, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.9}}

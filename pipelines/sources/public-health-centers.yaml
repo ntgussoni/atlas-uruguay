@@ -1,0 +1,22 @@
+title: Public health centers (ASSE)
+publisher: ASSE
+theme: health
+description: Hospitals, health centers and clinics of the public provider, with the services of each one.
+url: https://catalogodatos.gub.uy/dataset/unidades-asistenciales-de-asse
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Quarterly
+fetch:
+  type: ckan
+  dataset: unidades-asistenciales-de-asse
+  resources:
+    - {key: centers, name: '^unidades asistenciales$', format: CSV}
+transform: places:with_flags
+options:
+  layers:
+    - {file: centers, kind: health-center, id: GID, name: Nombre, address: [Calle, Nro Puerta], locality: Localidad, department: Departamento, lat: Latitud, lon: Longitud, keep: {level: Nivel, category: Categoria, region: Region ASSE}}
+  flags: {file: centers, id: GID, name: services, value: SI}
+checks:
+  features: {min_rows: 900, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  services: {min_rows: 3000, description: Services available at each center.}

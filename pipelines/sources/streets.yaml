@@ -1,0 +1,17 @@
+title: Streets and roads
+publisher: IDE Uruguay
+theme: base map
+description: Axis of every street and road segment.
+url: https://catalogodatos.gub.uy/dataset/ide-ejes-vias-circulacion
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: line
+cadence: Monthly
+fetch:
+  type: ckan
+  dataset: ide-ejes-vias-circulacion
+  resources:
+    - {key: streets, format: GeoPackage}
+transform: land:streets
+checks:
+  streets: {min_rows: 230000, unique: [segment], filled: {department: 0.99}, order: 'department, street_code, segment'}

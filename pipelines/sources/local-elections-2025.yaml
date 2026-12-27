@@ -1,0 +1,28 @@
+title: Departmental and municipal elections of May 2025
+publisher: Corte Electoral
+theme: elections
+description: Votes by party and list, turnout and polling stations of the departmental and municipal elections.
+url: https://catalogodatos.gub.uy/dataset/corte-electoral-elecciones_departamentales_y_municipales_2025
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: One time
+limits: A polling station gathers voters by ID series, not by address, so its votes do not describe its neighborhood.
+fetch:
+  type: ckan
+  dataset: corte-electoral-elecciones_departamentales_y_municipales_2025
+  resources:
+    - {key: stations, name: '^plan circuital', format: CSV}
+    - {key: turnout, name: '^totales', format: CSV}
+    - {key: votes, file: desglose, format: CSV}
+transform: elections
+options:
+  year: 2025
+  types: {HOJA_ED: departmental, VOTO_LEMA_ED: departmental, HOJA_EM: municipal, VOTO_LEMA_EM: municipal}
+  labels: {departmental: Departmental election, municipal: Municipal election}
+checks:
+  observations: {min_rows: 200}
+  indicators: {min_rows: 10, unique: [indicator]}
+  turnout: {min_rows: 7000, unique: [department, station]}
+  stations: {min_rows: 7000}
+  votes: {min_rows: 400000}

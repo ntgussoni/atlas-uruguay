@@ -1,0 +1,17 @@
+title: Urban areas
+publisher: IDE Uruguay
+theme: boundaries
+description: Outline of every urban area.
+url: https://catalogodatos.gub.uy/dataset/ide-areas-urbanizadas
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: urban_area
+cadence: Occasional
+fetch:
+  type: ckan
+  dataset: ide-areas-urbanizadas
+  resources:
+    - {key: areas, format: GeoJSON}
+transform: land:urban_areas
+checks:
+  places: {min_rows: 500, unique: [place_id], not_null: [geometry, department]}

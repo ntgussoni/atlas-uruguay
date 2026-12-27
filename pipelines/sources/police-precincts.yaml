@@ -1,0 +1,19 @@
+title: Police precincts and departments
+publisher: Ministerio del Interior
+theme: boundaries
+description: The area covered by each police precinct. Departments are built by joining their precincts.
+url: https://catalogodatos.gub.uy/dataset/tic-ministerio-del-interior-seccionales-policiales
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: police_precinct
+cadence: Occasional
+limits: The file misspells Tacuarembó. Coastlines are simplified, so some points on the shore take the department stated by their source.
+fetch:
+  type: ckan
+  dataset: tic-ministerio-del-interior-seccionales-policiales
+  resources:
+    - {key: precincts, name: Seccionales, format: KML}
+transform: boundaries:precincts
+options: {department: DEPARTAMEN, number: SECCION}
+checks:
+  places: {min_rows: 250, unique: [place_type, place_id], not_null: [name, department, geometry]}

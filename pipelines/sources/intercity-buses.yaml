@@ -1,0 +1,18 @@
+title: Intercity bus timetable
+publisher: Ministerio de Transporte y Obras Públicas
+theme: transport
+description: Long-distance trips between departments, with every intermediate stop.
+url: https://catalogodatos.gub.uy/dataset/ministerio-de-transporte-y-obras-publicas-horarios-de-omnibus-en-lineas-interdepartamentales
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Monthly
+limits: Stops are names of towns and road junctions, without coordinates.
+fetch:
+  type: ckan
+  dataset: ministerio-de-transporte-y-obras-publicas-horarios-de-omnibus-en-lineas-interdepartamentales
+  resources:
+    - {key: timetable, name: '^interdepartamentales', format: CSV}
+transform: transport:intercity
+checks:
+  timetable: {min_rows: 7000, description: One row per trip and stop.}

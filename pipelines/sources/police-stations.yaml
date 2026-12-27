@@ -1,0 +1,20 @@
+title: Police stations
+publisher: Ministerio del Interior
+theme: safety
+description: Location of police stations.
+url: https://catalogodatos.gub.uy/dataset/tic-ministerio-del-interior-comisarias-uruguay
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: ckan
+  dataset: tic-ministerio-del-interior-comisarias-uruguay
+  resources:
+    - {key: places, format: KML}
+transform: places
+options:
+  layers:
+    - {file: places, kind: police-station, id: OBJECTID, fixed_name: Comisaría, name: [TIPO, SECCIONAL], address: DIRECCION, locality: CIUDAD_LOC, department: DEPTO, keep: {precinct_number: SECCIONAL, type: TIPO, reference: REFERENCIA}}
+checks:
+  features: {min_rows: 250, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
