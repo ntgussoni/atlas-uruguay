@@ -3,6 +3,7 @@
 They are read from the published release, so the map never shows data that did not pass its checks.
 """
 import json
+import re
 from pathlib import Path
 
 import duckdb
@@ -23,6 +24,7 @@ CITY = 0.0002
 SPECK = 1e-5
 # A layer or series that loses more than this keeps the published file.
 MAX_DROP = 0.35
+FAR = 0.2
 
 THEMES = {"seguridad": "Seguridad", "poblacion": "Población", "hogares": "Hogares y agua", "lugares": "Lugares"}
 PER = {1000: "cada 1.000 habitantes", 10000: "cada 10.000 habitantes", 100000: "cada 100.000 habitantes"}
@@ -70,6 +72,9 @@ def pick(key, names=None):
 
 
 # id, group, source, kinds, label, singular, icon, color, filter, detail, note
+# The price list mixes pharmacies with supermarkets and only the chain tells them apart.
+PHARMACY = "coalesce(properties->>'chain' IN ('Farmashop', 'San Roque', 'Pigalle', 'FarmaGlobal'), false)"
+
 PLACES = [
     ("espacios-publicos", "Espacios", "parks", ("open-space",), "Parques, plazas y playas", "Espacio público", "tree", "#2f8f4e", PUBLIC_SPACE, pick("type", SPACES),
      "Dejamos afuera canteros, rotondas, clubes, cementerios y espacios con acceso restringido."),
@@ -92,8 +97,10 @@ PLACES = [
     ("liceos-privados", "Educación", "private-education-and-health", ("private-high-school",), "Liceos privados", "Liceo privado", "school", "#8b7bd6", None, None,
      "Lista del ministerio de vivienda."),
     ("universidades-privadas", "Educación", "private-education-and-health", ("private-university",), "Universidades privadas", "Universidad privada", "school", "#4f64b5", None, None, None),
-    ("supermercados", "Servicios", "supermarket-prices", ("supermarket",), "Supermercados", "Supermercado", "store", "#9a6a00", None, None,
-     "Solo los que declaran sus precios al Ministerio de Economía. No son todos los del país."),
+    ("supermercados", "Servicios", "supermarket-prices", ("supermarket",), "Supermercados y autoservicios", "Supermercado", "store", "#9a6a00", f"NOT {PHARMACY}", None,
+     "Solo los que declaran sus precios al Ministerio de Economía, con algunos comercios de otro tipo. No son todos los del país."),
+    ("farmacias", "Salud", "supermarket-prices", ("supermarket",), "Farmacias de cadena", "Farmacia", "health", "#2f8a6b", PHARMACY, None,
+     "Solo las cadenas que declaran sus precios al Ministerio de Economía. Faltan las farmacias de barrio y otras cadenas."),
     ("comisarias", "Seguridad", "police-stations", ("police-station",), "Comisarías", "Comisaría", "shield", "#29406b", None, None, None),
     ("bomberos", "Seguridad", "fire-stations", ("fire-station",), "Bomberos", "Destacamento de bomberos", "fire", "#c8401f", None, None, None),
     ("violencia-domestica-unidades", "Seguridad", "domestic-violence-units", ("domestic-violence-unit",), "Unidades de violencia doméstica y género",
@@ -213,13 +220,22 @@ def yearly(db, source, indicator, kind):
     return [{"id": k, "desde": v[0], "hasta": v[1]} for k, v in periods.items()], values
 
 
-def feature_layer(db, spec):
+def tidy(name):
+    """The price list writes the chain before the branch, which often repeats it: 'Frog Frog 24'."""
+    return re.sub(r"^(\S.{2,}?) \1\b", r"\1", name.removeprefix("Sin Cadena "), flags=re.I) if name else None
+
+
+def feature_layer(db, spec, departments):
     ident, _, source, kinds, _, singular, _, _, condition, detail, _ = spec
     rows = db.execute(f"""SELECT id, name, address, locality, lon, lat, geometry, properties, department, police_precinct FROM features
         WHERE source = ? AND kind IN ({', '.join('?' * len(kinds))}) {f'AND {condition}' if condition else ''} ORDER BY kind, id""", [source, *kinds]).fetchall()
     features, missing = [], 0
     for key, name, address, locality, lon, lat, geometry, properties, department, precinct in rows:
         if lon is None or lat is None:
+            missing += 1
+            continue
+        # A point far from its own department has wrong coordinates. Islands are up to 0.12 degrees away.
+        if department and shapely.distance(departments[department], shapely.Point(lon, lat)) > FAR:
             missing += 1
             continue
         about = detail(json.loads(properties or "{}")) if detail else None
@@ -230,7 +246,7 @@ def feature_layer(db, spec):
             shape = shapely.Point(round(lon, 5), round(lat, 5))
         lines = [part for part in (about, address, locality) if part]
         features.append({"type": "Feature", "properties": {
-            "id": str(key), "title": name or singular, "detail": " · ".join(dict.fromkeys(str(x).strip() for x in lines)) or singular,
+            "id": str(key), "title": tidy(name) or singular, "detail": " · ".join(dict.fromkeys(str(x).strip() for x in lines)) or singular,
             "center": [round(lon, 5), round(lat, 5)], "departamento": department, "seccional": precinct}, "geometry": shapely.geometry.mapping(shape)})
     return {"type": "FeatureCollection", "features": features}, missing
 
@@ -263,9 +279,10 @@ def build(database, release, out=OUT):
         values = dict(db.execute("SELECT place_id, value FROM observations WHERE source = 'census-people' AND indicator = ? AND place_type = 'department'", [indicator]).fetchall())
         add(ident, theme, "census-people", label, unit, None, census, {"departamento": {"2023": listed("departamento", values)}}, "Censo 2023, sobre quienes respondieron la pregunta.")
     places = []
+    departments = {a["id"]: a["shape"] for a in areas["departamento"]}
     for spec in PLACES:
         ident, group, source, _, label, _, icon, color, _, _, note = spec
-        layer, missing = feature_layer(db, spec)
+        layer, missing = feature_layer(db, spec, departments)
         if ident == "espacios-publicos":
             unknown = db.execute("SELECT count(*), count(*) FILTER (department = 'MO') FROM features WHERE source = 'parks' AND (properties->>'type') IS NULL").fetchone()
             note += f" Sin clasificar: {unknown[0]}, de los que {unknown[1]} son de Montevideo, así que su total puede ser mayor."

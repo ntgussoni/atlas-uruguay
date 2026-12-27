@@ -184,7 +184,7 @@ export default function NationalExplorer({ initial }: { initial: Record<string, 
       <div className={styles.about}>
         {view.indicador.nota && <p>{view.indicador.nota}</p>}
         {sums !== null && <p>{whole.format(sums)} {view.indicador.unidad} en el mapa.{outside > 0 && ` Otros ${whole.format(outside)} no caen dentro de ningún límite y no se cuentan.`}
-          {!!ownLayer?.sinUbicacion && ` Sin ubicación en la fuente: ${whole.format(ownLayer.sinUbicacion)}.`}</p>}
+          {!!ownLayer?.sinUbicacion && ` Sin ubicación válida en la fuente: ${whole.format(ownLayer.sinUbicacion)}.`}</p>}
         {view.medida === "tasa" && <p>La tasa usa la población del Censo 2023 en todos los años. Sube en los centros y balnearios, porque ahí pasa mucha gente que no vive en la zona.</p>}
         {view.division === "seccional" && <p>La población de cada seccional es aproximada: sumamos las zonas del censo que caen en ella.
           {view.indicador.fuente === "crime-reports" && ` El ${decimal.format(data.calidad.denunciasSinSeccional)} % de las denuncias no se puede ubicar en una seccional y no aparece acá.`}</p>}

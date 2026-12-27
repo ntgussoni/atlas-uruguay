@@ -45,6 +45,15 @@ class Site(unittest.TestCase):
         self.assertEqual(totals["seccional"], {"MO-01": 100, "MO-02": 10})
         self.assertEqual(quality, {"repartida": 9.1, "sinSeccional": 0})
 
+    def test_a_point_far_from_its_department_is_left_out(self):
+        db = self.database()
+        db.execute("CREATE TABLE features (source VARCHAR, kind VARCHAR, id VARCHAR, name VARCHAR, address VARCHAR, locality VARCHAR, lon DOUBLE, lat DOUBLE, geometry BLOB, properties JSON, department VARCHAR, police_precinct VARCHAR)")
+        for ident, name, lon in (("1", "Frog Frog 24", 0.5), ("2", "Sin Cadena Isla", 1.1), ("3", "Lejos", 3), ("4", None, None)):
+            db.execute("INSERT INTO features VALUES ('s', 'k', ?, ?, NULL, NULL, ?, 0.5, NULL, '{}', 'MO', NULL)", [ident, name, lon])
+        layer, missing = site.feature_layer(db, ("x", "", "s", ("k",), "", "Lugar", "", "", None, None, None), {"MO": shapely.box(0, 0, 1, 1)})
+        self.assertEqual([f["properties"]["title"] for f in layer["features"]], ["Frog 24", "Isla"])
+        self.assertEqual(missing, 2)
+
     def test_a_loss_of_coverage_stops_the_update(self):
         def files(total, last):
             return {"mapa.json": {"areas": {"departamento": [{}] * 19, "seccional": [{}] * 280}, "lugares": [{"id": "escuelas", "total": total}],

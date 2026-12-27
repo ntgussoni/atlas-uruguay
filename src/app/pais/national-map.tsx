@@ -61,7 +61,8 @@ function Layers({ shapes, departments, view, places, selected, onSelect, format,
     if (map.getStyle().glyphs) {
       for (const layer of map.getStyle().layers) if ("source-layer" in layer && layer["source-layer"] === "place") {
         const last = layer.maxzoom ?? 24;
-        if (last <= townZoom) map.setLayoutProperty(layer.id, "visibility", "none");
+        // Country and state names end just after the towns appear.
+        if (last <= townZoom + 1) map.setLayoutProperty(layer.id, "visibility", "none");
         else map.setLayerZoomRange(layer.id, Math.max(townZoom, layer.minzoom ?? 0), last);
       }
       map.addLayer({ id: names[0], source: "area-centers", type: "symbol", maxzoom: townZoom,
