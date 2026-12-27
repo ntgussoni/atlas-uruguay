@@ -12,6 +12,7 @@ import { days, heatFiles, heatKeys, heatView, type HeatData, type HeatFilters, t
 import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
+import { divisions, measures, nationalPath, nationalView, periodName, type National } from "./pais";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
@@ -43,7 +44,7 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Montevideo. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos o seccionales usá consultar_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -228,6 +229,32 @@ export function createAtlasMcp() {
     return heatPage(mapa, filters, offset, limite, zona);
   });
 
+  server.registerTool("consultar_pais", {
+    description: "Datos de todo Uruguay por departamento o seccional policial: denuncias, homicidios, población, hogares y cantidad de lugares públicos. Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
+    annotations, inputSchema: { indicador: text.optional(), division: z.enum(divisions).optional(), medida: z.enum(measures).optional(),
+      periodo: z.string().regex(/^(?:12m|actual|\d{4})$/).optional(), zona: text.optional(), ...page },
+  }, async ({ indicador, division, medida, periodo, zona, offset, limite }) => {
+    const data = await readPublicData<National>(nationalPath);
+    const metadata = { archivo: nationalPath, actualizado: data.generatedAt, calidad: data.calidad };
+    if (!indicador) {
+      if (division || medida || periodo || zona) return failure("Elegí un indicador para usar los demás filtros.");
+      return result({ ...metadata, temas: data.temas, lugares: data.lugares, ...paginate(data.indicadores.map(({ valores, ...item }) =>
+        ({ ...item, divisiones: Object.keys(valores) })), offset, limite) });
+    }
+    const item = data.indicadores.find(({ id }) => id === indicador);
+    if (!item) return failure("Indicador desconocido. Consultá consultar_pais sin filtros.");
+    if (division && !item.valores[division]) return failure("Ese indicador solo está por departamento.");
+    if (medida === "tasa" && !item.por) return failure("Ese indicador no tiene tasa por habitante.");
+    if (periodo && !item.periodos.some(({ id }) => id === periodo)) return failure("Período fuera de cobertura. Consultá consultar_pais sin filtros.");
+    const { filas, ...view } = nationalView(data, { indicador, division, medida, periodo });
+    const records = zona ? filas.filter(({ id, nombre }) => id === zona.toUpperCase() || normalizeName(nombre) === normalizeName(zona)) : filas;
+    if (zona && !records.length) return failure("Zona desconocida para esa división.");
+    return result({ ...metadata, indicador: item.id, etiqueta: item.etiqueta, nota: item.nota, division: view.division, medida: view.medida, unidad: view.unidad,
+      periodo: { ...view.periodo, nombre: periodName(view.periodo) }, periodos: item.periodos.map(({ id }) => id),
+      fuente: data.fuentes.find(({ id }) => id === item.fuente), geografia: `/data/pais/${view.division === "departamento" ? "departamentos" : "seccionales"}.geojson`,
+      ...paginate(records, offset, limite) });
+  });
+
   server.registerTool("extraer_dataset", {
     description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro y plan-veredas podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
@@ -342,6 +369,7 @@ export function createAtlasMcp() {
     }
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
+    if (source.file === nationalPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: { properties: { kind?: string } }[] }>(source.file);
       const kind = acceso && (acceso === "publico" ? "Público" : "Uso exclusivo para taxis");

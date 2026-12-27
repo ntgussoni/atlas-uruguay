@@ -1,0 +1,61 @@
+"""The files of the national map, from a small invented country."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import duckdb
+import shapely
+
+from atlas_data import site
+from atlas_data.fetch import SourceError
+
+
+class Site(unittest.TestCase):
+    def database(self):
+        db = duckdb.connect()
+        db.execute("CREATE TABLE observations (source VARCHAR, indicator VARCHAR, place_type VARCHAR, place_id VARCHAR, period VARCHAR, value DOUBLE)")
+        return db
+
+    def test_monthly_series_have_twelve_months_and_full_years(self):
+        db = self.database()
+        db.executemany("INSERT INTO observations VALUES ('s', 'i', 'department', ?, ?, ?)",
+                       [("MO", "2024-01", 1), ("MO", "2025-09", 2), ("MO", "2025-10", 4), ("RO", "2026-09", 8)])
+        periods, values = site.yearly(db, "s", "i", "department")
+        self.assertEqual([p["id"] for p in periods], ["12m", "2025", "2024"])
+        self.assertEqual((periods[0]["desde"], periods[0]["hasta"]), ("2025-10", "2026-09"))
+        self.assertEqual(values["12m"], {"MO": 4, "RO": 8})
+        self.assertEqual(values["2025"], {"MO": 6})
+
+    def test_a_series_that_ends_in_december_keeps_that_year(self):
+        db = self.database()
+        db.executemany("INSERT INTO observations VALUES ('s', 'i', 'department', 'MO', ?, 1)", [(f"2025-{m:02}",) for m in range(1, 13)])
+        periods, values = site.yearly(db, "s", "i", "department")
+        self.assertEqual([p["id"] for p in periods], ["12m", "2025"])
+        self.assertEqual(values["12m"], values["2025"])
+
+    def test_residents_go_to_the_precinct_with_most_of_the_segment(self):
+        db = self.database()
+        db.execute("CREATE TABLE places (source VARCHAR, place_type VARCHAR, place_id VARCHAR, geometry BLOB)")
+        for ident, box, people in (("a", (0, 0, 1, 1), 100), ("b", (0.6, 1, 1.6, 2), 10)):
+            db.execute("INSERT INTO places VALUES ('census-areas', 'census_segment', ?, ?)", [ident, shapely.box(*box).wkb])
+            db.execute("INSERT INTO observations VALUES ('census-areas', 'population', 'census_segment', ?, '2023', ?)", [ident, people])
+        areas = {"seccional": [{"id": "MO-01", "shape": shapely.box(0, 0, 1, 2)}, {"id": "MO-02", "shape": shapely.box(1, 0, 2, 2)}]}
+        totals, quality = site.population(db, areas)
+        self.assertEqual(totals["seccional"], {"MO-01": 100, "MO-02": 10})
+        self.assertEqual(quality, {"repartida": 9.1, "sinSeccional": 0})
+
+    def test_a_loss_of_coverage_stops_the_update(self):
+        def files(total, last):
+            return {"mapa.json": {"areas": {"departamento": [{}] * 19, "seccional": [{}] * 280}, "lugares": [{"id": "escuelas", "total": total}],
+                                  "indicadores": [{"id": "hurtos", "periodos": [{"hasta": last}]}]}}
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "mapa.json").write_text(json.dumps(files(100, "2026-09")["mapa.json"]), encoding="utf-8")
+            site.review(files(98, "2026-12"), folder)
+            for worse in (files(40, "2026-12"), files(100, "2026-06")):
+                with self.assertRaises(SourceError):
+                    site.review(worse, folder)
+
+
+if __name__ == "__main__":
+    unittest.main()

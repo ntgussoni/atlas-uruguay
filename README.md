@@ -153,6 +153,14 @@ The walking file's `variants` field identifies the extra distance columns and co
 
 MCP returns `valor` for the chosen measure and all three separate values, sorted descending before paging. Without a base, each candidate is independent. Counts from different candidate sites can overlap. Census populations include all ages even for services such as CAIF. Small differences may fall within the positional uncertainty of representative zone points.
 
+## National map
+
+`/pais` compares the 19 departments and the police precincts: reports, homicides, population, homes and 24 kinds of public places. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release. The home page keeps the neighborhood detail of Montevideo, and the two are linked.
+
+- Rates divide by the residents of the 2023 census in every year. Areas with fewer than 500 residents have no rate.
+- Reports that the source does not place in a precinct count only for their department.
+- The MCP serves the same values with `consultar_pais` and the places with `extraer_dataset` and `fuente: pais-<layer>`.
+
 ## Neighborhood profiles and comparison
 
 [Barrios](https://atlas-uruguay.vercel.app/barrios) gives each of the 62 statistical neighborhoods a shareable profile. [Comparar](https://atlas-uruguay.vercel.app/comparar) compares up to three neighborhoods with the total of the same 62 neighborhoods. Each series shows its covered months and uses those exact months for the previous-year and city comparisons. Rates use the census population for the selected year. The city rate divides the sum of records by the sum of residents. The [method page](https://atlas-uruguay.vercel.app/barrios/metodo) has the formula, source files and their SHA-256 hashes. The UI offers CSV for series and inventories.

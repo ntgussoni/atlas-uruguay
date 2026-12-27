@@ -121,6 +121,7 @@ def main():
     runner.add_argument("--no-release", action="store_true", help="do not build the DuckDB file")
     commands.add_parser("validate", help="check the catalog files")
     commands.add_parser("compare", help="compare crime and complaints with the live site")
+    commands.add_parser("site", help="write the files of the national map from the latest release")
     commands.add_parser("status", help="show the state of every source")
     args = parser.parse_args()
     if args.command == "validate":
@@ -131,6 +132,15 @@ def main():
         result = compare()
         print(json.dumps(result, ensure_ascii=False, indent=1))
         return 1 if any(entry["different_cells"] for entry in result.values()) else 0
+    if args.command == "site":
+        from .site import publish
+        try:
+            entry, files = publish(open_store())
+        except fetch.SourceError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Release {entry['version']}: {len(files)} files, {sum(files.values()) / 1e6:.1f} MB")
+        return 0
     if args.command == "status":
         status()
         return 0

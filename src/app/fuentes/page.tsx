@@ -31,8 +31,8 @@ export default async function SourcesPage() {
       sameAs: absoluteUrl(source.url),
       isBasedOn: absoluteUrl(source.url),
       creator: { "@type": "Organization", name: source.publisher },
-      keywords: [source.group, "Montevideo", "Uruguay", "datos abiertos"],
-      spatialCoverage: { "@type": "Place", name: "Montevideo, Uruguay" },
+      keywords: [source.group, ...(source.id.startsWith("pais-") ? [] : ["Montevideo"]), "Uruguay", "datos abiertos"],
+      spatialCoverage: { "@type": "Place", name: source.id.startsWith("pais-") ? "Uruguay" : "Montevideo, Uruguay" },
       ...(source.from || source.date ? { temporalCoverage: source.from ? `${source.from}/${source.date ?? ".."}` : source.date } : {}),
       ...(source.reuseTerms ?? source.license ? { license: source.reuseTerms ?? source.license } : {}),
       ...(source.file ? { distribution: { "@type": "DataDownload", contentUrl: absoluteUrl(source.file), encodingFormat: source.file.endsWith(".geojson") ? "application/geo+json" : "application/json" } } : {}),
@@ -98,6 +98,7 @@ export default async function SourcesPage() {
                 <li><code>listar_fuentes</code> Organismos, licencias, cobertura y descargas.</li>
                 <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
                 <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
+                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares y lugares públicos por departamento o seccional de todo el país.</li>
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>

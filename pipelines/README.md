@@ -2,7 +2,7 @@
 
 Each public source has one catalog file in `sources/`. A run looks for new files, saves every original, turns it into checked Parquet tables and joins them in one DuckDB file. Git holds the code and the catalog, never the data.
 
-The live site still reads `public/data`. These pipelines do not change it.
+The live site reads `public/data`. Only the `site` command writes there, and only in `public/data/pais`, for the national map at `/pais`.
 
 ## Commands
 
@@ -14,6 +14,7 @@ python -m atlas_data validate               # check the catalog
 python -m atlas_data run                    # every source
 python -m atlas_data run crime-reports      # one source and the ones it needs
 python -m atlas_data run --offline --force  # rebuild from the saved originals
+python -m atlas_data site                   # files of the national map, from the latest release
 python -m atlas_data status                 # state of every source
 python -m atlas_data compare                # crime and complaints against the live site
 python -m unittest discover -s tests
@@ -45,6 +46,16 @@ By default everything goes to `.data-store/` in the repository, which Git ignore
 | `<source>_<table>` | Detailed tables that belong to one source |
 
 Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometries are WKB in longitude and latitude. In `observations`, a missing row in a table of reports means zero reports.
+
+## The national map
+
+`python -m atlas_data site` reads the latest release and writes `public/data/pais`: outlines, totals by department and precinct, and one file for each kind of place. `scripts/refresh.py` runs it every week, so the map follows the last release that passed its checks. Choose what appears in the lists at the top of `atlas_data/site.py`.
+
+- Precinct residents are the sum of the census segments that have most of their area in the precinct. `calidad` in `mapa.json` says how many people live in segments that cross a limit.
+- Domestic violence and homicides are only shown by department.
+- If a layer loses more than 35% of its places, or a series ends earlier than before, the published files stay and the command ends in error.
+
+After running it, run `python scripts/build-explorer.py --catalog-only` from the repository to update the source catalog.
 
 ## When something goes wrong
 

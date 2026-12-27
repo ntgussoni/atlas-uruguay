@@ -120,6 +120,47 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=No
     return sources
 
 
+def national_sources(root):
+    """Everything the national map shows. The dates and the official pages come from the map file."""
+    data = load(root, "pais/mapa.json")
+    official = {source["id"]: source for source in data["fuentes"]}
+    licenses = {"Licencia de DAG de Uruguay": DAG, "Free use citing INE": "Uso libre con cita al INE", "Creative Commons Attribution 4.0": "Creative Commons Atribución 4.0"}
+    names, sources = ["pais/mapa.json"], []
+
+    def add(ident, title, group, source, description, file, start, end, mcp):
+        origin = official[source]
+        sources.append({"id": "pais-" + ident, "title": title, "group": group, "publisher": origin["organismo"], "url": origin["url"],
+                        "license": licenses.get(origin["licencia"]), "description": description, "file": file, "date": end,
+                        "from": start if start != end else None, "fetchedAt": origin["revisado"], "generatedAt": data["generatedAt"], "mcp": mcp})
+
+    for ident, title, source, description in [
+            ("departamentos", "Límites de los departamentos", "police-precincts", "El contorno simplificado de los 19 departamentos. Se forma uniendo sus seccionales policiales."),
+            ("seccionales", "Seccionales policiales de todo el país", "police-precincts", "El contorno simplificado de cada seccional policial.")]:
+        names.append(f"pais/{ident}.geojson")
+        checked = official[source]["revisado"][:10]
+        add(ident, title, "Todo el país", source, description, f"/data/pais/{ident}.geojson", checked, checked, f"extraer_dataset · fuente pais-{ident}")
+    titles = {
+        "crime-reports": ("delitos", "Delitos denunciados en todo el país", "Denuncias por departamento y seccional, por año y en los últimos 12 meses."),
+        "homicides": ("homicidios", "Homicidios por departamento", "Víctimas de homicidio por departamento, por año y en los últimos 12 meses."),
+        "water-main-breaks": ("roturas-agua", "Roturas de cañerías de agua", "Roturas en la red de agua potable por departamento, por año y en los últimos 12 meses."),
+        "census-areas": ("poblacion", "Población por departamento y seccional", "Personas censadas y densidad. La población de cada seccional suma los segmentos del censo que tienen la mayor parte de su superficie en ella."),
+        "census-people": ("censo", "Personas y hogares por departamento", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
+    }
+    series = [item for item in data["indicadores"] if item["tema"] != "lugares"]
+    for source in dict.fromkeys(item["fuente"] for item in series):
+        own = [item for item in series if item["fuente"] == source]
+        ident, title, description = titles[source]
+        add(ident, title, "Todo el país", source, description, "/data/pais/mapa.json", min(p["desde"] for i in own for p in i["periodos"]),
+            max(p["hasta"] for i in own for p in i["periodos"]), "consultar_pais · indicador " + ", ".join(item["id"] for item in own))
+    for layer in data["lugares"]:
+        checked = official[layer["fuente"]]["revisado"][:10]
+        names.append(layer["archivo"].removeprefix("/data/"))
+        add(layer["id"], f"{layer['etiqueta']} · todo el país", "Todo el país", layer["fuente"],
+            f"{layer['etiqueta']} con su ubicación, departamento y seccional. " + (layer["nota"] or ""), layer["archivo"], checked, checked,
+            f"extraer_dataset · fuente pais-{layer['id']} · consultar_pais · indicador lugares-{layer['id']}")
+    return sources, names, data["generatedAt"]
+
+
 def build_graph(root, atlas, features):
     from shapely.geometry import shape
     from shapely.strtree import STRtree
@@ -458,10 +499,13 @@ def main():
     investment["resourceUrl"] = "/data/urban-drive.json"
     investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
     names = (*names, *(overlay["url"].removeprefix("/data/") for overlay in atlas["overlays"]))
+    national, national_names, national_date = national_sources(root)
+    sources.extend(national)
+    names = (*names, *national_names)
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, national_date, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)
