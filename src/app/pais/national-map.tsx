@@ -69,8 +69,8 @@ function Layers({ shapes, departments, view, places, selected, onSelect, format,
       }
       map.addLayer({ id: names[0], source: "area-centers", type: "symbol", maxzoom: townZoom,
         layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-padding": 1, "text-max-width": 8,
-          // Small screens show the country small. A name may move to fit next to the others.
-          "text-variable-anchor": ["center", "top", "bottom", "left", "right"],
+          // Small screens show the country small. A name may move up or down to fit, but not sideways over a neighbor.
+          "text-variable-anchor": ["center", "top", "bottom"],
           "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 8.5, 6, 11, 10, 14] },
         paint: { "text-color": "#172e55", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 } });
     }
