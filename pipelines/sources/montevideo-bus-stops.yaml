@@ -16,7 +16,7 @@ transform: places:with_places
 options:
   place_type: bus_stop
   layers:
-    - {file: stops, kind: bus-stop, id: cod_ubic_parada, name: desc_ubic_parada, in_department: MO}
+    - {file: stops, kind: bus-stop, id: cod_ubic_parada, name: desc_ubic_parada}
 checks:
   features: {min_rows: 4000, unique: [kind, id], not_null: [kind, id], filled: {lon: 1}}
   places: {min_rows: 4000, unique: [place_id]}

@@ -15,6 +15,6 @@ fetch:
 transform: places
 options:
   layers:
-    - {file: points, member: "\\.csv$", kind: bus-card-recharge, name: NOMBRE, address: DIRECCION, in_department: MO, lon: X, lat: Y, projected: 32721, keep: {hours: HORARIOS, service: TIPO_SERVICIO}}
+    - {file: points, member: "\\.csv$", kind: bus-card-recharge, name: NOMBRE, address: DIRECCION, lon: X, lat: Y, projected: 32721, keep: {hours: HORARIOS, service: TIPO_SERVICIO}}
 checks:
   features: {min_rows: 300, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

@@ -144,8 +144,9 @@ class Large(Workspace):
              "2026-11-02 08:10:00,2,100,183,1\n2026-11-02 08:50:00,1,100,183,2\n2026-11-07 09:00:00,1,100,183,1\n2026-11-02 08:00:00,0,100,183,1\n")
 
     def test_trips_are_totals(self):
-        (self.root / "t.csv").write_text(self.TRIPS)
-        reduce.trips(self.root / "t.csv", self.root / "t.parquet")
+        # The name says .zip and the content is a plain CSV, as in some published months.
+        (self.root / "t.zip").write_text(self.TRIPS)
+        reduce.trips(self.root / "t.zip", self.root / "t.parquet")
         rows = duckdb.sql(f"SELECT day_type, hour, records, passengers, transfers FROM '{self.root / 't.parquet'}' ORDER BY hour").fetchall()
         self.assertEqual(rows, [("weekday", 8, 2, 3, 1), ("saturday", 9, 1, 1, None)])
 

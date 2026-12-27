@@ -7,7 +7,7 @@ license: Licencia de DAG de Uruguay
 coverage: Montevideo
 place: traffic_detector
 cadence: Monthly
-limits: Readings of zero mean that no vehicle passed and are left out. Averages of the detectors, not weighted by the number of vehicles.
+limits: Readings of zero mean that no vehicle passed and are left out. Averages of the detectors, not weighted by the number of vehicles. The city added many detectors in June 2025, so compare the same detector over time and not the average of all. Months with an average above 100 km/h come from broken detectors and are left out.
 fetch:
   type: ckan
   dataset: intendencia-montevideo-velocidad-promedio-vehicular-en-las-principales-avenidas-de-montevideo1

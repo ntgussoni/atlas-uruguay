@@ -220,6 +220,10 @@ def traffic_speed(ctx):
     """Average speed on the main avenues, by detector, kind of day and hour."""
     db = ctx.db
     db.execute(f"CREATE TEMP TABLE speeds AS SELECT * FROM read_parquet({listed(ctx, 'speed')})")
+    # A broken detector can report averages above 200 km/h. Its whole month is left out.
+    broken = "SELECT month, detector FROM speeds GROUP BY ALL HAVING sum(speed_sum) / nullif(sum(readings), 0) > 100"
+    ctx.report["broken_detector_months"] = db.execute(f"SELECT count(*) FROM ({broken})").fetchone()[0]
+    db.execute(f"DELETE FROM speeds WHERE (month, detector) IN ({broken})")
     db.execute("CREATE TEMP TABLE sites AS SELECT street, before, after, round(lon, 5) AS lon, round(lat, 5) AS lat, count(DISTINCT detector) AS lanes, max(month) AS last_month FROM speeds WHERE lon IS NOT NULL GROUP BY ALL")
     sites = db.execute("SELECT * FROM sites ORDER BY street, before, after, last_month DESC, lon, lat").df().drop_duplicates(["street", "before", "after"])
     sites["place_id"] = [geo.slug(f"{r.street} {r.before} {r.after}") for r in sites.itertuples()]

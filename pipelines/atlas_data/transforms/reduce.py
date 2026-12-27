@@ -15,7 +15,13 @@ def summarize(path, out, wanted, sql):
     with tempfile.TemporaryDirectory(dir=Path(path).parent) as folder, duckdb.connect() as db:
         with open(path, "rb") as stream:
             packed = stream.read(2) == b"PK"
-        files = [str(p) for p in read.members(path, folder, r"\.csv$")] if packed else [str(path)]
+        if packed:
+            files = [str(p) for p in read.members(path, folder, r"\.csv$")]
+        else:
+            # Some months are published as .zip and hold a plain CSV.
+            plain = Path(folder) / "plain.csv"
+            plain.symlink_to(Path(path).resolve())
+            files = [str(plain)]
         if not files:
             raise SourceError(f"{Path(path).name} has no CSV file")
         db.execute(f"SET temp_directory='{folder}/spill'; SET memory_limit='5GB'; SET preserve_insertion_order=false")
