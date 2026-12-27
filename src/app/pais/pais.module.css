@@ -70,6 +70,7 @@
 .records li span { min-width: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .records b { margin-left: auto; font-variant-numeric: tabular-nums; }
 @media (max-width: 820px) {
+  .reset { left: auto; right: 8px; top: 88px; }
   .workspace { display: flex; flex-direction: column; }
   .panel { padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line); overflow: auto; max-height: 40dvh; flex: none; }
   .panel h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

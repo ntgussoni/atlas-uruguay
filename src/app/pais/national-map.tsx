@@ -13,6 +13,8 @@ export const ramp = ["#dcecff", "#a5d0ff", "#5ba4fb", "#2563e2", "#17369c"];
 export const rampColor = (index: number, classes: number) => ramp[classes < 2 ? 2 : Math.round(index * (ramp.length - 1) / (classes - 1))];
 
 const country: [[number, number], [number, number]] = [[-58.5, -35.05], [-53.05, -30.05]];
+/** On a phone the map credits cover the bottom edge, where Montevideo is. */
+const around = () => window.innerWidth <= 820 ? { top: 12, bottom: 38, left: 12, right: 12 } : 18;
 const empty = { type: "FeatureCollection" as const, features: [] };
 /** Below this zoom the map names the departments. From here on it names towns, so no name shows twice. */
 const townZoom = 8;
@@ -66,8 +68,10 @@ function Layers({ shapes, departments, view, places, selected, onSelect, format,
         else map.setLayerZoomRange(layer.id, Math.max(townZoom, layer.minzoom ?? 0), last);
       }
       map.addLayer({ id: names[0], source: "area-centers", type: "symbol", maxzoom: townZoom,
-        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-padding": 6, "text-max-width": 8,
-          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 11, 10, 14] },
+        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-padding": 1, "text-max-width": 8,
+          // Small screens show the country small. A name may move to fit next to the others.
+          "text-variable-anchor": ["center", "top", "bottom", "left", "right"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 4.5, 8.5, 6, 11, 10, 14] },
         paint: { "text-color": "#172e55", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 } });
     }
     const about = (event: MapMouseEvent): Hover => {
@@ -165,12 +169,12 @@ export default function NationalMap(props: Props) {
   return <Boundary>
     {base === undefined ? <div className={styles.message}>Cargando mapa…</div> :
       <BaseMap ref={ref} theme="light" blank={!base} styles={base ? { light: base } : undefined}
-        bounds={country} fitBoundsOptions={{ padding: 18 }} minZoom={4.5} maxZoom={18}
+        bounds={country} fitBoundsOptions={{ padding: around() }} minZoom={4.5} maxZoom={18}
         dragRotate={false} pitchWithRotate={false} touchPitch={false}>
         <Layers {...props} onHover={setHover} />
         <MapControls position="top-right" showZoom />
       </BaseMap>}
-    <button className={styles.reset} onClick={() => { props.onSelect(null); ref.current?.fitBounds(country, { padding: 18 }); }}>Todo el país</button>
+    <button className={styles.reset} onClick={() => { props.onSelect(null); ref.current?.fitBounds(country, { padding: around() }); }}>Todo el país</button>
     {hover && <div className={styles.hover}><strong>{hover.title}</strong><span>{hover.detail}</span></div>}
     {base === null && <small className={styles.offline}>Sin mapa de fondo</small>}
   </Boundary>;
