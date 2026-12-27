@@ -230,7 +230,7 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("consultar_pais", {
-    description: "Datos de todo Uruguay por departamento o seccional policial: denuncias, homicidios, población, hogares y cantidad de lugares públicos. Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
+    description: "Datos de todo Uruguay por departamento o seccional policial: denuncias, homicidios, población, hogares y cantidad de lugares (escuelas, centros de salud, parques, supermercados y otros). Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
     annotations, inputSchema: { indicador: text.optional(), division: z.enum(divisions).optional(), medida: z.enum(measures).optional(),
       periodo: z.string().regex(/^(?:12m|actual|\d{4})$/).optional(), zona: text.optional(), ...page },
   }, async ({ indicador, division, medida, periodo, zona, offset, limite }) => {

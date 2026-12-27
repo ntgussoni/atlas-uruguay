@@ -155,7 +155,7 @@ MCP returns `valor` for the chosen measure and all three separate values, sorted
 
 ## National map
 
-`/pais` compares the 19 departments and the police precincts: reports, homicides, population, homes and 24 kinds of public places. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release. The home page keeps the neighborhood detail of Montevideo, and the two are linked.
+`/pais` compares the 19 departments and the police precincts: reports, homicides, population, homes and 29 kinds of places, from public schools to supermarkets. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release. The home page keeps the neighborhood detail of Montevideo, and the two are linked.
 
 - Rates divide by the residents of the 2023 census in every year. Areas with fewer than 500 residents have no rate.
 - Reports that the source does not place in a precinct count only for their department.

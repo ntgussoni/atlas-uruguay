@@ -14,6 +14,8 @@ export const rampColor = (index: number, classes: number) => ramp[classes < 2 ? 
 
 const country: [[number, number], [number, number]] = [[-58.5, -35.05], [-53.05, -30.05]];
 const empty = { type: "FeatureCollection" as const, features: [] };
+/** Below this zoom the map names the departments. From here on it names towns, so no name shows twice. */
+const townZoom = 8;
 const names = ["area-names"], hits = ["place-points", "place-areas"];
 
 export type VisiblePlaces = { layer: PlaceLayer; data: NationalPlaces };
@@ -56,10 +58,17 @@ function Layers({ shapes, departments, view, places, selected, onSelect, format,
       paint: { "circle-color": color, "circle-stroke-color": "#fff", "circle-opacity": 0.9,
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2, 10, 4, 15, 8],
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0.3, 11, 1] } });
-    if (map.getStyle().glyphs) map.addLayer({ id: names[0], source: "area-centers", type: "symbol",
-      layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-padding": 6, "text-max-width": 8,
-        "text-size": ["interpolate", ["linear"], ["zoom"], 6, 11, 10, 14] },
-      paint: { "text-color": "#172e55", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 } });
+    if (map.getStyle().glyphs) {
+      for (const layer of map.getStyle().layers) if ("source-layer" in layer && layer["source-layer"] === "place") {
+        const last = layer.maxzoom ?? 24;
+        if (last <= townZoom) map.setLayoutProperty(layer.id, "visibility", "none");
+        else map.setLayerZoomRange(layer.id, Math.max(townZoom, layer.minzoom ?? 0), last);
+      }
+      map.addLayer({ id: names[0], source: "area-centers", type: "symbol", maxzoom: townZoom,
+        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-padding": 6, "text-max-width": 8,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 6, 11, 10, 14] },
+        paint: { "text-color": "#172e55", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 } });
+    }
     const about = (event: MapMouseEvent): Hover => {
       const place = map.queryRenderedFeatures(event.point, { layers: hits })[0];
       if (place) return { title: String(place.properties.title), detail: String(place.properties.detail) };

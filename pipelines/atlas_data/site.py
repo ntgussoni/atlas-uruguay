@@ -77,7 +77,7 @@ PLACES = [
     ("centros-deportivos", "Espacios", "sports-centers", ("sports-center", "transferred-sports-center", "shared-sports-center"), "Centros deportivos públicos",
      "Centro deportivo", "people", "#8a5a00", None, pick("type"), None),
     ("salud-asse", "Salud", "public-health-centers", ("health-center",), "Centros de salud de ASSE", "Centro de salud", "health", "#c23b4b", None,
-     pick("level", LEVELS), "Solo los centros públicos de ASSE. No incluye mutualistas."),
+     pick("level", LEVELS), "Solo los centros públicos de ASSE."),
     ("desfibriladores", "Salud", "defibrillators", ("defibrillator",), "Desfibriladores", "Desfibrilador", "emergency", "#d1495b", None, pick("hours"), None),
     ("escuelas", "Educación", "primary-schools", ("primary-school",), "Escuelas públicas", "Escuela", "school", "#1f6fc4", None, None, None),
     ("liceos", "Educación", "secondary-schools", ("secondary-school",), "Liceos públicos", "Liceo", "school", "#5a46b8", None, None, None),
@@ -85,6 +85,15 @@ PLACES = [
     ("formacion-docente", "Educación", "teacher-training", ("teacher-training",), "Formación docente", "Centro de formación docente", "school", "#4b5fa8", None, None, None),
     ("universidades", "Educación", "public-universities", ("udelar-site", "utec-site"), "Udelar y UTEC", "Sede universitaria", "school", "#17369c", None, None, None),
     ("caif", "Educación", "caif-centers", ("caif-center",), "Centros CAIF", "Centro CAIF", "care", "#b85c00", None, None, None),
+    ("mutualistas", "Salud", "private-education-and-health", ("mutualista-site",), "Mutualistas", "Sede de mutualista", "health", "#a8557a", None, None,
+     "Lista del ministerio de vivienda, con sedes centrales y secundarias."),
+    ("escuelas-privadas", "Educación", "private-education-and-health", ("private-school",), "Escuelas y jardines privados", "Escuela o jardín privado", "school", "#4d8fc9", None, None,
+     "Lista del ministerio de vivienda. Algunos centros no tienen nombre en la fuente."),
+    ("liceos-privados", "Educación", "private-education-and-health", ("private-high-school",), "Liceos privados", "Liceo privado", "school", "#8b7bd6", None, None,
+     "Lista del ministerio de vivienda."),
+    ("universidades-privadas", "Educación", "private-education-and-health", ("private-university",), "Universidades privadas", "Universidad privada", "school", "#4f64b5", None, None, None),
+    ("supermercados", "Servicios", "supermarket-prices", ("supermarket",), "Supermercados", "Supermercado", "store", "#9a6a00", None, None,
+     "Solo los que declaran sus precios al Ministerio de Economía. No son todos los del país."),
     ("comisarias", "Seguridad", "police-stations", ("police-station",), "Comisarías", "Comisaría", "shield", "#29406b", None, None, None),
     ("bomberos", "Seguridad", "fire-stations", ("fire-station",), "Bomberos", "Destacamento de bomberos", "fire", "#c8401f", None, None, None),
     ("violencia-domestica-unidades", "Seguridad", "domestic-violence-units", ("domestic-violence-unit",), "Unidades de violencia doméstica y género",
@@ -104,7 +113,7 @@ PLACES = [
 ]
 
 # Places that do not serve residents, so a rate by population would say nothing.
-NO_RATE = {"areas-protegidas", "universidades", "obras-publicas", "asentamientos", "inundaciones", "incendios", "vertederos", "patrimonio", "radares", "peajes"}
+NO_RATE = {"areas-protegidas", "universidades-privadas", "universidades", "obras-publicas", "asentamientos", "inundaciones", "incendios", "vertederos", "patrimonio", "radares", "peajes"}
 
 
 def rounded(value, digits=2):
