@@ -262,6 +262,11 @@ class Discovery(unittest.TestCase):
 
 
 class Values(unittest.TestCase):
+    def test_contact_details_inside_an_address_are_removed(self):
+        for value, expected in {"Godoy s/n. (Ana Pérez 099 836 110)": "Godoy s/n.", "Tabaré esq. Solís, cita al 098362274": "Tabaré esq. Solís, cita al", "SANTA MONICA 2533 ana_85 @hot mail": "SANTA MONICA 2533",
+                                "OLLA VECIN@S": "OLLA VECIN@S", "Ruta 9 km 98.500": "Ruta 9 km 98.500", "Inversión: $ 92.754.317": "Inversión: $ 92.754.317", "-56.19830912": "-56.19830912", "cel. 099-123-456": None}.items():
+            self.assertEqual(places.text(value), expected)
+
     def test_departments(self):
         for text, code in {"TACUEREMBO": "TA", "Paysandú": "PA", "UYSA": "SA", "Treinta y Tres": "TT", "JEFATURA DE POLICIA DE ARTIGAS": "AR", "mo": "MO", "Narnia": None, "": None, None: None}.items():
             self.assertEqual(geo.department(text), code, text)

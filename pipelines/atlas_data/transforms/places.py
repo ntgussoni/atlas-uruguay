@@ -21,10 +21,19 @@ VECTOR = {".kml", ".kmz", ".gpkg", ".geojson", ".shp"}
 EMPTY = {"", "none", "nan", "null", "s/d", "sin dato", "sin datos", "n/a", "<null>", "s.i.", "s.i", "-"}
 
 
+# Mobile numbers and mailboxes that some offices write inside an address, with the name beside them in brackets.
+PHONE = r"(?<!\d)(?:\+?598[ -]?|0)9\d(?:[ .-]?\d){6}(?!\d)"
+MAIL = r"[\w.+-]+ ?@ ?(?:[\w-]+(?:\.[\w-]+)+|hot ?mail|gmail|yahoo)"
+CONTACT = re.compile(rf"\([^()]*(?:{PHONE}|{MAIL})[^()]*\)|(?:\b(?:tel|cel|whatsapp)\w*[.: ]*)?(?:{PHONE})|{MAIL}", re.I)
+
+
 def text(value):
     if value is None or value != value:
         return None
-    value = " ".join(str(value).replace("\xa0", " ").split())
+    value = str(value).replace("\xa0", " ")
+    if "@" in value or "9" in value:
+        value = CONTACT.sub(" ", value)
+    value = " ".join(value.split())
     return None if value.lower() in EMPTY else value
 
 
