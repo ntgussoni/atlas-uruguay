@@ -1,0 +1,20 @@
+title: Montevideo sewer network
+publisher: Intendencia de Montevideo, published by MVOT
+theme: water
+description: Sewer and storm drain lines in Montevideo.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/64
+license: Not stated
+coverage: Montevideo
+place: line
+cadence: Occasional
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: lines, layer: 64}
+transform: places
+options:
+  layers:
+    - {file: lines, kind: sewer-line, id: GID, in_department: MO, keep: {type: DESC_TRAMO, section: DESC_SECCI, size_m: DIM1, length_m: LONGITUD}}
+checks:
+  features: {min_rows: 58000, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

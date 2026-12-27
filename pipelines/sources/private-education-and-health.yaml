@@ -1,0 +1,27 @@
+title: Private schools, universities and health providers
+publisher: MVOT
+theme: services
+description: Private schools, high schools, universities and mutualistas, which are private nonprofit health providers.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/SERVICIOS_DE_UTILIDAD_PUBLICA/MapServer
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+limits: Government list of private sites. The date of each layer is not stated. Phones and emails are not published.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: schools, layer: 6}
+    - {key: high_schools, layer: 7}
+    - {key: universities, layer: 8}
+    - {key: health, layer: 11}
+transform: places
+options:
+  layers:
+    - {file: schools, kind: private-school, id: COD, name: NOMBRE, address: [CALLE, NUM], locality: LOCALIDAD, department: DEPARTAMENTO, keep: {type: DESCRIPCION}}
+    - {file: high_schools, kind: private-high-school, id: CODIGO, name: NOMBRE, address: DIRECCION, locality: LOCALIDAD, department: DEPTO, keep: {cycles: CICLOS}}
+    - {file: universities, kind: private-university, id: CODIGO, name: NOMBRE, address: DIRECCION, locality: LOCALIDAD, department: DEPTO, keep: {type: TIPO}}
+    - {file: health, kind: mutualista-site, id: cod, name: [Nombre_de, Dependenci], keep: {provider: Nombre_de, site: Dependenci}}
+checks:
+  features: {min_rows: 1300, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

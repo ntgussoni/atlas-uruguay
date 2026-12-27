@@ -1,0 +1,19 @@
+title: City district offices
+publisher: Intendencia de Montevideo
+theme: services
+description: Offices of the 18 community districts (CCZ).
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-oficinas-de-centros-comunales-zonales
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Occasional
+fetch:
+  type: http
+  files:
+    - {key: offices, url: "https://intgis.montevideo.gub.uy/sit/tmp/sig_comunales_ubic.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=sig_comunales_ubic&tipo=gis"}
+transform: montevideo:furniture
+options:
+  layers:
+    - {file: offices, kind: district-office, id: CCZ, name: CCZ, address: DIRECCION, in_department: MO}
+checks:
+  features: {min_rows: 18, unique: [kind, id], not_null: [kind, id], filled: {lon: 1}}

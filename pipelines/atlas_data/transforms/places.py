@@ -18,7 +18,7 @@ from .. import geo, read
 from ..fetch import SourceError
 
 VECTOR = {".kml", ".kmz", ".gpkg", ".geojson", ".shp"}
-EMPTY = {"", "none", "nan", "null", "s/d", "sin dato", "sin datos", "n/a", "<null>"}
+EMPTY = {"", "none", "nan", "null", "s/d", "sin dato", "sin datos", "n/a", "<null>", "s.i.", "s.i", "-"}
 
 
 def text(value):
@@ -126,6 +126,10 @@ def layer(ctx, rule):
             written = text(row.get(rule["department"])) if rule.get("department") else None
             if written and rule.get("department_split"):
                 written = written.split(rule["department_split"])[0]
+            town = text(row.get(rule["locality"])) if rule.get("locality") else None
+            if town and rule.get("locality_split"):
+                # "Colonia / Juan Lacaze" keeps the department first and the town second.
+                town = text((town.split(rule["locality_split"]) + [None])[1])
             stated = geo.department(written) if rule.get("department") else rule.get("in_department")
             if rule.get("department") and stated is None and written:
                 ctx.report["unknown_department"] += 1
@@ -135,7 +139,7 @@ def layer(ctx, rule):
                 "kind": geo.slug(row.get(rule["kind_from"])) or rule["kind"] if rule.get("kind_from") else rule["kind"],
                 "id": "-".join(k for k in key if k) or None,
                 "name": joined(row, rule.get("name")) or rule.get("fixed_name"), "address": joined(row, rule.get("address")),
-                "locality": text(row.get(rule["locality"])) if rule.get("locality") else None, "stated_department": stated,
+                "locality": town, "stated_department": stated,
                 "lon": point.x if shape is not None else None, "lat": point.y if shape is not None else None,
                 "geometry": shape, "properties": json.dumps(kept, ensure_ascii=False, sort_keys=True)})
     if not rows:
@@ -170,6 +174,17 @@ def run(ctx):
     return {"features": collect(ctx, ctx.source["options"]["layers"])}
 
 
+def as_places(features, kind):
+    """The same points as places, so that totals can refer to them."""
+    return features.assign(place_type=kind, place_id=features["id"], department=features["stated_department"], parent_id=features["stated_department"])[
+        ["place_type", "place_id", "name", "department", "parent_id", "lon", "lat", "geometry"]]
+
+
+def with_places(ctx):
+    tables = run(ctx)
+    return {**tables, "places": as_places(tables["features"], ctx.source["options"]["place_type"])}
+
+
 def with_table(ctx):
     """Places plus one companion table, without its contact columns."""
     rule = ctx.source["options"]["table"]
@@ -184,3 +199,57 @@ def with_flags(ctx):
     yes = data.melt(id_vars=rule["id"], var_name="service", value_name="answer")
     yes = yes[yes["answer"] == rule["value"]]
     return {**run(ctx), rule["name"]: pandas.DataFrame({"id": yes[rule["id"]], "service": yes["service"]})}
+
+
+# Titles and road types that one office writes and another leaves out.
+NOISE = set("AV AVDA AVENIDA BV BVAR BULEVAR BULEVARD BR BRIG CALLE CNO CAMINO RBLA RAMBLA DR DRA DOCTOR GRAL GENERAL ING INGENIERO PROF PROFESOR PBRO "
+            "CNEL CORONEL CAP CAPITAN TTE ALFEREZ PTE PRESIDENTE JUAN JOSE DE DEL LA LAS LOS EL Y".split())
+NEAREST = 40
+
+
+def street_key(value):
+    words = geo.normalize(value).split()
+    return frozenset(w for w in words if w not in NOISE) or frozenset(words)
+
+
+def geocode(ctx, frame):
+    """Coordinates for records that only have an address, from the official address points.
+
+    The street must match inside the same department and town, and the door number must be the same or within 40.
+    Anything doubtful stays without a location.
+    """
+    places = {}
+    wanted = {d for d in frame["stated_department"].dropna().unique()}
+    path = ctx.parent("addresses", "addresses")
+    ctx.register("wanted", pandas.DataFrame({"department": sorted(wanted)}))
+    rows = ctx.db.execute(f"""SELECT department, locality, street, list(struct_pack(n := try_cast(number AS INT), lon := lon, lat := lat)) AS doors
+        FROM '{path}' SEMI JOIN wanted USING (department) WHERE street IS NOT NULL AND try_cast(number AS INT) > 0 GROUP BY ALL""").fetchall()
+    for department, locality, street, doors in rows:
+        towns = [(department, geo.normalize(locality))] + ([(department, None)] if department == "MO" else [])
+        for town in towns:
+            places.setdefault(town, {}).setdefault(street_key(street), []).extend(doors)
+    lons, lats = [], []
+    for row in frame.to_dict("records"):
+        found = None
+        match = re.match(r"\s*(.*?\D)[\s,NnºO°.]*\b(\d{1,5})\b", str(row.get("address") or ""))
+        town = places.get((row["stated_department"], geo.normalize(row.get("locality")) or None))
+        if row["lon"] is None or row["lon"] != row["lon"]:
+            if match and town:
+                key, number = street_key(match[1]), int(match[2])
+                doors = town.get(key)
+                if doors is None and key:
+                    near = [k for k in town if key < k]
+                    doors = town[near[0]] if len(near) == 1 else None
+                door = min(doors, key=lambda d: abs(d["n"] - number), default=None) if doors else None
+                if door and abs(door["n"] - number) <= NEAREST:
+                    found = door
+            ctx.report["located_by_address" if found else "address_not_found"] += 1
+        lons.append(found["lon"] if found else row["lon"])
+        lats.append(found["lat"] if found else row["lat"])
+    ctx.report["without_location"] = 0
+    points = [shapely.Point(x, y) if x is not None and x == x else None for x, y in zip(lons, lats)]
+    return geopandas.GeoDataFrame(frame.drop(columns="geometry").assign(lon=lons, lat=lats), geometry=points, crs=4326)
+
+
+def geocoded(ctx):
+    return {"features": geocode(ctx, collect(ctx, ctx.source["options"]["layers"]))}

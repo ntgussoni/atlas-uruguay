@@ -1,0 +1,22 @@
+title: City bus stops
+publisher: Intendencia de Montevideo
+theme: transport
+description: Stops of the city buses, with the code that the trips file uses.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-viajes-realizados-en-los-omnibus-del-sistema-de-transporte-metropolitano
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Occasional
+fetch:
+  type: wfs
+  service: https://montevideo.gub.uy/app/geoserver/ows
+  layers:
+    - {key: stops, layer: "imm:v_uptu_ubic_paradas_con_horarios_fid"}
+transform: places:with_places
+options:
+  place_type: bus_stop
+  layers:
+    - {file: stops, kind: bus-stop, id: cod_ubic_parada, name: desc_ubic_parada, in_department: MO}
+checks:
+  features: {min_rows: 4000, unique: [kind, id], not_null: [kind, id], filled: {lon: 1}}
+  places: {min_rows: 4000, unique: [place_id]}

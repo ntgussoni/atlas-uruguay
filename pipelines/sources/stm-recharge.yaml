@@ -1,0 +1,20 @@
+title: Bus card recharge points
+publisher: Intendencia de Montevideo
+theme: transport
+description: Shops and offices that recharge the city bus card.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-locales-de-recarga-del-stm1
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Occasional
+limits: Phone numbers are not published.
+fetch:
+  type: http
+  files:
+    - {key: points, url: "https://datos-abiertos.montevideo.gub.uy/Locales_recargas_stm.zip"}
+transform: places
+options:
+  layers:
+    - {file: points, member: "\\.csv$", kind: bus-card-recharge, name: NOMBRE, address: DIRECCION, in_department: MO, lon: X, lat: Y, projected: 32721, keep: {hours: HORARIOS, service: TIPO_SERVICIO}}
+checks:
+  features: {min_rows: 300, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

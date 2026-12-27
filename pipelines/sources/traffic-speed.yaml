@@ -1,0 +1,21 @@
+title: Traffic speed on avenues
+publisher: Intendencia de Montevideo
+theme: transport
+description: Average speed at the detectors of the main avenues by kind of day and hour, for the last 24 months.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-velocidad-promedio-vehicular-en-las-principales-avenidas-de-montevideo1
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: traffic_detector
+cadence: Monthly
+limits: Readings of zero mean that no vehicle passed and are left out. Averages of the detectors, not weighted by the number of vehicles.
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-velocidad-promedio-vehicular-en-las-principales-avenidas-de-montevideo1
+  resources:
+    - {key: speed, name: '^velocidad promedio', latest: 24, reduce: 'reduce:speed@1'}
+transform: montevideo:traffic_speed
+checks:
+  places: {min_rows: 60, unique: [place_id]}
+  observations: {min_rows: 2000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 2, unique: [indicator]}
+  hourly: {min_rows: 50000, description: 'Speed by detector, month, kind of day and hour.'}

@@ -1,0 +1,21 @@
+title: Parks and open spaces
+publisher: MVOT
+theme: environment
+description: Parks, squares, sports grounds and other open spaces in every department.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/46
+license: Not stated
+coverage: Whole country
+place: polygon
+cadence: Occasional
+limits: The category mixes public parks with clubs, cemeteries and other private grounds. Check category and restricted before counting green space.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: parks, layer: 46}
+transform: places
+options:
+  layers:
+    - {file: parks, kind: open-space, name: Nombre, locality: Localidad, department: Depto, keep: {category: Categoria, type: Subcat, restricted: Restric}}
+checks:
+  features: {min_rows: 5900, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

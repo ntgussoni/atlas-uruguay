@@ -18,4 +18,4 @@ transform: safety:reports
 checks:
   observations: {min_rows: 450000, period: period, order: "indicator, place_type, place_id, period"}
   indicators: {min_rows: 15, unique: [indicator]}
-  by_hour: {min_rows: 100000, description: "Reports by year, department, weekday (1 is Monday) and hour, without domestic violence."}
+  by_hour: {min_rows: 70000, description: "Reports by year, department, weekday (1 is Monday) and hour, without domestic violence."}

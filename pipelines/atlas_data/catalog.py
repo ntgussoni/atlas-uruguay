@@ -13,6 +13,13 @@ class CatalogError(ValueError):
     pass
 
 
+def words(value):
+    """YAML reads bare words such as on, yes and no as true or false. A key must always be text."""
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and words(v) for k, v in value.items())
+    return all(map(words, value)) if isinstance(value, list) else True
+
+
 def validate(ident, source, known=None):
     missing = [field for field in REQUIRED if field not in source]
     if missing:
@@ -21,6 +28,8 @@ def validate(ident, source, known=None):
         raise CatalogError(f"{ident}: use lowercase words joined by hyphens")
     if source.get("fetch", {}).get("type") not in KINDS:
         raise CatalogError(f"{ident}: fetch.type must be one of {', '.join(KINDS)}")
+    if not words(source):
+        raise CatalogError(f"{ident}: a key is not text. Quote words such as on, yes and no")
     linked = source["fetch"]["type"] == "link"
     if not linked and not source.get("checks"):
         raise CatalogError(f"{ident}: declare at least one check per table")

@@ -79,8 +79,11 @@ class Context:
 def fingerprint(source, files, parents):
     """Changes when an original, the code, the declaration or a table it depends on changes."""
     value = hashlib.sha256()
-    for name in (*SHARED, f"transforms/{source['transform'].split(':')[0]}.py"):
+    module = PACKAGE / "transforms" / f"{source['transform'].split(':')[0]}.py"
+    borrowed = sorted(set(re.findall(r"^from \.(\w+) import", module.read_text(encoding="utf-8"), re.M)))
+    for name in (*SHARED, *(f"transforms/{name}.py" for name in borrowed)):
         value.update((PACKAGE / name).read_bytes())
+    value.update(module.read_bytes())
     declared = {key: source.get(key) for key in ("transform", "options", "checks")}
     value.update(json.dumps(declared, sort_keys=True, default=str).encode())
     for file in sorted(files, key=lambda file: file.slot):

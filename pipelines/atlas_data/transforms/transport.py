@@ -84,3 +84,38 @@ def road_deaths(ctx):
         meaning += [indicator(f"{parent}-{geo.slug(n)}", f"Road deaths · {n.capitalize()}", "deaths", "road-deaths") for n in names]
         result.append(pandas.DataFrame([[f"{parent}-{geo.slug(n)}", "country", "UY", y, float(v)] for (n, y), v in counts.items() if n], columns=result[0].columns))
     return {"features": features, "observations": pandas.concat(result, ignore_index=True), "indicators": pandas.DataFrame(meaning)}
+
+
+def traffic(ctx):
+    """Average daily vehicles on national roads. The map shows the latest year."""
+    frames = []
+    for file in ctx._files:
+        frame = read.geometry(ctx.path(file.key))
+        frame["year"] = int(file.key[1:])
+        frames.append(frame.rename(columns={"asignacion": "asigna"}))
+    data = pandas.concat(frames, ignore_index=True)
+    need(data, {"tramo", "ruta", "tpda", "auto", "bus", "cam_total", "asigna", "pro_ini_an", "pro_fin_an", "descrip"}, "The traffic map")
+    counts = geopandas.GeoDataFrame({"year": data["year"], "stretch": data["tramo"].map(int), "road": data["ruta"].astype(str), "from_km": data["pro_ini_an"], "to_km": data["pro_fin_an"], "vehicles": data["tpda"], "cars": data["auto"],
+                                     "buses": data["bus"], "trucks": data["cam_total"], "method": data["asigna"], "name": data["descrip"]}, geometry=data.geometry.values, crs=4326)
+    last = counts[counts["year"] == counts["year"].max()].reset_index(drop=True)
+    keep = ["year", "road", "from_km", "to_km", "vehicles", "cars", "buses", "trucks", "method"]
+    features = geopandas.GeoDataFrame({"kind": "traffic-count", "id": [f"{r.stretch}-{i}" for i, r in enumerate(last.itertuples())], "name": last["name"],
+                                       "lon": shapely.get_x(shapely.point_on_surface(last.geometry.values)), "lat": shapely.get_y(shapely.point_on_surface(last.geometry.values)),
+                                       "properties": [json.dumps({k: r[k] for k in keep if r[k] == r[k] and r[k] is not None}, ensure_ascii=False, sort_keys=True, default=str) for r in last[keep].to_dict("records")]}, geometry=last.geometry.values, crs=4326)
+    return {"features": features, "counts": counts}
+
+
+def intercity_stops(ctx):
+    """Towns and stops of intercity buses, with their weekly services."""
+    data = pandas.concat([read.geometry(ctx.path(key)) for key in ("to_montevideo", "from_montevideo", "others")], ignore_index=True)
+    need(data, {"Lugar", "Depto_Luga", "Empresa", "Id_Turno", "Origen", "Destino", "Hora", "Dias_Seman"}, "The intercity stops")
+    data["id"] = [f"{geo.department(d) or 'UY'}-{geo.slug(n)}" for d, n in zip(data["Depto_Luga"], data["Lugar"])]
+    calls = pandas.DataFrame({"stop": data["id"], "service": data["Id_Turno"], "company": data["Empresa"], "origin": data["Origen"], "destination": data["Destino"], "time": data["Hora"].astype(str).str[:5], "days_a_week": data["Dias_Seman"]}).drop_duplicates()
+    weekly = calls.groupby("stop")["days_a_week"].sum()
+    first = data[data.geometry.notna()].drop_duplicates("id").set_index("id")
+    rows = []
+    for ident, group in data.groupby("id"):
+        shape = first.geometry.get(ident)
+        rows.append({"kind": "intercity-stop", "id": ident, "name": group["Lugar"].iloc[0].title(), "stated_department": geo.department(group["Depto_Luga"].iloc[0]), "lon": shape.x if shape else None, "lat": shape.y if shape else None,
+                     "geometry": shape, "properties": json.dumps({"weekly_services": int(weekly[ident]), "companies": sorted(set(group["Empresa"]))}, ensure_ascii=False)})
+    return {"features": geopandas.GeoDataFrame(rows, geometry="geometry", crs=4326), "calls": calls}

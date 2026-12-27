@@ -1,0 +1,20 @@
+title: Waste taken from cleared dumps
+publisher: Intendencia de Montevideo
+theme: environment
+description: Kilograms of waste taken from each cleared dump, by day from 2022 to 2024.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-areas-liberadas
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: neighborhood
+cadence: Not updated since 2024
+depends: [montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-areas-liberadas
+  resources:
+    - {key: cleared, format: CSV}
+transform: montevideo:cleared
+checks:
+  observations: {min_rows: 300, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  removals: {min_rows: 30000, description: Each removal with its place and weight.}

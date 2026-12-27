@@ -1,0 +1,21 @@
+title: Water main breaks
+publisher: OSE
+theme: water
+description: Breaks in the drinking water network by town and month since 2019.
+url: https://catalogodatos.gub.uy/dataset/roturas-en-red-de-agua
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: census_locality
+cadence: Monthly
+limits: Towns are joined to the census map by name. Those with another name stay in the detailed table.
+depends: [census-areas]
+fetch:
+  type: ckan
+  dataset: roturas-en-red-de-agua
+  resources:
+    - {key: breaks, name: '^roturas de red', many: true}
+transform: water:breaks
+checks:
+  observations: {min_rows: 16000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  breaks: {min_rows: 30000, description: Breaks by the town name that OSE uses.}

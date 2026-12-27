@@ -1,0 +1,22 @@
+title: Informal settlements
+publisher: MVOT
+theme: housing
+description: Outline of every informal settlement in the national register, current and past.
+url: https://geoportal.mvot.gub.uy/sitio/web/rnai/
+license: Not stated
+coverage: Whole country
+place: polygon
+cadence: Yearly
+limits: Each edition has its own file name, so a new year must be added here.
+fetch:
+  type: http
+  files:
+    - {key: current, url: "https://sit.mvot.gub.uy/descargas/rnai/RNAI_2025.zip"}
+    - {key: past, url: "https://sit.mvot.gub.uy/descargas/rnai/RNAI_2025_historico.zip"}
+transform: places
+options:
+  layers:
+    - {file: current, kind: informal-settlement, id: Codigo_AI, name: Nombre_AI, locality: Nombre_loc, department: Nombre_dep, keep: {registered_since: Fecha_desd}}
+    - {file: past, kind: past-informal-settlement, id: Codigo_AI, name: Nombre_AI, locality: Nombre_loc, department: Nombre_dep, keep: {registered_since: Fecha_desd, until: Fecha_hast}}
+checks:
+  features: {min_rows: 800, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

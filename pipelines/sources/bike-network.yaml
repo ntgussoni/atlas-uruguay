@@ -1,0 +1,24 @@
+title: Bike lanes and bike parking
+publisher: Intendencia de Montevideo
+theme: transport
+description: Bike lanes, shared streets and places to park bikes.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-bicicircuitos-bicicletarios
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: line
+cadence: Daily
+limits: The file gives the type of lane as a number, and the city does not explain which number is which.
+fetch:
+  type: http
+  files:
+    - {key: lanes, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_bi_bicicircuitos.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_bi_bicicircuitos&tipo=gis"}
+    - {key: parking, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_bi_bicicletarios.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_bi_bicicletarios&tipo=gis"}
+    - {key: racks, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_soportes_bicicletas.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_soportes_bicicletas&tipo=gis"}
+transform: montevideo:furniture
+options:
+  layers:
+    - {file: lanes, kind: bike-lane, id: GID, in_department: MO, keep: {type: TIPO, active: ACTIVO}}
+    - {file: parking, kind: bike-parking, id: GID, name: NOMBRE_UBI, in_department: MO, keep: {spaces: CANTIDAD, active: ACTIVO, surface: UBIC_BICIC}}
+    - {file: racks, kind: bike-rack, id: GID, in_department: MO, keep: {active: ACTIVO, model: MODELO}}
+checks:
+  features: {min_rows: 450, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

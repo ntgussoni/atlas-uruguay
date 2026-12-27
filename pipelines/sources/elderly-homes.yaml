@@ -7,17 +7,18 @@ license: Licencia de DAG de Uruguay
 coverage: Whole country
 place: address
 cadence: Not updated since 2024
-limits: The source has addresses but no coordinates. The names of directors and contact details are not published.
+limits: The source has addresses but no coordinates. The point comes from the official address map when the street and number are found there. The names of directors and contact details are not published.
+depends: [addresses]
 fetch:
   type: ckan
   dataset: ministerio-de-salud-publica-establecimientos_para_personas_mayores_elepem
   resources:
     - {key: certified, name: certificados, format: CSV}
     - {key: authorized, name: habilitados, format: CSV}
-transform: places
+transform: places:geocoded
 options:
   layers:
     - {file: certified, kind: certified-elderly-home, id: N° Certificado, name: Nombre Establecimiento, address: Direccion, locality: Localidad, department: Departamento, keep: {certified_on: Fecha de Certificacion}}
     - {file: authorized, kind: authorized-elderly-home, name: Nombre Establecimiento, address: Direccion, locality: Localidad, department: Departamento, keep: {places: Numero de Plazas}}
 checks:
-  features: {min_rows: 950, unique: [kind, id], not_null: [kind, id], filled: {lon: 0}}
+  features: {min_rows: 950, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.3}}

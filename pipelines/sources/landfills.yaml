@@ -1,0 +1,23 @@
+title: Landfills and dumps
+publisher: Observatorio Ambiental Nacional, published by MVOT
+theme: environment
+description: Municipal waste disposal sites in use and closed.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/48
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+limits: Some department names are misspelled at the source. The location is used instead.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: active, layer: 48}
+    - {key: closed, layer: 49}
+transform: places
+options:
+  layers:
+    - {file: active, kind: active-landfill, name: [tipo_sdf, localidad], locality: localidad, department: depto, keep: {type: tipo_sdf, status: estado, population_served: pob_atend, waste: residuos, opened: inicio_ope}}
+    - {file: closed, kind: closed-landfill, name: [tipo_sdf, localidad], locality: localidad, department: depto, keep: {type: tipo_sdf, status: estado, population_served: pob_atend, waste: residuos, opened: inicio_op, closed: clausura}}
+checks:
+  features: {min_rows: 80, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

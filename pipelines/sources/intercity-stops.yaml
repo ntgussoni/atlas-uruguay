@@ -1,0 +1,21 @@
+title: Intercity bus stops
+publisher: MTOP, published by MVOT
+theme: transport
+description: Towns and stops served by intercity buses, with the number of weekly services.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/37
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+limits: Points mark the town or stop, not always the exact place where the bus stops. Timetables of 2024.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: to_montevideo, layer: 37}
+    - {key: from_montevideo, layer: 38}
+    - {key: others, layer: 39}
+transform: transport:intercity_stops
+checks:
+  features: {min_rows: 190, unique: [kind, id], not_null: [kind, id, name], filled: {lon: 0.95}}
+  calls: {min_rows: 6000, description: Every service that calls at each stop.}

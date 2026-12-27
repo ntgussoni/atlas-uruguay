@@ -1,0 +1,20 @@
+title: Census 2023 population and areas
+publisher: INE
+theme: population
+description: Outlines of every census section, segment and town of 2023, with population, men, women and dwellings. Also totals for departments and Montevideo neighborhoods.
+url: https://www.gub.uy/instituto-nacional-estadistica/politicas-y-gestion/cartografia-estadistica
+license: Free use citing INE
+coverage: Whole country
+place: census_segment
+cadence: Every census
+limits: Weighted totals of the May 2026 version, which leave out about 3,500 people that INE counts without a home address. INE does not offer the outline of each block.
+depends: [montevideo-neighborhoods]
+fetch:
+  type: http
+  files:
+    - {key: areas, url: "https://www5.ine.gub.uy/documents/CENSO%202023/Cartografia/Mayo2026/gpck.zip"}
+transform: census:areas
+checks:
+  places: {min_rows: 5400, unique: [place_type, place_id], not_null: [name, geometry, department]}
+  observations: {min_rows: 27000, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 5, unique: [indicator]}

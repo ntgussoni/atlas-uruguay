@@ -1,0 +1,28 @@
+title: Street furniture
+publisher: Intendencia de Montevideo
+theme: city services
+description: Benches, public toilets, drinking fountains, litter bins and clocks.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-equipamiento-urbano-espacios-publicos1
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Daily
+limits: The inventory covers only part of the city. It lists far fewer bins and benches than there are.
+fetch:
+  type: http
+  files:
+    - {key: bench, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_bancos.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_bancos&tipo=gis"}
+    - {key: public-toilet, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_banios.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_banios&tipo=gis"}
+    - {key: drinking-fountain, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_bebederos.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_bebederos&tipo=gis"}
+    - {key: litter-bin, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_papeleras.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_papeleras&tipo=gis"}
+    - {key: street-clock, url: "https://intgis.montevideo.gub.uy/sit/tmp/v_ep_relojes_termometros.zip", before: "https://intgis.montevideo.gub.uy/sit/php/common/datos/generar_zip2.php?nom_tab=v_ep_relojes_termometros&tipo=gis"}
+transform: montevideo:furniture
+options:
+  layers:
+    - {file: bench, kind: bench, id: GID, in_department: MO, keep: {active: ACTIVO, count: CANTIDAD}}
+    - {file: public-toilet, kind: public-toilet, id: GID, in_department: MO, keep: {active: ACTIVO, hours: HORARIO_FU, model: MODELO_BAN}}
+    - {file: drinking-fountain, kind: drinking-fountain, id: GID, in_department: MO, keep: {active: ACTIVO}}
+    - {file: litter-bin, kind: litter-bin, id: GID, in_department: MO, keep: {active: ACTIVO, count: CANTIDAD}}
+    - {file: street-clock, kind: street-clock, id: GID, in_department: MO, keep: {active: ACTIVO}}
+checks:
+  features: {min_rows: 800, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

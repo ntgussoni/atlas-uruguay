@@ -1,0 +1,23 @@
+title: Waste collection in Rivera
+publisher: Intendencia de Rivera
+theme: environment
+description: Household and sorted waste collected in the city of Rivera by zone and month, and its street containers.
+url: https://www.rivera.gub.uy/portal/datos-abiertos/
+license: Not stated
+coverage: City of Rivera
+place: zone
+cadence: Not updated since 2021
+limits: Zones are described by their streets, and there is no map of them.
+fetch:
+  type: http
+  files:
+    - {key: collection, url: https://www.rivera.gub.uy/portal/wp-content/uploads/2021/12/recoleccion_por_zona.csv}
+    - {key: zones, url: https://www.rivera.gub.uy/portal/wp-content/uploads/2021/12/zonas_contenedores.csv}
+    - {key: containers, url: https://www.rivera.gub.uy/portal/wp-content/uploads/2021/12/contenedores_por_zona.csv}
+transform: rivera:waste
+checks:
+  places: {min_rows: 5, unique: [place_id]}
+  observations: {min_rows: 500, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 4, unique: [indicator]}
+  containers: {min_rows: 50}
+  zones: {min_rows: 5, unique: [zone]}

@@ -1,0 +1,21 @@
+title: City bus trips
+publisher: Intendencia de Montevideo
+theme: transport
+description: Boardings of the city buses by stop, line, kind of day and hour, for the last 24 months.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-viajes-realizados-en-los-omnibus-del-sistema-de-transporte-metropolitano
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: bus_stop
+cadence: Monthly
+limits: Each monthly file holds about 25 million trips. Only totals are kept, and never single trips or cards. The file says where people get on, not where they get off.
+depends: [montevideo-bus-stops, montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-viajes-realizados-en-los-omnibus-del-sistema-de-transporte-metropolitano
+  resources:
+    - {key: trips, name: '^viajes', latest: 24, reduce: 'reduce:trips@1'}
+transform: montevideo:bus_trips
+checks:
+  observations: {min_rows: 100000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 2, unique: [indicator]}
+  trips: {min_rows: 5000000, description: 'Boardings by month, stop, line, kind of day and hour. Days is the number of days with trips.', release: false}

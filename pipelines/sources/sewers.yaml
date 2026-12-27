@@ -1,0 +1,21 @@
+title: Sewer network outside Montevideo
+publisher: OSE
+theme: water
+description: Sewer lines of every town that OSE serves.
+url: https://catalogodatos.gub.uy/dataset/informacion-geografica-de-sistemas-y-servicios-de-agua-saneamiento
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: line
+cadence: Yearly
+limits: Montevideo has its own source.
+fetch:
+  type: ckan
+  dataset: informacion-geografica-de-sistemas-y-servicios-de-agua-saneamiento
+  resources:
+    - {key: lines, name: '^red de saneamiento . a.o 20', format: SHP, latest: 1}
+transform: places
+options:
+  layers:
+    - {file: lines, kind: sewer-line, locality: LOCALIDAD, department: DPTO, keep: {type: TIPO, diameter_mm: DIAMETRO, material: MATERIAL, length_m: SHAPE_LENG, year: ANIO}}
+checks:
+  features: {min_rows: 60000, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

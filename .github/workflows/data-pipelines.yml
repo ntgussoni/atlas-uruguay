@@ -26,7 +26,8 @@ jobs:
   run:
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # La primera ejecución resume 24 meses de viajes y de velocidades. Las siguientes, solo el mes nuevo.
+    timeout-minutes: 350
     env:
       ATLAS_BUCKET: ${{ secrets.ATLAS_BUCKET }}
       ATLAS_BUCKET_ENDPOINT: ${{ secrets.ATLAS_BUCKET_ENDPOINT }}

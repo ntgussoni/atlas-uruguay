@@ -56,11 +56,21 @@ Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometri
 
 Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The originals can hold personal data, so the bucket must stay private.
 
+## Very large files
+
+A month of bus trips has about 25 million rows. Those files have a `reduce` rule: the run downloads one, writes its totals and deletes it. Only the totals are kept, with the hash and size of the original. Raise the number after `@` to download and summarize every month again. The first run summarizes 24 months, so it can take more than an hour. Later runs only add the new month.
+
+## Records without coordinates
+
+Some sources only have addresses. `transform: places:geocoded` looks for the street and number in the official address map, inside the same department and town. The number can differ by 40 at most. Anything else stays without a point, and the run reports how many.
+
 ## Adding a source
 
 1. Create `sources/<id>.yaml`. Copy one with the same kind of data.
 2. For points, lines or areas, map the columns with `transform: places`. For anything else, add a function in `atlas_data/transforms/` that returns its tables.
 3. Declare the checks of every table: minimum rows, unique keys and required columns.
 4. Run it, look at the counts it reports, and run the tests.
+
+A dashboard without a download uses `fetch: {type: link}`. It appears in the catalog and is never downloaded.
 
 New files are found by matching names in the source catalog. Do not write a year or a file address unless the source has no catalog.

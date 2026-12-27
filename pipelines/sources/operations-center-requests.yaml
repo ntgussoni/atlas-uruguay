@@ -1,0 +1,21 @@
+title: Cleaning requests to the operations center
+publisher: Intendencia de Montevideo
+theme: city services
+description: Cleaning requests that reach the city operations center since 2023, by kind, place and month.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-datos-historicos-de-limpieza-reportados-en-el-centro-operativo-de-montev
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: neighborhood
+cadence: Yearly
+limits: Most requests are automatic or repeated, so they measure the work of the center and not the number of problems. Street addresses are not kept.
+depends: [montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-datos-historicos-de-limpieza-reportados-en-el-centro-operativo-de-montev
+  resources:
+    - {key: requests, name: '^solicitudes al com - 20', format: CSV, many: true, reduce: 'reduce:cleaning@1'}
+transform: montevideo:cleaning
+checks:
+  observations: {min_rows: 5000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 3, unique: [indicator]}
+  requests: {min_rows: 10000, description: 'Requests by month, kind and point, rounded to about 10 m. Minutes adds the time until each request was resolved.'}

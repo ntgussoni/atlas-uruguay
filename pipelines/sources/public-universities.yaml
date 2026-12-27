@@ -1,0 +1,22 @@
+title: Udelar and UTEC sites
+publisher: MVOT
+theme: education
+description: Sites of the two public universities.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer/4
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INFRAESTRUCTURA/MapServer
+  layers:
+    - {key: udelar, layer: 4}
+    - {key: utec, layer: 3}
+transform: places
+options:
+  layers:
+    - {file: udelar, kind: udelar-site, name: NOMBRE, address: [Direccion, Esq], department: Departamento, keep: {area: Ubicacion}}
+    - {file: utec, kind: utec-site, name: NOMBRE, address: [CALLE, KM], locality: LOCALIDAD, department: DEPARTAMEN, keep: {type: TIPO}}
+checks:
+  features: {min_rows: 58, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

@@ -1,0 +1,39 @@
+title: Public and cooperative housing
+publisher: MVOT
+theme: housing
+description: Housing cooperatives, MEVIR, public housing, neighborhood improvement and promoted projects.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/05_MVOT/HABITAT_Y_VIVIENDA/MapServer
+license: Not stated
+coverage: Whole country
+place: polygon
+cadence: Occasional
+limits: Relocated households are left out because that layer includes their addresses.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/05_MVOT/HABITAT_Y_VIVIENDA/MapServer
+  layers:
+    - {key: improvement, layer: 10}
+    - {key: juntos, layer: 13}
+    - {key: active, layer: 15}
+    - {key: pensioners, layer: 16}
+    - {key: bhu, layer: 17}
+    - {key: cooperatives, layer: 18}
+    - {key: mevir, layer: 19}
+    - {key: local, layer: 20}
+    - {key: entre_todos, layer: 22}
+    - {key: promoted, layer: 23}
+transform: places
+options:
+  layers:
+    - {file: improvement, kind: neighborhood-improvement, name: PROYECTO, locality: NOMBLOC, department: NOMBDEPTO, keep: {homes: VIVIENDA}}
+    - {file: juntos, kind: plan-juntos, name: Nombre, locality: Localidad, department: Dpto}
+    - {file: active, kind: ministry-housing, id: MVOTMA, name: NOM_OBRA, locality: LOC, department: DEPARTAMEN, keep: {homes: VIVIENDAS, type: TIPO}}
+    - {file: pensioners, kind: pensioner-housing, name: TIPO, address: DIRECCION, locality: LOC, department: DEPARTAMEN, keep: {homes: VIVIENDAS}}
+    - {file: bhu, kind: bank-housing, id: BHU, locality: LOCALIDAD, department: DEPTO, keep: {homes: VIVIENDAS}}
+    - {file: cooperatives, kind: housing-cooperative, id: MVOTMA, name: NOM_OBRA, address: DIRECCION, locality: LOC, department: DEPARTAMEN, keep: {homes: VIVIENDAS}}
+    - {file: mevir, kind: mevir-housing, name: nom_obra, locality: loc, department: departamen, keep: {homes: viviendas, opened: inaugurado}}
+    - {file: local, kind: local-government-housing, name: NOM_OBRA, locality: LOCALIDAD, department: DEPTO, keep: {homes: VIVIENDAS}}
+    - {file: entre_todos, kind: entre-todos-housing, name: Nombre, locality: NOMBLOC, department: NOMBDEPTO, keep: {homes: Viviendas}}
+    - {file: promoted, kind: promoted-housing, id: [PROYECTO, SUBPROYECT], name: TIPO, address: DIRECCION, locality: NOMLOCCAT, department: NOMDEPTO, keep: {homes: TOTAL_VP, type: TIPO, promoted_on: FECHA_PROM}}
+checks:
+  features: {min_rows: 6500, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.9}}

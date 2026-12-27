@@ -1,0 +1,19 @@
+title: Electric vehicle chargers
+publisher: UTE, MIEM
+theme: transport
+description: Public charging points for electric vehicles.
+url: https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: http
+  files:
+    - {key: chargers, url: "https://www.google.com/maps/d/kml?mid=1KFRobnOPGp6_IjpEWCijy-e1BGs-pzth&forcekml=1", ext: .kml}
+transform: places
+options:
+  layers:
+    - {file: chargers, kind: ev-charger, name: Name, address: Direccion, locality: Ciudad, department: Departamento, keep: {power: Potencia, connectors: Tipo, cable: Tiene_Cable, access: Uso_exclusivo_para_taxis}}
+checks:
+  features: {min_rows: 140, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

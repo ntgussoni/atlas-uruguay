@@ -1,0 +1,22 @@
+title: Drinking water quality
+publisher: OSE
+theme: water
+description: Bacteria, turbidity, pH and smell tests of drinking water by town and quarter since 2017.
+url: https://catalogodatos.gub.uy/dataset/calidad-de-agua
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: census_locality
+cadence: Quarterly
+limits: A positive test is one sample, and does not mean the whole network failed. Towns are joined to the census map by name.
+depends: [census-areas]
+fetch:
+  type: ckan
+  dataset: calidad-de-agua
+  resources:
+    - {key: bacteria, name: '^bacteriolog'}
+    - {key: chemistry, name: '^fisicoqu'}
+transform: water:quality
+checks:
+  observations: {min_rows: 8000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  tests: {min_rows: 8000, description: Results by the town name that OSE uses.}

@@ -1,0 +1,25 @@
+title: Public sports centers
+publisher: Secretaría Nacional del Deporte
+theme: services
+description: Sports centers run by the national sports office, handed to other bodies, or managed together.
+url: https://catalogodatos.gub.uy/dataset/secretaria-nacional-del-deporte-plazas-de-deportes-de-la-secretaria-nacional-del-deporte
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Occasional
+limits: Covers three official lists.
+fetch:
+  type: wfs
+  service: https://mapas.ide.uy/geoserver-vectorial/ideuy/wfs
+  layers:
+    - {key: national, layer: centros_snd}
+    - {key: transferred, layer: centros_snd_transf}
+    - {key: shared, layer: centros_snd_cogest}
+transform: places
+options:
+  layers:
+    - {file: national, kind: sports-center, id: codigo, name: nombre, address: direccion, locality: localidad, department: departamen, keep: {pool: piscinas, type: tipo_centr}}
+    - {file: transferred, kind: transferred-sports-center, id: codigo, name: nombre, address: direccion, locality: localidad, department: departamen, keep: {pool: piscinas, type: tipo_centr}}
+    - {file: shared, kind: shared-sports-center, id: codigo, name: nombre, address: direccion, locality: localidad, department: departamen, keep: {pool: piscinas, type: tipo_centr}}
+checks:
+  features: {min_rows: 80, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

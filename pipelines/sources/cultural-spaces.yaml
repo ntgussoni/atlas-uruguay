@@ -1,0 +1,20 @@
+title: Cultural spaces
+publisher: Intendencia de Montevideo
+theme: culture
+description: Theaters, libraries, museums and other cultural spaces.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-espacios-culturales
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Occasional
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-espacios-culturales
+  resources:
+    - {key: spaces, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: spaces, kind: cultural-space, name: Nombre, address: Dirección, in_department: MO, lat: Latitud, lon: Longitud, keep: {type: Tipo de espacio, run_by: Gestión, municipality: Municipio}}
+checks:
+  features: {min_rows: 200, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

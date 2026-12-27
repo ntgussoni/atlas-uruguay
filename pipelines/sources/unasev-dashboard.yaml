@@ -1,0 +1,11 @@
+title: Road safety dashboard
+publisher: UNASEV
+theme: safety
+description: Interactive dashboard of road crashes.
+url: https://www.revistacero.com.uy/unasev-presenta-tablero-siniestralidad-vial/
+license: Not stated
+coverage: Whole country
+place: none
+cadence: Unknown
+limits: The dashboard has no download. The yearly files on road deaths have their own source.
+fetch: {type: link}

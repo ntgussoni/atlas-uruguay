@@ -67,7 +67,12 @@ def run(idents, *, offline=False, force=False, accept=False, workers=3):
                     finish(ident, error=f"needs {', '.join(absent)}, which has no data yet")
                     continue
                 known = {parent: states[parent] for parent in parents}
-                mark = build.fingerprint(sources[ident], [fetch.File(**f) for f in files.values()], known)
+                try:
+                    mark = build.fingerprint(sources[ident], [fetch.File(**f) for f in files.values()], known)
+                except Exception as error:
+                    pending.discard(ident)
+                    finish(ident, error=f"{type(error).__name__}: {error}"[:600])
+                    continue
                 stored = states[ident].get("tables") or {}
                 if not force and states[ident].get("fingerprint") == mark and all(store.exists(t["key"]) for t in stored.values()):
                     pending.discard(ident)
