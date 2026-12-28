@@ -97,15 +97,12 @@ export const layerTopic = (layer: string): string | undefined => earlierLayers[l
 const isBusLink = (params: Record<string, string>) => params.omnibus === "1" || params.gtfs === "1" || params.buses === "1" || !!params.parada
   || (!!params.linea && !params.ver && !params.ampliar);
 
-/** The report types of the first map that have a subject of their own. */
-const earlierReports: Record<string, string> = { "robbery-motociclista": "mvd-rapinas-motociclistas", "theft-a-transeunte-arrebato": "mvd-arrebatos", "cattle-theft": "abigeato" };
 /** The first map added up several colored layers. This opens the first one, as `theft:1`, in its month. */
 function reportView(layers: string, year?: string, month?: string): Record<string, string> | undefined {
   const id = layers.split(",")[0].split(":")[0];
   if (!/^[a-z0-9-]+$/.test(id)) return;
-  if (earlierReports[id]) return { mapa: earlierReports[id] };
   const mes = `${year}-${month}`;
-  return { mapa: mvdId(/^(theft|robbery|injuries|domestic-violence)/.test(id) ? "delitos" : "reclamos"), indicador: id, ...(/^\d{4}-\d{2}$/.test(mes) && { mes }) };
+  return { mapa: mvdId(/^(theft|cattle-theft|robbery|injuries|domestic-violence)/.test(id) ? "delitos" : "reclamos"), indicador: id, ...(/^\d{4}-\d{2}$/.test(mes) && { mes }) };
 }
 
 /** Turns the links of the earlier pages into a view of the single map. */

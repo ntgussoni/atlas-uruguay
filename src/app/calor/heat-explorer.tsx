@@ -15,6 +15,9 @@ import { isSidewalkState, sidewalkStates } from "@/lib/sidewalks";
 import { SidewalkDetails } from "./sidewalk-details";
 import { lowerBound, heatReports, days, frequencyZones, heatFiles, heatLabels, heatView, nightHours, radii,
   type HeatData, type HeatFilters, type HeatKey, type DisplayRow, type HeatView } from "@/lib/heatmaps";
+import type { ProfileData, ProfileReport } from "@/lib/profiles";
+import { isTypeId, monthOf, typePath } from "@/lib/report-types";
+import ReportPicker from "./report-picker";
 import HeatMapLayers, { busRamp, heatColors } from "./heat-map";
 import Info from "@/components/explorer/info";
 import styles from "./heat.module.css";
@@ -60,7 +63,7 @@ function controlsFromUrl(raw: Record<string, string>, data: HeatData, key: HeatK
   if (key === "delitos" || key === "reclamos") {
     const reports = heatReports(data, key);
     const report = reports.find(r => r.id === raw.indicador) ?? reports[0];
-    return { indicador: report.id, mes: report.periods.includes(raw.mes) ? raw.mes : undefined };
+    return { indicador: report.id, mes: report.periods.includes(raw.mes) ? raw.mes : monthOf(report) };
   }
   const chosen = factors.filter(id => raw.factores?.split(",").includes(id));
   return { factores: chosen.length ? chosen : undefined,
@@ -168,7 +171,20 @@ export default function HeatTopic({ mapa: key, initial, slots, onUrl, onOpen, on
   const investment = key === "inversion" ? options ?? investmentUrl(initial) : undefined;
   const path = investment ? investmentFile(investment) : heatFiles[key];
   const file = useFile<HeatData>(path);
-  const data = file?.data;
+  const typed = key === "delitos" || key === "reclamos";
+  const [loaded, setLoaded] = useState<ProfileReport[]>([]);
+  const [pending, setPending] = useState("");
+  const [lost, setLost] = useState(false);
+  const wanted = useRef("");
+  // The file of the map has the usual types. A link can ask for any other, and the first view waits for it.
+  const linked = typed && file?.data && isTypeId(initial.indicador) && !heatReports(file.data, key).some(r => r.id === initial.indicador) ? typePath(initial.indicador) : undefined;
+  const extra = useFile<ProfileReport>(linked);
+  const data = useMemo(() => {
+    if (!typed || !file?.data) return file?.data;
+    if (linked && !extra) return;
+    const base = file.data as ProfileData;
+    return { ...base, reports: [...base.reports, ...(extra?.data ? [extra.data] : []), ...loaded] };
+  }, [typed, file, linked, extra, loaded]);
   const view = useMemo(() => data && heatView(key, data, options ?? (key === "inversion" ? investmentUrl(initial, data as Urban) : controlsFromUrl(initial, data, key))), [key, data, options, initial]);
   const mapView = useMemo(() => key === "frecuencia" && view ? frequencyZones(view) : view, [view, key]);
   const filters = view?.filtros;
@@ -193,6 +209,18 @@ export default function HeatTopic({ mapa: key, initial, slots, onUrl, onOpen, on
       patch = { ...patch, ...saved.current.get(patch.servicio), base: undefined };
     }
     setPlaying(false); setOptions({ ...filters, ...patch });
+  }
+  async function pick(id: string) {
+    setPlaying(false); setLost(false); wanted.current = id;
+    let next = reports.find(r => r.id === id);
+    if (!next) {
+      setPending(id);
+      next = await fetch(typePath(id)).then(r => r.ok ? r.json() as Promise<ProfileReport> : undefined).catch(() => undefined);
+      if (wanted.current !== id) return;
+      if (next) setLoaded(list => [...list, next!]); else setLost(true);
+    }
+    setPending("");
+    if (next) setOptions({ indicador: id, mes: monthOf(next, filters?.mes) });
   }
   function seek(i: number) {
     const next = (i + length) % length;
@@ -226,7 +254,7 @@ export default function HeatTopic({ mapa: key, initial, slots, onUrl, onOpen, on
     v !== String(k === "zona" ? zoneId : filters[k as keyof HeatFilters]));
   const showClock = filters?.dia && (!filters.factores || filters.factores.includes("frecuencia"));
   const timeline = filters && ((showClock && filters.hora !== undefined) || periods);
-  const failure = (census && !census.data) || (file && !data) || (geo && !geo.data);
+  const failure = (census && !census.data) || (file && !file.data) || (geo && !geo.data);
   const currentLabel = periods ? month(periods[index]) : hour(index);
   return <>
     {geo?.data && <HeatMapLayers existing={existing} geo={geo.data} census={census?.data} view={needsZones && !census?.data ? undefined : mapView} onSelect={select} selected={key === "inversion" && !row ? null : selected} focus={focus} />}
@@ -331,7 +359,9 @@ export default function HeatTopic({ mapa: key, initial, slots, onUrl, onOpen, on
           onChange={e => change({ dia: days[e.target.selectedIndex] })}>
           {days.map(day => <option value={day} key={day}>{day[0].toUpperCase() + day.slice(1)}</option>)}
         </select>}
-        {periods && <select aria-label={key !== "delitos" ? "Tipo de reclamo" : "Tipo de denuncia"} value={filters.indicador}
+        {typed && report && <ReportPicker source={key === "delitos" ? "crime" : "sur"} usual={heatReports(file!.data!, key)} value={report} pending={!!pending} onPick={pick} />}
+        {lost && <p role="alert">No se pudieron cargar esos datos. Probá de nuevo.</p>}
+        {key === "tendencias" && <select aria-label="Tipo de reclamo" value={filters.indicador}
           onChange={e => { const report = reports.find(r => r.id === e.target.value)!;
             change({ indicador: report.id, mes: (filters.meses ? trendPeriods(report, filters.meses) : report.periods).includes(filters.mes!) ? filters.mes : undefined }); }}>
           {reports.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}

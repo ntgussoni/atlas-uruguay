@@ -5,6 +5,7 @@ import { trends, urbanKeys, urbanView, type Urban, type UrbanRow, type Facility,
 import { sidewalkPath, sidewalkView, type Sidewalk, type Sidewalks, type SidewalkState } from "./sidewalks";
 import type { LineString, MultiLineString } from "geojson";
 import type { ProfileData } from "./profiles";
+import { monthOf } from "./report-types";
 
 const distanceKeys = ["paradas", "salud", "educacion", "caif", "espacios", "reciclaje"] as const;
 export const heatKeys = ["frecuencia", "nocturno", "lineas", "suelo", "servicios", "delitos", "reclamos",
@@ -279,7 +280,7 @@ export function heatView(key: HeatKey, data: HeatData, query: HeatFilters): Heat
   }
   const reports = heatReports(data, key === "reclamos" ? "reclamos" : "delitos");
   const report = reports.find(r => r.id === query.indicador) ?? reports[0];
-  const mes = query.mes ?? report.periods.at(-1)!;
+  const mes = query.mes ?? monthOf(report);
   const index = report.periods.indexOf(mes);
   if (index < 0 || (query.indicador && report.id !== query.indicador)) throw new Error("Indicador o mes fuera de cobertura.");
   const end = report.periods.at(-1)!;

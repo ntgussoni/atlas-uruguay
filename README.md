@@ -58,6 +58,8 @@ The MCP tools `explorar_base` and `consultar_base` query the DuckDB file of the 
 
 Layers in `atlas.json` declare `completeCoverage: true` and store only nonzero counts. Missing keys within a declared covered month decode as zero. A layer starts at its first matched recorded month; this does not prove that its coding or collection practices were unchanged through time. Counts are not a safety score or a risk prediction. Population, visitors, access to reporting and reporting practices affect them.
 
+The Reclamos and Denuncias maps of Montevideo open with the usual types from `profiles.json`. **Every other type** is in the same list, by subject or by name: `/api/denuncias?fuente=sur` (or `crime`) lists them and `/api/denuncias/<id>` returns the monthly counts of one, both made from `atlas.json` of the current edition. Use MCP `consultar_calor` with any identifier from `listar_indicadores`.
+
 ## Source catalog, graph, and MCP
 
 The [source catalog](https://atlas-uruguay.vercel.app/fuentes) lists the original publishers, coverage, reuse terms, and downloadable files. The [graph](https://atlas-uruguay.vercel.app/grafo) lets you follow lines between neighborhoods and inspect the stops that support each link. It also shows neighborhood inventory counts and recent reports. Each inventory keeps its reference date. Points outside or shared by multiple published neighborhood polygons remain unassigned.

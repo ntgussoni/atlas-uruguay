@@ -70,7 +70,7 @@ describe("links to buses and places of the first map", () => {
     const old = (params: Record<string, string>) => parsePlace(fromEarlier("montevideo", params));
     expect(old({ year: "2025", month: "03", layers: "theft:2,waste:1", area: "10" })).toMatchObject({ mapa: "mvd-delitos", area: { division: "barrio", id: "10" }, filtros: { indicador: "theft", mes: "2025-03" } });
     expect(old({ year: "2025", layers: "potholes:1", status: "open" })).toMatchObject({ mapa: "mvd-reclamos", lugar: "MO", filtros: { indicador: "potholes" } });
-    expect(old({ layers: "cattle-theft:1" })).toMatchObject({ mapa: "abigeato", lugar: "MO" });
+    expect(old({ layers: "cattle-theft:1" })).toMatchObject({ mapa: "mvd-delitos", lugar: "MO", filtros: { indicador: "cattle-theft" } });
     expect(old({ layers: "waste:1", padrones: "1" })).toMatchObject({ mapa: "valor-terreno", lugar: "MO" });
     expect(old({ layers: "" })).toMatchObject({ mapa: "hurtos", lugar: "MO" });
     expect(old({})).toMatchObject({ mapa: "hurtos", lugar: "MO" });
