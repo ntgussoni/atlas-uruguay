@@ -9,7 +9,8 @@ import { busesPath, destinations, suburbanLines, type BusNetwork } from "@/lib/b
 import { placeFrom, placePath, profile, towns } from "@/lib/lugares";
 import { areaOf, countryReading, nationalPath, periodName, reading, type AreaRef, type National } from "@/lib/pais";
 import { readPublicData } from "@/lib/public-data";
-import { pageMetadata } from "@/lib/site";
+import { placeDescription, placeName } from "@/lib/share";
+import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/site";
 import styles from "../../barrios/profiles.module.css";
 
 type Props = { params: Promise<{ lugar: string[] }>; searchParams: Promise<{ con?: string | string[] }> };
@@ -19,10 +20,9 @@ const kindOf = (ref: AreaRef) => ref.division === "departamento" ? "Departamento
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await load(), place = placeFrom(data, (await params).lugar);
   if (!place) return {};
-  const { area, ref } = place, department = areaOf(data, { division: "departamento", id: area.departamento })!.nombre;
-  const name = ref.division === "departamento" ? area.nombre : `${area.nombre}, ${department}`;
-  return pageMetadata({ title: `${name}: todos los datos`, path: placePath(data, ref)!,
-    description: `Seguridad, servicios cerca de casa, hogares, población, catastro y ómnibus de ${name} (${whole.format(area.poblacion)} habitantes), con comparación y fuentes oficiales.` });
+  const { ref } = place, path = placePath(data, ref)!, name = placeName(data, ref);
+  return pageMetadata({ title: ref.division === "barrio" ? `${name}: comparado con otros lugares` : ref.division === "departamento" ? `${name}: datos del departamento` : `${name}: datos de la localidad`,
+    description: placeDescription(data, ref), path, image: { url: `/og${path}`, alt: `${name} en Atlas Uruguay` } });
 }
 
 export default async function PlacePage({ params, searchParams }: Props) {
@@ -54,7 +54,17 @@ export default async function PlacePage({ params, searchParams }: Props) {
   const cities = data.areas.localidad.filter((item) => item.departamento !== "MO" && item.departamento !== department.id).toSorted((a, b) => b.poblacion - a.poblacion).slice(0, 40).toSorted((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   const listed = new Set([...data.areas.departamento.map(({ id }) => id), ...inside.map(({ id }) => id), ...cities.map(({ id }) => id)]);
   const cell = (item: ReturnType<typeof reading>) => item && item.valor !== null ? <><strong>{signed(item)}</strong>{ranked(item) && <small>Puesto {item.puesto} de {item.de}</small>}</> : <small>Sin dato propio</small>;
+  const departmentUrl = absoluteUrl(placePath(data, { division: "departamento", id: department.id })!), url = absoluteUrl(own);
+  const trail = [{ name: "Lugares", item: absoluteUrl("/lugares") }, ...(isDepartment ? [] : [{ name: department.nombre, item: departmentUrl }]), { name: area.nombre, item: url }];
+  const structuredData = { "@context": "https://schema.org", "@graph": [
+    { "@type": isDepartment ? "AdministrativeArea" : "Place", "@id": `${url}#place`, name: area.nombre, url, description: placeDescription(data, ref),
+      containedInPlace: isDepartment ? { "@type": "Country", name: "Uruguay" } : { "@type": "AdministrativeArea", "@id": `${departmentUrl}#place`, name: department.nombre },
+      ...(area.centro ? { geo: { "@type": "GeoCoordinates", latitude: area.centro[1], longitude: area.centro[0] } } : {}),
+      additionalProperty: { "@type": "PropertyValue", name: "Habitantes", value: area.poblacion } },
+    { "@type": "BreadcrumbList", itemListElement: trail.map((item, i) => ({ "@type": "ListItem", position: i + 1, ...item })) },
+  ] };
   return <div className="explorer-shell">
+    <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
     <ExplorerNav active="lugares" />
     <main className="explorer-main">
       <div className={styles.breadcrumb}><Link href="/lugares">Lugares</Link>{!isDepartment && <><span>/</span><Link href={placePath(data, { division: "departamento", id: department.id })!}>{department.nombre}</Link></>}<span>/</span><span>{area.nombre}</span></div>

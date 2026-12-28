@@ -12,8 +12,8 @@ export const metadata: Metadata = {
   description: siteDescription,
   applicationName: siteName,
   keywords: [
-    "Montevideo", "Uruguay", "datos abiertos", "barrios de Montevideo", "mapa de delitos",
-    "denuncias", "reclamos municipales", "seguridad", "ómnibus STM", "padrones", "catastro", "censo 2023",
+    "Uruguay", "mapa de Uruguay", "datos abiertos", "departamentos de Uruguay", "localidades", "barrios de Montevideo", "mapa de delitos",
+    "denuncias", "seguridad", "censo", "padrones", "catastro", "ómnibus", "centros de salud", "escuelas",
   ],
   category: "datos abiertos",
   alternates: { canonical: "/" },
@@ -44,6 +44,7 @@ const structuredData = {
       name: siteName,
       description: siteDescription,
       inLanguage: "es-UY",
+      about: { "@type": "Country", name: "Uruguay" },
       publisher: { "@id": absoluteUrl("/#organization") },
     },
     {

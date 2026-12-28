@@ -10,11 +10,13 @@ import NeedsView, { ThemeTabs } from "./needs";
 import { needsPath, type Needs } from "@/lib/needs";
 import { nationalPath, type National } from "@/lib/pais";
 import { pageMetadata } from "@/lib/site";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Atlas Acción: dónde falta algo en Uruguay",
   description: "Cuántas personas viven lejos de una escuela, un liceo o un centro de salud, qué localidades tienen roturas de agua todos los meses y qué reclamos se repiten en Montevideo.",
   path: "/accion",
+  image: pageCard("accion"),
 });
 
 export default async function ActionPage({ searchParams }: {

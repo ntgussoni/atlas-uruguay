@@ -6,11 +6,13 @@ import { nationalPath, type National } from "@/lib/pais";
 import { readPublicData } from "@/lib/public-data";
 import { pageMetadata } from "@/lib/site";
 import Directory from "./directory";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Departamentos, localidades y barrios de Uruguay en datos",
   description: "Seguridad, servicios cerca de casa, hogares, población y ómnibus de los 19 departamentos, sus localidades y los barrios de Montevideo, a partir de datos públicos.",
   path: "/lugares",
+  image: pageCard("lugares"),
 });
 
 export default async function PlacesPage() {

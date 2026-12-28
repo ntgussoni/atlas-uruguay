@@ -5,11 +5,13 @@ import McpGuide from "@/components/mcp-guide";
 import { loadCatalog } from "@/lib/public-data";
 import styles from "./sources.module.css";
 import { absoluteUrl, jsonLd, pageMetadata, siteName } from "@/lib/site";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Fuentes de datos abiertos de Uruguay",
-  description: "Fuentes oficiales, cobertura, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Uruguay.",
+  description: "De dónde sale cada dato de Atlas Uruguay: organismos, períodos, licencias y descargas. Conectá Claude o ChatGPT por MCP para consultarlos.",
   path: "/fuentes",
+  image: pageCard("fuentes"),
 });
 
 export default async function SourcesPage() {
