@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowDownToLine, ArrowUpRight, Database, Network, PlugZap } from "lucide-react";
 import ExplorerNav from "@/components/explorer-nav";
-import McpConnection from "@/components/mcp-connection";
+import McpGuide from "@/components/mcp-guide";
 import { loadCatalog } from "@/lib/public-data";
 import styles from "./sources.module.css";
 import { absoluteUrl, jsonLd, pageMetadata, siteName } from "@/lib/site";
@@ -31,8 +31,8 @@ export default async function SourcesPage() {
       sameAs: absoluteUrl(source.url),
       isBasedOn: absoluteUrl(source.url),
       creator: { "@type": "Organization", name: source.publisher },
-      keywords: [source.group, "Montevideo", "Uruguay", "datos abiertos"],
-      spatialCoverage: { "@type": "Place", name: "Montevideo, Uruguay" },
+      keywords: [source.group, ...(source.id.startsWith("pais-") ? [] : ["Montevideo"]), "Uruguay", "datos abiertos"],
+      spatialCoverage: { "@type": "Place", name: source.id.startsWith("pais-") ? "Uruguay" : "Montevideo, Uruguay" },
       ...(source.from || source.date ? { temporalCoverage: source.from ? `${source.from}/${source.date ?? ".."}` : source.date } : {}),
       ...(source.reuseTerms ?? source.license ? { license: source.reuseTerms ?? source.license } : {}),
       ...(source.file ? { distribution: { "@type": "DataDownload", contentUrl: absoluteUrl(source.file), encodingFormat: source.file.endsWith(".geojson") ? "application/geo+json" : "application/json" } } : {}),
@@ -90,14 +90,17 @@ export default async function SourcesPage() {
           <div className="explorer-mark"><PlugZap size={21} /></div>
           <div>
             <h2 id="mcp-title">Conectar el MCP de Atlas</h2>
-            <p>El MCP permite que un asistente de inteligencia artificial consulte estos mismos datos. Para conectarlo, agregá esta URL a un cliente MCP que admita Streamable HTTP. El acceso es público y de solo lectura.</p>
-            <McpConnection endpoint="https://atlas-uruguay.vercel.app/mcp" />
+            <McpGuide />
             <details className={styles.tools}>
               <summary>Qué podés consultar</summary>
               <ul>
                 <li><code>listar_fuentes</code> Organismos, licencias, cobertura y descargas.</li>
                 <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
                 <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
+                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares, minutos a pie, valor del terreno y lugares de todo el país, por departamento, seccional, localidad, barrio o zona censal.</li>
+                <li><code>consultar_padron</code> Superficie, valor catastral y ubicación de un padrón en cualquier departamento.</li>
+                <li><code>consultar_omnibus</code> Qué ómnibus salen directo de un departamento, una localidad o un barrio, a dónde llegan, con qué empresa y a qué hora.</li>
+                <li><code>consultar_accion_pais</code> Cuántas personas viven lejos de cada servicio y qué localidades tienen roturas de agua que se repiten.</li>
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>

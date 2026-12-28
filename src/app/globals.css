@@ -846,6 +846,24 @@ select {
   letter-spacing: -0.7px;
   font-weight: 650;
 }
+.modal-header p {
+  margin-top: 5px;
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.modal-wide {
+  width: min(840px, calc(100vw - 32px));
+}
+/* The height stays the same while the content changes. */
+.modal-wide[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(570px, calc(100dvh - 60px));
+}
+.modal-wide .modal-body {
+  flex: 1;
+}
 .icon-button {
   width: 32px;
   height: 32px;
@@ -2230,7 +2248,8 @@ select {
   border-radius: 9px;
   margin-bottom: 11px;
 }
-.facts-intro h1 {
+.facts-intro h1,
+.facts-intro h2 {
   font-size: clamp(34px, 6vw, 51px);
   letter-spacing: -0.05em;
   line-height: 1.08;
@@ -2812,13 +2831,10 @@ select {
 .explorer-main { width: min(100%, 1060px); margin: auto; padding: 38px 22px 56px; }
 .explorer-intro { max-width: 660px; margin-bottom: 23px; }
 .explorer-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--tint); color: var(--brand); }
-.explorer-intro h1 { font-family: var(--display-font); font-size: clamp(29px, 5vw, 45px); letter-spacing: -.035em; line-height: 1.12; margin: 11px 0 8px; }
+.explorer-intro h1, .explorer-intro h2 { font-family: var(--display-font); font-size: clamp(29px, 5vw, 45px); letter-spacing: -.035em; line-height: 1.12; margin: 11px 0 8px; }
 .explorer-intro p { margin: 0 0 10px; line-height: 1.6; font-size: 15px; color: var(--text); }
 .explorer-link { display: inline-flex; gap: 6px; align-items: center; padding: 0; color: var(--brand); font-weight: 650; font-size: 13px; }
 .explorer-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mcp-connection { display: flex; align-items: stretch; gap: 6px; max-width: 520px; }
-.mcp-connection input { min-width: 0; flex: 1; background: #fff; border: 1px solid var(--line-strong); color: var(--ink); border-radius: 7px; padding: 9px; font-family: ui-monospace, monospace; font-size: 12px; }
-.mcp-connection button { display: flex; align-items: center; gap: 6px; background: var(--brand); color: #fff; padding: 7px 9px; border-radius: 7px; white-space: nowrap; }
 @media (max-width: 600px) {
   .explorer-header { min-height: 53px; }
   .explorer-header nav a { padding: 6px 7px; }

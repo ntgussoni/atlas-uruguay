@@ -1,0 +1,14 @@
+.card { position: relative; width: min(350px, calc(100vw - 32px)); padding: 18px 20px 16px; border-radius: 14px; background: white; color: var(--ink); box-shadow: 0 18px 50px #10234a4d; outline: 0; }
+.card h2 { padding-right: 44px; font: 700 19px/1.2 var(--display-font); letter-spacing: -.02em; }
+.card p { margin: 7px 0 16px; color: var(--text); font-size: 15.5px; line-height: 1.5; }
+.card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card footer button { min-height: 40px; padding: 7px 12px; margin-left: -12px; border-radius: 9px; color: var(--text); font-size: 14px; font-weight: 650; }
+.card footer button:hover { background: var(--soft); }
+.card footer .next { margin: 0; padding: 7px 18px; background: var(--brand); color: white; }
+.card footer .next:hover { background: var(--brand-deep); }
+.card small { display: block; width: fit-content; margin-bottom: 8px; padding: 2px 9px; border-radius: 20px; background: var(--tint); color: var(--brand-deep); font-size: 12px; font-weight: 650; }
+.card span { color: var(--muted); font-size: 13px; }
+.card .skip { position: absolute; top: 10px; right: 10px; min-height: 34px; padding: 4px 9px; border-radius: 7px; color: var(--muted); font-size: 13px; }
+.card .skip:hover { background: var(--soft); }
+/* Its part is at the bottom of the window, so the card grows upwards from there. */
+@media (min-width: 821px) { .card[data-on=conectar] { transform: translateY(calc(62px - 100%)); } }

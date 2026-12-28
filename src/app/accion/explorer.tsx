@@ -27,7 +27,7 @@ function actionUrl(code: string, id?: string) {
   const params = new URLSearchParams();
   if (id) params.set("caso", id);
   if (code) params.set("motivo", code);
-  return params.size ? "/accion?" + params : "/accion";
+  return "/accion?" + (params.size ? params : "tema=reclamos");
 }
 
 function dateLabel(value: string) {
@@ -110,7 +110,7 @@ function CaseInfo({ item, data }: { item: ActionCase; data: ActionData }) {
     <h2>{item.name}</h2>
     <div className={styles.location}>
       <BusFront size={15} /> Parada {item.stop} · {item.neighborhood ?? "Montevideo"}
-      <a href={"/?parada=" + item.stop + "&overlays=bus-stops"}>Ver en Atlas <ArrowUpRight size={14} /></a>
+      <a href={"/montevideo?parada=" + item.stop + "&overlays=bus-stops"}>Ver en Atlas <ArrowUpRight size={14} /></a>
     </div>
     {!item.active && <p className={styles.archived}>Fuera del corte actual. Última cobertura hasta el {dateLabel(item.through)}. Salir del filtro no acredita una reparación.</p>}
     <div className={styles.explanation}>

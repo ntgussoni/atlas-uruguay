@@ -36,6 +36,8 @@ jobs:
       transito: ${{ steps.fuentes.outputs.transito }}
       veredas: ${{ steps.fuentes.outputs.veredas }}
       plan_veredas: ${{ steps.fuentes.outputs.plan_veredas }}
+      pais: ${{ steps.fuentes.outputs.pais }}
+      padrones: ${{ steps.fuentes.outputs.padrones }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,8 +76,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REFRESH_PARCELS: ${{ inputs.padrones }}
+          # Para leer la última base de datos que publicó «Actualizar la base de datos» y dejar los padrones que lee el sitio.
+          ATLAS_BUCKET: ${{ secrets.ATLAS_BUCKET }}
+          ATLAS_BUCKET_ENDPOINT: ${{ secrets.ATLAS_BUCKET_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.ATLAS_BUCKET_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.ATLAS_BUCKET_SECRET }}
         run: |
-          python -m pip install -r scripts/requirements.txt
+          python -m pip install -r scripts/requirements.txt -r pipelines/requirements.txt
           args=()
           # En el primer miércoles del mes también se actualiza el catastro.
           if [[ "$REFRESH_PARCELS" == "true" || ( "$EVENT" == "schedule" && "$(date -u +%-d)" -le 7 ) ]]; then
@@ -153,6 +160,8 @@ jobs:
           TRANSITO: ${{ needs.refresh.outputs.transito }}
           VEREDAS: ${{ needs.refresh.outputs.veredas }}
           PLAN_VEREDAS: ${{ needs.refresh.outputs.plan_veredas }}
+          PAIS: ${{ needs.refresh.outputs.pais }}
+          PADRONES: ${{ needs.refresh.outputs.padrones }}
         run: |
           status=0
           if [[ "$GTFS" != "success" ]]; then
@@ -177,6 +186,14 @@ jobs:
           fi
           if [[ "$PLAN_VEREDAS" == "failure" ]]; then
             echo "::error title=Plan Veredas::Falló la revisión de la lista de padrones y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
+            status=1
+          fi
+          if [[ "$PAIS" == "failure" ]]; then
+            echo "::error title=Mapa del país::Falló la actualización del mapa nacional y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
+            status=1
+          fi
+          if [[ "$PADRONES" == "failure" ]]; then
+            echo "::error title=Padrones del país::Falló la actualización de los padrones y se conserva la edición anterior. El motivo está en el paso «Descargar y agregar las fuentes»."
             status=1
           fi
           exit "$status"

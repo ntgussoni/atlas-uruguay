@@ -35,7 +35,7 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
   if (barrio !== area.slug) redirect(`/barrios/${area.slug}${anio ? `?anio=${year}` : ""}`);
 
   const series = data.reports.map((report) => profileSeries(data, report, year, [area.id]));
-  const map = `/?area=${area.id}&year=${year}`;
+  const map = `/?mapa=hurtos&area=barrio.${area.id}`;
 
   const url = absoluteUrl(`/barrios/${area.slug}`);
   const residents = data.census[2023]?.[area.id];
@@ -63,7 +63,7 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
   return (
     <div className="explorer-shell">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
-      <ExplorerNav active="barrios" neighborhood={area.id} map={map} />
+      <ExplorerNav active="lugares" map={map} />
       <main className="explorer-main">
         <div className={styles.breadcrumb}><Link href="/barrios">Barrios</Link><span>/</span><span>{area.name}</span></div>
         <header className={styles.profileHero}>

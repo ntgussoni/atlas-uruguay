@@ -1,9 +1,9 @@
 "use client";
 
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FeatureCollection, Geometry } from "geojson";
-import type { GeoJSONSource, MapMouseEvent, StyleSpecification } from "maplibre-gl";
-import { Map as BaseMap, MapControls, useMap, type MapRef } from "@/components/ui/map";
+import type { GeoJSONSource, MapMouseEvent } from "maplibre-gl";
+import { useMap } from "@/components/ui/map";
 import type { Neighborhoods } from "@/lib/data";
 import type { FirstSite } from "@/lib/urban";
 import { lowerBound, type HeatView, type DisplayRow, type HeatRow } from "@/lib/heatmaps";
@@ -24,19 +24,9 @@ export function heatColors(view?: HeatView) {
   if (view?.escala === "distancia") return ["#e6f5f0", "#a9e3d3", "#5bc6b8", "#249bb3", "#236ab2", "#474195", "#302064"];
   return view?.filtros.vista === "zonas" ? busRamp : ramp;
 }
-const home: [[number, number], [number, number]] = [[-56.305, -34.935], [-56.055, -34.77]];
-
 type Props = {
   existing?: HeatRow[]; census?: FeatureCollection; view?: HeatView; geo: Neighborhoods; selected: string | null; onSelect: (id: string | null) => void; focus: DisplayRow | null;
 };
-
-class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() {
-    return this.state.failed ? <div className={styles.message} role="alert">No se pudo iniciar WebGL. Podés consultar los valores en la lista.</div> : this.props.children;
-  }
-}
 
 function Layers({ view, existing, census, geo, onSelect, selected, focus, onPreview }: Props & {
   onPreview: (row: HeatRow | null) => void;
@@ -255,27 +245,11 @@ function Layers({ view, existing, census, geo, onSelect, selected, focus, onPrev
   return null;
 }
 
-export default function HeatMap(props: Props) {
-  const ref = useRef<MapRef>(null);
+/** The layers of one map of Montevideo. It lives inside the shared map of the country. */
+export default function HeatMapLayers(props: Props) {
   const [preview, setPreview] = useState<HeatRow | null>(null);
-  const [base, setBase] = useState<StyleSpecification | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    const timer = setTimeout(() => controller.abort(), 4500);
-    fetch("https://tiles.openfreemap.org/styles/positron", { signal: controller.signal })
-      .then(r => r.ok ? r.json() : null).catch(() => null)
-      .then(style => { if (active) setBase(style); }).finally(() => clearTimeout(timer));
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, []);
-  return <Boundary>
-    {base === undefined ? <div className={styles.message}>Cargando mapa…</div> :
-      <BaseMap ref={ref} theme="light" blank={!base} styles={base ? { light: base } : undefined}
-        bounds={home} fitBoundsOptions={{ padding: 18 }} minZoom={9} maxZoom={18}
-        dragRotate={false} pitchWithRotate={false} touchPitch={false}>
-        <Layers {...props} onPreview={setPreview} />
-        <MapControls position="top-right" showZoom />
-      </BaseMap>}
+  return <>
+    <Layers {...props} onPreview={setPreview} />
     {preview && !props.selected && props.view?.escala === "inversion" &&
       <div className={styles.preview} aria-label="Vista previa de inversión">
         <b>#{preview.puesto} · {preview.nombre}</b> · {props.view.filtros.minutos} min
@@ -284,7 +258,5 @@ export default function HeatMap(props: Props) {
         <p>{resultExplanation(preview, props.view.filtros)}</p>
         <span>En verde, las zonas que se cuentan. Tocá para ver el detalle.</span>
       </div>}
-    <button className={styles.reset} onClick={() => ref.current?.fitBounds(home, { padding: 18 })}>Montevideo</button>
-    {base === null && <small className={styles.offline}>Sin mapa de fondo</small>}
-  </Boundary>;
+  </>;
 }

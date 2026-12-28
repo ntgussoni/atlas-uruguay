@@ -13,3 +13,5 @@ __pycache__/
 coverage/
 .data-store/
 .data-work/
+/public/data/catastro/
+/public/data/catastro.new/

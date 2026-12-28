@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -120,6 +121,108 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=No
     return sources
 
 
+def national_sources(root):
+    """Everything the national map shows. The dates and the official pages come from the map file."""
+    data = load(root, "pais/mapa.json")
+    official = {source["id"]: source for source in data["fuentes"]}
+    licenses = {"Licencia de DAG de Uruguay": DAG, "Free use citing INE": "Uso libre con cita al INE", "Creative Commons Attribution 4.0": "Creative Commons Atribución 4.0"}
+    names, sources = ["pais/mapa.json"], []
+
+    def add(ident, title, group, source, description, file, start, end, mcp):
+        origin = official[source]
+        sources.append({"id": "pais-" + ident, "title": title, "group": group, "publisher": origin["organismo"], "url": origin["url"],
+                        "license": licenses.get(origin["licencia"]), "description": description, "file": file, "date": end,
+                        "from": start if start != end else None, "fetchedAt": origin["revisado"], "generatedAt": data["generatedAt"], "mcp": mcp})
+
+    for ident, title, source, description in [
+            ("departamentos", "Límites de los departamentos", "police-precincts", "El contorno simplificado de los 19 departamentos. Se forma uniendo sus seccionales policiales."),
+            ("seccionales", "Seccionales policiales de todo el país", "police-precincts", "El contorno simplificado de cada seccional policial."),
+            ("barrios", "Barrios de Montevideo para el mapa del país", "montevideo-neighborhoods", "El contorno simplificado de los 62 barrios."),
+            ("localidades", "Localidades de todo el país", "census-areas", "El contorno simplificado de cada localidad del Censo 2023.")]:
+        names.append(f"pais/{ident}.geojson")
+        checked = official[source]["revisado"][:10]
+        add(ident, title, "Todo el país", source, description, f"/data/pais/{ident}.geojson", checked, checked, f"extraer_dataset · fuente pais-{ident}")
+    checked = official["census-areas"]["revisado"][:10]
+    names.append("pais/zonas.json")
+    add("zonas", "Zonas censales de todo el país", "Todo el país", "census-areas",
+        "Población, minutos a pie y valor del terreno de cada segmento del Censo 2023. Los contornos están en un archivo por departamento, /data/pais/zonas-<departamento>.geojson.",
+        "/data/pais/zonas.json", checked, checked, "consultar_pais · division zona")
+    names.extend(("pais/fichas.json", "pais/omnibus.json", "pais/accion.json"))
+    checked = official["crime-reports"]["revisado"][:10]
+    add("horas", "Rapiñas y lesiones según la hora", "Todo el país", "crime-reports",
+        "Denuncias de cada hora del día por departamento, solo donde casi todas las denuncias registran la hora.", "/data/pais/fichas.json", checked, checked, "extraer_dataset · fuente pais-horas")
+    checked = official["intercity-buses"]["revisado"][:10]
+    add("omnibus", "Ómnibus interdepartamentales y suburbanos", "Todo el país", "intercity-buses",
+        "Cada viaje de larga distancia con sus paradas, horarios, empresa y días, y cada línea suburbana con los lugares donde para.", "/data/pais/omnibus.json", checked, checked, "consultar_omnibus")
+    checked = official["streets"]["revisado"][:10]
+    add("accion", "Personas lejos de un servicio y roturas que se repiten", "Todo el país", "streets",
+        "Cuántas personas de cada departamento, localidad y barrio viven a más de 30 minutos a pie de cada servicio, y en cuántos meses del último año se rompieron cañerías en cada localidad.",
+        "/data/pais/accion.json", checked, checked, "consultar_accion_pais")
+    parcels = load(root, "pais/padrones.json")
+    names.append("pais/padrones.json")
+    add("padrones", "Padrones de todo el país", "Todo el país", "cadastre",
+        f"{parcels['total']:,} padrones urbanos y rurales con superficie, valor catastral y año de construcción.".replace(",", "."),
+        "/data/pais/padrones.json", parcels["periodo"], parcels["periodo"], "consultar_padron")
+    titles = {
+        "crime-reports": ("delitos", "Delitos denunciados en todo el país", "Denuncias por departamento, seccional y barrio de Montevideo, por año y en los últimos 12 meses."),
+        "homicides": ("homicidios", "Homicidios por departamento", "Víctimas de homicidio por departamento, por año y en los últimos 12 meses."),
+        "water-main-breaks": ("roturas-agua", "Roturas de cañerías de agua", "Roturas en la red de agua potable por departamento y localidad, por año y en los últimos 12 meses."),
+        "census-areas": ("poblacion", "Población de cada lugar", "Personas censadas y densidad. La población de cada seccional suma los segmentos del censo que tienen la mayor parte de su superficie en ella."),
+        "cadastre": ("catastro", "Valor del terreno y año de construcción", "Mediana del valor catastral por metro cuadrado y del año de construcción de los padrones urbanos en propiedad común."),
+        "census-history": ("cambio-poblacion", "Cambio de población entre censos", "Cuánto creció o bajó la población de cada departamento y localidad entre los dos últimos censos."),
+        "water-requests": ("reclamos-agua", "Reclamos de agua a OSE", "Reclamos por falta de agua, pérdidas y calidad del agua, por departamento, por año y en los últimos 12 meses."),
+        "road-deaths": ("muertes-transito", "Muertes en el tránsito", "Personas muertas en siniestros de tránsito por departamento y seccional, por año."),
+        "intercity-buses": ("omnibus-semana", "Ómnibus interdepartamentales por semana", "Cuántos ómnibus de larga distancia paran en cada departamento y localidad en una semana."),
+        "census-people": ("censo", "Personas y hogares por departamento y localidad", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
+    }
+    # Walking times join the streets, the addresses and each kind of place, so they are one source.
+    walks = [item for item in data["indicadores"] if item["tema"] == "cercania"]
+    if walks:
+        checked = walks[0]["periodos"][0]["hasta"]
+        add("caminata", "Minutos a pie hasta cada servicio", "Todo el país", "streets", "Mediana de los minutos a pie desde las viviendas hasta el lugar más cercano, por las calles de todo el país.",
+            "/data/pais/mapa.json", checked, checked, "consultar_pais · indicador " + ", ".join(item["id"] for item in walks))
+    series = [item for item in data["indicadores"] if item["tema"] not in ("lugares", "cercania")]
+    for source in dict.fromkeys(item["fuente"] for item in series):
+        own = [item for item in series if item["fuente"] == source]
+        ident, title, description = titles[source]
+        add(ident, title, "Todo el país", source, description, "/data/pais/mapa.json", min(p["desde"] for i in own for p in i["periodos"]),
+            max(p["hasta"] for i in own for p in i["periodos"]), "consultar_pais · indicador " + ", ".join(item["id"] for item in own))
+    for layer in data["lugares"]:
+        checked = official[layer["fuente"]]["revisado"][:10]
+        names.append(layer["archivo"].removeprefix("/data/"))
+        add(layer["id"], f"{layer['etiqueta']} · todo el país", "Todo el país", layer["fuente"],
+            f"{layer['etiqueta']} con su ubicación, departamento y seccional. " + (layer["nota"] or ""), layer["archivo"], checked, checked,
+            f"extraer_dataset · fuente pais-{layer['id']} · consultar_pais · indicador lugares-{layer['id']}")
+    return sources, names, data["generatedAt"]
+
+
+# The timetable shortens the names of places in many ways.
+SHORT_NAMES = [(r"\bp(?:l?za|la)\b\.?", "plaza"), (r"\bpque\b\.?", "parque"), (r"\bpta\b\.?", "punta"), (r"\bcno\b\.?", "camino"), (r"\bc\. ?vieja", "ciudad vieja"), (r"\bct?rio\b\.?", "cementerio"),
+               (r"\bgta\b\.?(?: de)?", "gruta de"), (r"\bsta\b\.?", "santa"), (r"\bv\. ?(?=farre)", "villa "), (r"\bintercc?\b\.?|\binter\b\.", "intercambiador"), (r"\brbla\b\.?", "rambla"),
+               (r"\bp\. ?(?=de la arena)", "paso "), (r"\btnal\b\.?", "terminal"), (r"\binstr(?:ucc)?\b\.?", "instrucciones"), (r"\bc\. ?mald\b\.?", "camino maldonado"), (r"\bbvar\b\.?", "bulevar"),
+               (r"\bespana\b", "españa"), (r"\bcasab[oó]\b", "casabó"), (r"\bmalvin\b", "malvín"), (r"\bcolon\b", "colón"), (r"\bparque rodo\b", "parque rodó"), (r"\bsaint bois\b", "saint bois")]
+
+
+def place_name(text):
+    text = re.sub(r"[\s_]+", " ", text).strip(" .").lower()
+    for pattern, full in SHORT_NAMES:
+        text = re.sub(pattern, full + " ", text)
+    return " ".join(word if i and word in ("de", "del", "la", "las", "los", "el", "y", "e") else word[:1].upper() + word[1:] for i, word in enumerate(text.split()))
+
+
+def line_names(root):
+    """'Plaza España – Punta Gorda' for each STM line: the ends of its variant with most departures."""
+    path = root / "stm-line-details.json"
+    if not path.exists():
+        return {}
+    names = {}
+    for line in json.loads(path.read_text(encoding="utf-8"))["lines"]:
+        main = max(line["variants"], key=lambda item: sum(item["departures"]))
+        ends = re.sub(r"\s*(\([^)]*\)|/.*$)", "", re.sub(r"_\d*$", "", main["name"]))
+        names[line["line"].replace(" ", "")] = " – ".join(place_name(part) for part in re.split(r"\s*-+(?:\s*-+)*\s*", ends) if part.strip(" ."))
+    return names
+
+
 def build_graph(root, atlas, features):
     from shapely.geometry import shape
     from shapely.strtree import STRtree
@@ -133,7 +236,8 @@ def build_graph(root, atlas, features):
     } for feature in features}
     routes = defaultdict(lambda: defaultdict(set))
     inventories = []
-    inputs = ["atlas.json", "neighborhoods.geojson"]
+    names = line_names(root)
+    inputs = ["atlas.json", "neighborhoods.geojson", *(["stm-line-details.json"] if names else [])]
     for overlay in atlas["overlays"]:
         ident = overlay["id"]
         filename = f"{ident}.geojson"
@@ -177,7 +281,7 @@ def build_graph(root, atlas, features):
 
     return {"version": 1, "generatedAt": atlas["generatedAt"], "inputs": hashes(root, inputs),
             "inventories": inventories, "indicators": indicators, "neighborhoods": list(neighborhoods.values()),
-            "routes": [{"id": line, "stops": {area: sorted(stops) for area, stops in sorted(by_area.items())}}
+            "routes": [{"id": line, **({"name": names[line.replace(" ", "")]} if names.get(line.replace(" ", "")) else {}), "stops": {area: sorted(stops) for area, stops in sorted(by_area.items())}}
                        for line, by_area in sorted(routes.items())]}
 
 
@@ -458,10 +562,13 @@ def main():
     investment["resourceUrl"] = "/data/urban-drive.json"
     investment["models"] = {"general": "/data/urban.json", "vehiculo": "/data/urban-drive.json"}
     names = (*names, *(overlay["url"].removeprefix("/data/") for overlay in atlas["overlays"]))
+    national, national_names, national_date = national_sources(root)
+    sources.extend(national)
+    names = (*names, *national_names)
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, national_date, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

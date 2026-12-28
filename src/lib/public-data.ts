@@ -11,7 +11,8 @@ export function readPublicData<T>(path: string, cache = true): Promise<T> {
   }
   const cached = snapshots.get(path);
   if (cache && cached) return cached as Promise<T>;
-  const result = readFile(join(process.cwd(), "public", path.slice(1)), "utf8")
+  // Each route lists its files in next.config.ts. Tracing this path would add all of public to every function.
+  const result = readFile(join(/*turbopackIgnore: true*/ process.cwd(), "public", path.slice(1)), "utf8")
     .then((body) => JSON.parse(body) as T)
     .catch((error: unknown) => {
       if (cache) snapshots.delete(path);

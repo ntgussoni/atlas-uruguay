@@ -32,7 +32,7 @@ export type GraphNeighborhood = {
   reports: Record<string, number>;
 };
 
-export type GraphRoute = { id: string; stops: Record<string, string[]> };
+export type GraphRoute = { id: string; name?: string; stops: Record<string, string[]> };
 
 export type AtlasGraph = Snapshot & {
   neighborhoods: GraphNeighborhood[];

@@ -22,7 +22,7 @@ export default async function NeighborhoodsPage() {
 
   return (
     <div className="explorer-shell">
-      <ExplorerNav active="barrios" />
+      <ExplorerNav active="lugares" />
       <main className="explorer-main">
         <div className={styles.directoryHero}>
           <div className="explorer-mark"><DatasetIcon name="neighborhood" /></div>
