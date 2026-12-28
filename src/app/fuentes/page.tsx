@@ -7,8 +7,8 @@ import styles from "./sources.module.css";
 import { absoluteUrl, jsonLd, pageMetadata, siteName } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Fuentes de datos abiertos de Montevideo",
-  description: "Fuentes oficiales, cobertura, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Montevideo.",
+  title: "Fuentes de datos abiertos de Uruguay",
+  description: "Fuentes oficiales, cobertura, licencias y descargas de Atlas Uruguay. Conectá el MCP para consultar los datos abiertos de Uruguay.",
   path: "/fuentes",
 });
 
@@ -18,7 +18,7 @@ export default async function SourcesPage() {
     "@context": "https://schema.org",
     "@type": "DataCatalog",
     "@id": absoluteUrl("/fuentes#catalog"),
-    name: `${siteName}: fuentes de datos abiertos de Montevideo`,
+    name: `${siteName}: fuentes de datos abiertos de Uruguay`,
     url: absoluteUrl("/fuentes"),
     inLanguage: "es-UY",
     publisher: { "@id": absoluteUrl("/#organization") },
