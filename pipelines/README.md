@@ -89,7 +89,7 @@ To go back, copy an earlier `site/editions/<edition>.json` over `site/latest.jso
 
 ## Privacy
 
-Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The originals can hold personal data, so the bucket must stay private.
+Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The database of an edition answers public queries, so `protect` in `editions.py` removes the coordinates of reports about people who sleep in the street. The originals can hold personal data, so the bucket must stay private.
 
 ## Very large files
 

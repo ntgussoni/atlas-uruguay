@@ -60,6 +60,13 @@ def review(files, previous):
         raise SourceError(f"The edition was not published: {len(files)} files, and the last one had {len(previous['files'])}")
 
 
+def protect(db):
+    """Remove what anyone could use to find a person. The database of the edition answers public queries."""
+    if db.execute("SELECT 1 FROM duckdb_tables() WHERE table_name = 'operations_center_requests_requests'").fetchone():
+        # Reports about people who sleep in the street keep their neighborhood, never the point.
+        db.execute("UPDATE operations_center_requests_requests SET lon = NULL, lat = NULL WHERE strip_accents(lower(kind)) LIKE '%situacion de calle%'")
+
+
 def publish(store, root=DATA):
     release = read_json(store, "latest.json")
     if not release:
@@ -78,6 +85,7 @@ def publish(store, root=DATA):
     notes = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((work_dir() / "originals").glob("*.json"))]
     db = duckdb.connect(str(path))
     try:
+        protect(db)
         tables = add_site_tables(db, Path(root), notes)
         db.execute("CHECKPOINT")
     finally:

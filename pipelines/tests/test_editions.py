@@ -63,6 +63,14 @@ class Editions(unittest.TestCase):
         self.assertEqual(json.loads(gzip.decompress((self.root / "store" / file["key"]).read_bytes())), {"name": "atlas.json"})
         self.assertEqual(self.database(entry).execute("SELECT version, n FROM release, mapa_test").fetchall(), [("one", 1)])
 
+    def test_reports_about_people_in_the_street_lose_their_point(self):
+        db = duckdb.connect()
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE operations_center_requests_requests AS SELECT * FROM (VALUES ('Situación de calle', 'Centro', -56.1, -34.9), ('Voluminosos', 'Centro', -56.1, -34.9)) t(kind, neighborhood, lon, lat)")
+        editions.protect(db)
+        self.assertEqual(db.execute("SELECT * FROM operations_center_requests_requests ORDER BY kind").fetchall(),
+                         [("Situación de calle", "Centro", None, None), ("Voluminosos", "Centro", -56.1, -34.9)])
+
     def test_only_changed_files_are_stored_again(self):
         first, _ = editions.publish(self.store, self.data)
         self.write("atlas.json", {"name": "new"})
