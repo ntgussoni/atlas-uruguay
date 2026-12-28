@@ -30,6 +30,8 @@
 .rail button:hover { background: var(--soft); }
 .rail button[aria-expanded=true] { background: var(--soft); }
 .rail button[aria-current] { background: var(--tint); color: var(--brand-deep); }
+.rail .connect { flex: none; margin-top: auto; border: 1px solid var(--line-strong); color: var(--brand); }
+.rail .connect:hover { background: var(--tint); }
 .topics { position: absolute; inset: 0 auto 0 0; z-index: 8; width: 306px; overflow: auto; padding: 16px 14px; background: white; border-right: 1px solid var(--line); box-shadow: 8px 0 30px #10234a1c; }
 .topics header, .placePanel header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .topics h2, .placePanel h2 { font-size: 18px; line-height: 1.2; }
@@ -235,6 +237,8 @@
   .workspace { display: flex; flex-direction: column; }
   .rail { flex: none; flex-direction: row; gap: 2px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; scrollbar-width: none; }
   .rail button { flex: 1 0 auto; min-width: 62px; min-height: 48px; gap: 2px; padding: 4px 6px; font-size: 11px; }
+  /* The groups scroll under it, so it is always in sight. */
+  .rail .connect { position: sticky; right: 0; z-index: 1; flex: none; margin: 0 0 0 auto; background: white; box-shadow: -8px 0 10px white; }
   .stage { flex: 1; }
   .topics { inset: 0; z-index: 12; width: auto; border: 0; }
   .topics li button, .topics li a { min-height: 46px; }

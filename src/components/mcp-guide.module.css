@@ -1,0 +1,34 @@
+.guide { color: var(--text); font-size: 14.5px; line-height: 1.5; }
+.guide p { margin: 0; }
+.guide h3 { margin: 20px 0 6px; color: var(--ink); font-size: 14px; }
+.guide code { font-family: ui-monospace, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.address { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 18px; padding: 8px 8px 8px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--soft); color: var(--ink); }
+.copy { display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 36px; padding: 6px 11px; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; color: var(--brand); font-size: 13px; font-weight: 650; white-space: nowrap; }
+.copy:hover { background: var(--tint); }
+.address .copy { background: var(--brand); border-color: var(--brand); color: #fff; }
+.address .copy:hover { background: var(--brand-deep); }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button { min-height: 38px; padding: 6px 13px; border: 1px solid var(--line-strong); border-radius: 19px; background: #fff; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.tabs button:hover { background: var(--soft); }
+.tabs button[aria-selected=true] { border-color: var(--brand); background: var(--tint); color: var(--brand-deep); }
+.steps { min-height: 215px; margin-top: 16px; }
+.steps ol { display: grid; gap: 13px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 11px; counter-increment: step; color: var(--ink); }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--tint); color: var(--brand-deep); font-size: 13px; font-weight: 700; }
+.steps li > div { padding-top: 2px; }
+.steps b { font-weight: 650; }
+.steps .note { margin-top: 13px; font-size: 13px; }
+.open { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.code { position: relative; margin-top: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--soft); }
+.code pre { margin: 0; padding: 12px 104px 12px 13px; min-height: 50px; white-space: pre-wrap; }
+.code .copy { position: absolute; top: 6px; right: 6px; }
+.examples { margin: 0; padding: 0; list-style: none; }
+.examples li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--ink); }
+@media (max-width: 560px) {
+  .address { flex-direction: column; align-items: stretch; padding: 12px; }
+  .address .copy { justify-content: center; min-height: 42px; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -21px; padding-inline: 21px; scrollbar-width: none; }
+  .tabs button { flex: none; min-height: 42px; }
+  .code pre { padding: 12px 13px 54px; }
+  .code .copy { top: auto; bottom: 7px; }
+}

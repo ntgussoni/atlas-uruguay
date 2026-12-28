@@ -2817,9 +2817,6 @@ select {
 .explorer-intro p { margin: 0 0 10px; line-height: 1.6; font-size: 15px; color: var(--text); }
 .explorer-link { display: inline-flex; gap: 6px; align-items: center; padding: 0; color: var(--brand); font-weight: 650; font-size: 13px; }
 .explorer-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.mcp-connection { display: flex; align-items: stretch; gap: 6px; max-width: 520px; }
-.mcp-connection input { min-width: 0; flex: 1; background: #fff; border: 1px solid var(--line-strong); color: var(--ink); border-radius: 7px; padding: 9px; font-family: ui-monospace, monospace; font-size: 12px; }
-.mcp-connection button { display: flex; align-items: center; gap: 6px; background: var(--brand); color: #fff; padding: 7px 9px; border-radius: 7px; white-space: nowrap; }
 @media (max-width: 600px) {
   .explorer-header { min-height: 53px; }
   .explorer-header nav a { padding: 6px 7px; }

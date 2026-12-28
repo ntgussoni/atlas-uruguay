@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowDownToLine, ArrowUpRight, Database, Network, PlugZap } from "lucide-react";
 import ExplorerNav from "@/components/explorer-nav";
-import McpConnection from "@/components/mcp-connection";
+import McpGuide from "@/components/mcp-guide";
 import { loadCatalog } from "@/lib/public-data";
 import styles from "./sources.module.css";
 import { absoluteUrl, jsonLd, pageMetadata, siteName } from "@/lib/site";
@@ -90,8 +90,7 @@ export default async function SourcesPage() {
           <div className="explorer-mark"><PlugZap size={21} /></div>
           <div>
             <h2 id="mcp-title">Conectar el MCP de Atlas</h2>
-            <p>El MCP permite que un asistente de inteligencia artificial consulte estos mismos datos. Para conectarlo, agregá esta URL a un cliente MCP que admita Streamable HTTP. El acceso es público y de solo lectura.</p>
-            <McpConnection endpoint="https://atlas-uruguay.vercel.app/mcp" />
+            <McpGuide />
             <details className={styles.tools}>
               <summary>Qué podés consultar</summary>
               <ul>

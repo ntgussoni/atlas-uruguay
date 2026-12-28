@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn, PlugZap } from "lucide-react";
 import type { MapLibreEvent, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import AtlasBrand from "@/components/atlas-brand";
 import Facts from "@/components/facts";
@@ -10,6 +10,8 @@ import GraphExplorer from "@/components/graph-explorer";
 import { Map as BaseMap, MapControls, useMap, type MapRef } from "@/components/ui/map";
 import HeatTopic, { type Slots } from "@/app/calor/heat-explorer";
 import { towns } from "@/lib/lugares";
+import McpGuide from "@/components/mcp-guide";
+import Modal from "@/components/modal";
 import { findParcels, parcelsBase, type Parcel, type ParcelHit, type ParcelsManifest } from "@/lib/catastro";
 import { normalizeName } from "@/lib/data";
 import { areaOf, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath,
@@ -123,6 +125,7 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
   const [list, setList] = useState(false);
   const [group, setGroup] = useState<string | null>(null);
   const [filters, setFilters] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [links, setLinks] = useState<MapLinks>(null);
   const [hover, setHover] = useState<Hover>(null);
   const [heatSelected, setHeatSelected] = useState(false);
@@ -346,7 +349,10 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
       <nav className={styles.rail} aria-label="Qué mirar">{topicGroups.filter((name) => name in groups).map((name) => {
         const Icon = groupIcons[name];
         return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
-      })}</nav>
+      })}
+        <button className={styles.connect} aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
+      </nav>
+      {connecting && <Modal title="Conectar tu asistente de IA" onClose={() => setConnecting(false)}><McpGuide /></Modal>}
       <div className={styles.stage}>
         {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
         <section className={styles.box} data-filters={filters} aria-label="Colores y filtros">
