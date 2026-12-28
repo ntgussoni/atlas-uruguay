@@ -1,4 +1,6 @@
 import gzip
+import hashlib
+import io
 import json
 import os
 import sys
@@ -102,6 +104,24 @@ class Editions(unittest.TestCase):
         (self.root / "store" / entry["files"]["graph.json"]["key"]).write_bytes(gzip.compress(b"{}"))
         with self.assertRaisesRegex(SourceError, "graph.json"):
             editions.pull(self.store, self.root / "other")
+
+    def test_the_notice_leaves_the_hash_of_its_code_in_the_bucket(self):
+        store, seen = LocalStore(self.root / "store"), []
+
+        def answer(request, timeout):
+            notice = read_json(store, editions.NOTICE)
+            self.assertEqual(notice, {"edition": "2026-01-04-abc", "sha256": hashlib.sha256(request.data).hexdigest()})
+            seen.append(request.data)
+            return io.BytesIO(b'{"edicion": "2026-01-04-abc"}')
+
+        with self.assertRaises(SourceError):
+            editions.announce(store)
+        write_json(store, editions.LATEST, {"edition": "2026-01-04-abc"})
+        with mock.patch.object(editions.urllib.request, "urlopen", answer):
+            self.assertEqual(editions.announce(store), "2026-01-04-abc")
+            editions.announce(store)
+        self.assertRegex(seen[0].decode(), "^[0-9a-f]{64}$")
+        self.assertNotEqual(*seen)
 
 
 class Originals(unittest.TestCase):

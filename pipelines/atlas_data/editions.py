@@ -6,9 +6,8 @@ moves last, so the site never mixes a half-uploaded edition with the previous on
 """
 import gzip
 import hashlib
-import hmac
 import json
-import os
+import secrets
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -22,6 +21,7 @@ from .tables import add_site_tables
 DATA = ROOT / "public/data"
 SITE = "https://atlas-uruguay.vercel.app"
 LATEST = "site/latest.json"
+NOTICE = "site/notice.json"
 PACKED = {".json", ".geojson"}
 # The parcels of the whole country have their own editions in `catastro/`.
 APART = {"catastro"}
@@ -132,13 +132,16 @@ def pull(store, root=DATA):
 
 
 def announce(store, site=SITE):
-    """Ask the site to renew what it has cached. Its servers can take a minute to see the new edition, so wait before calling."""
+    """Ask the site to renew what it has cached. Its servers can take a minute to see the new edition, so wait before calling.
+
+    The site has its own key, which can only read the bucket. A new code each time, whose hash is in the bucket, proves that the call comes from here.
+    """
     entry = read_json(store, LATEST)
     if not entry:
         raise SourceError("Nothing is published yet")
-    edition = entry["edition"]
-    signature = hmac.new(os.environ["AWS_SECRET_ACCESS_KEY"].encode(), f"edicion:{edition}".encode(), hashlib.sha256).hexdigest()
-    request = urllib.request.Request(f"{site}/api/edicion", data=edition.encode(), method="POST",
-                                     headers={"X-Atlas-Signature": signature, "Content-Type": "text/plain", "User-Agent": "atlas-pipelines"})
+    code = secrets.token_hex(32)
+    write_json(store, NOTICE, {"edition": entry["edition"], "sha256": hashlib.sha256(code.encode()).hexdigest()})
+    request = urllib.request.Request(f"{site}/api/edicion", data=code.encode(), method="POST",
+                                     headers={"Content-Type": "text/plain", "User-Agent": "atlas-pipelines"})
     with urllib.request.urlopen(request, timeout=60) as answer:
         return json.load(answer)["edicion"]
