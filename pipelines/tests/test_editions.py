@@ -66,7 +66,7 @@ class Editions(unittest.TestCase):
     def test_reports_about_people_in_the_street_lose_their_point(self):
         db = duckdb.connect()
         self.addCleanup(db.close)
-        db.execute("CREATE TABLE operations_center_requests_requests AS SELECT * FROM (VALUES ('Situación de calle', 'Centro', -56.1, -34.9), ('Voluminosos', 'Centro', -56.1, -34.9)) t(kind, neighborhood, lon, lat)")
+        db.execute("CREATE TABLE operations_center_requests_requests AS SELECT * FROM (VALUES ('Situación de calle', 'Centro', -56.1::DOUBLE, -34.9::DOUBLE), ('Voluminosos', 'Centro', -56.1, -34.9)) t(kind, neighborhood, lon, lat)")
         editions.protect(db)
         self.assertEqual(db.execute("SELECT * FROM operations_center_requests_requests ORDER BY kind").fetchall(),
                          [("Situación de calle", "Centro", None, None), ("Voluminosos", "Centro", -56.1, -34.9)])
