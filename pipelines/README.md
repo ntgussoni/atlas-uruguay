@@ -23,6 +23,12 @@ python -m unittest discover -s tests
 
 RAR files need `bsdtar` (package `libarchive-tools` on Debian and Ubuntu).
 
+On a Mac, some government servers can fail with a certificate error. Use the certificate list that comes with Python's `certifi` package. Certificates are still checked:
+
+```sh
+export SSL_CERT_FILE="$(python -m certifi)"
+```
+
 ## Where the data goes
 
 By default everything goes to `.data-store/` in the repository, which Git ignores. To use Cloudflare R2 or another S3-compatible service, set `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`.
