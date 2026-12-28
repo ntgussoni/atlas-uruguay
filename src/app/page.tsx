@@ -24,7 +24,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 
 export default async function Page({ searchParams }: { searchParams: SearchParams }) {
   const params = await single(searchParams);
-  // Saved links to bus stops and combined layers keep their own map.
+  // Saved links to combined layers keep their own map.
   if (isCityLink(params)) redirect(`/montevideo?${new URLSearchParams(params)}`);
   return <Explorer first={isPlain(params)} initial={fromEarlier("inicio", params)} />;
 }

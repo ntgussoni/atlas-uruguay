@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { ArrowLeft, BusFront, LocateFixed, Search, X } from "lucide-react";
-import { clock, distance, followingStops, formatMeters, isTomorrow, returnTrip, searchBuses, serviceEnd, stopPoint, type DepartureGroup, type Pass, type SearchPlace, type SearchResult } from "@/lib/bus-times";
+import { clock, distance, followingStops, formatMeters, isTomorrow, mainVariants, returnTrip, searchBuses, serviceEnd, stopPoint, type DepartureGroup, type Pass, type SearchPlace, type SearchResult } from "@/lib/bus-times";
 import { loadSearchPlaces, type Approaching, type BusFinderState } from "@/lib/use-bus-finder";
 
-type Props = { finder: BusFinderState; approaching: Approaching; liveMissing: boolean; onClose: () => void };
+type Props = { finder: BusFinderState; approaching: Approaching; liveMissing: boolean };
 const VISIBLE_GROUPS = 8, VISIBLE_STOPS = 5;
 
 function Time({ pass, minute, main = false }: { pass: Pass; minute: number; main?: boolean }) {
@@ -13,7 +13,8 @@ function Time({ pass, minute, main = false }: { pass: Pass; minute: number; main
   return <span className={main ? "bus-time-next" : "bus-time-later"}>{text}{isTomorrow(pass.minute, minute) && <small> mañana</small>}</span>;
 }
 
-function SearchBox({ finder, onDone }: { finder: BusFinderState; onDone?: () => void }) {
+/** Finds a stop by corner, place, line or location. */
+export function BusSearch({ finder }: { finder: BusFinderState }) {
   const [query, setQuery] = useState("");
   const [places, setPlaces] = useState<SearchPlace[] | null>(null);
   const [message, setMessage] = useState("");
@@ -30,7 +31,6 @@ function SearchBox({ finder, onDone }: { finder: BusFinderState; onDone?: () => 
       return;
     }
     setQuery("");
-    onDone?.();
   }
   function locate() {
     setMessage("");
@@ -38,8 +38,7 @@ function SearchBox({ finder, onDone }: { finder: BusFinderState; onDone?: () => 
     setLocating(true);
     navigator.geolocation.getCurrentPosition(({ coords }) => {
       setLocating(false);
-      if (finder.choosePlace([coords.longitude, coords.latitude], "de tu ubicación")) onDone?.();
-      else setMessage("No hay paradas urbanas de Montevideo a menos de 2 km de tu ubicación.");
+      if (!finder.choosePlace([coords.longitude, coords.latitude], "de tu ubicación")) setMessage("No hay paradas urbanas de Montevideo a menos de 2 km de tu ubicación.");
     }, error => {
       setLocating(false);
       setMessage(error.code === error.PERMISSION_DENIED
@@ -101,11 +100,9 @@ function Directions({ finder }: { finder: BusFinderState }) {
   const record = lines.get(route.line);
   if (!record) return <p className="bus-note" role="status">{index && !index.lines.some(({ line }) => line === route.line)
     ? `La línea ${route.line} no está en el horario urbano de Montevideo.` : "Cargando horarios…"}</p>;
-  const main = [...new Set(record.variants.map(variant => variant.direction))].map(direction =>
-    record.variants.filter(variant => variant.direction === direction).sort((a, b) => b.trips.length - a.trips.length)[0]);
   return <>
     <h2><span className="bus-badge">{route.line}</span> ¿Hacia dónde?</h2>
-    <ul className="bus-nearby">{main.map(variant => <li key={variant.id}><button onClick={() => finder.chooseLine(route.line, variant.destination, variant.stops[0])}>
+    <ul className="bus-nearby">{mainVariants(record).map(variant => <li key={variant.id}><button onClick={() => finder.chooseLine(route.line, variant.destination, variant.stops[0])}>
       <strong>{variant.destination}</strong><span>Sale de {stops.get(variant.stops[0])?.[1] ?? "origen"}</span></button></li>)}</ul>
   </>;
 }
@@ -136,24 +133,23 @@ function Line({ finder, group, approaching }: { finder: BusFinderState; group: D
   </>;
 }
 
-export default function BusFinder({ finder, approaching, liveMissing, onClose }: Props) {
-  const { stop, route, group, groups, index, error, time } = finder;
-  const choosing = !stop && !route;
-  return <section className="bus-finder" aria-label="Ómnibus" data-empty={choosing}>
+/** The chosen stop or line, in the card of the place. */
+export default function BusCard({ finder, approaching, liveMissing }: Props) {
+  const { stop, stopId, route, group, groups, index, error, time } = finder;
+  return <section className="bus-finder" aria-label="Ómnibus">
     <header>
-      {choosing ? <strong><BusFront size={18} /> Ómnibus</strong>
-        : <button className="bus-back" onClick={() => { if (route && stop) finder.setRoute(null); else finder.clear(); }}><ArrowLeft size={16} /> {route && stop ? "Volver a la parada" : "Buscar otro lugar"}</button>}
-      <button className="bus-close" aria-label="Cerrar ómnibus" onClick={onClose}><X size={18} /></button>
+      {route && stop ? <button className="bus-back" onClick={() => finder.setRoute(null)}><ArrowLeft size={16} /> Volver a la parada</button> : <strong><BusFront size={18} /> Ómnibus</strong>}
+      <button className="bus-close" aria-label="Cerrar esta parada" onClick={finder.clear}><X size={18} /></button>
     </header>
     <div className="bus-body">
       {error && <p className="bus-note" role="alert">{error} <button className="bus-more" onClick={finder.retry}>Reintentar</button></p>}
-      {time.holiday && !choosing && <p className="bus-warning">Hoy es {time.holiday}. El STM cambia el servicio en esta fecha y estos horarios pueden no valer.</p>}
-      {choosing && <><SearchBox finder={finder} /><p className="bus-note">También podés tocar el mapa.</p></>}
-      {!choosing && !route && <Departures key={stop?.[0]} finder={finder} approaching={approaching} />}
-      {route && !stop && <Directions finder={finder} />}
+      {time.holiday && <p className="bus-warning">Hoy es {time.holiday}. El STM cambia el servicio en esta fecha y estos horarios pueden no valer.</p>}
+      {stopId && !stop && !error && <p className="bus-note" role="status">{index ? `La parada ${stopId} no está en el horario actual. Buscá otra o tocá el mapa.` : "Cargando horarios…"}</p>}
+      {!route && <Departures key={stop?.[0]} finder={finder} approaching={approaching} />}
+      {route && !stopId && <Directions finder={finder} />}
       {route && stop && (group ? <Line key={`${group.line}:${group.destination}:${stop[0]}`} finder={finder} group={group} approaching={approaching} />
         : <p className="bus-note" role="status">{groups ? `La línea ${route.line} no pasa por esta parada en las próximas 24 horas.` : "Cargando horarios…"}</p>)}
     </div>
-    {index && !choosing && <footer>Horario previsto, publicado el {index.date.split("-").reverse().join("/")}. No contempla demoras ni desvíos.{liveMissing && " El GPS no responde ahora."} <a href="/fuentes#stm-horarios">Fuente</a></footer>}
+    {index && <footer>Horario previsto, publicado el {index.date.split("-").reverse().join("/")}. No contempla demoras ni desvíos.{liveMissing && " El GPS no responde ahora."} <a href="/fuentes#stm-horarios">Fuente</a></footer>}
   </section>;
 }

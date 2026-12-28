@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { actionPath, filterCases, type ActionData, type ActionCase } from "@/lib/action";
 import { MONTHS } from "@/lib/data";
+import { busesUrl } from "@/lib/explorar";
 import { project } from "./project";
 import styles from "./action.module.css";
 
@@ -110,7 +111,7 @@ function CaseInfo({ item, data }: { item: ActionCase; data: ActionData }) {
     <h2>{item.name}</h2>
     <div className={styles.location}>
       <BusFront size={15} /> Parada {item.stop} · {item.neighborhood ?? "Montevideo"}
-      <a href={"/montevideo?parada=" + item.stop + "&overlays=bus-stops"}>Ver en Atlas <ArrowUpRight size={14} /></a>
+      <a href={busesUrl({ parada: item.stop })}>Ver en Atlas <ArrowUpRight size={14} /></a>
     </div>
     {!item.active && <p className={styles.archived}>Fuera del corte actual. Última cobertura hasta el {dateLabel(item.through)}. Salir del filtro no acredita una reparación.</p>}
     <div className={styles.explanation}>

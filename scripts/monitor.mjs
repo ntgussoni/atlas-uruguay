@@ -133,7 +133,7 @@ function render(state) {
     const c = cases[s.id];
     const location = s.name.replace(/[\[\]<>\r\n]/g, " ") + " · parada " + s.stop;
     lines.push("", "### " + s.id + " · " + scan.totals[s.code].label + " · " + c.status,
-      "", "[" + location + "](https://atlas-uruguay.vercel.app/?parada=" + s.stop + "&overlays=bus-stops)",
+      "", "[" + location + "](https://atlas-uruguay.vercel.app/?mapa=mvd-omnibus&lugar=MO&parada=" + s.stop + ")",
       "", "Referencia institucional · " + offices[s.code]);
     const evidence = "Entre el " + s.first + " y el " + s.last + " se registraron " + s.count +
       " reclamos de " + scan.totals[s.code].label.toLowerCase() + " en " + s.days +

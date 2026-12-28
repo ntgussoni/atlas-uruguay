@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FeatureCollection } from "geojson";
 import type { ContextPoints } from "./data";
-import { approachingBus, busIndexPath, busLinePath, departuresAt, montevideoTime, nearbyStops, splitRoute, stopPoint, type BusIndex, type BusLineTimes, type BusStopRow, type DepartureGroup, type SearchPlace } from "./bus-times";
+import { approachingBus, isOnLine, mainVariants, busIndexPath, busLinePath, departuresAt, montevideoTime, nearbyStops, splitRoute, stopPoint, type BusIndex, type BusLineTimes, type BusStopRow, type DepartureGroup, type SearchPlace } from "./bus-times";
 import { normalizeBusLine, type LiveBus, type LiveBuses } from "./transit";
 
 type Point = [number, number];
+/** Where a saved link opens the map. */
+export type BusStart = { stopId: string | null; route: BusRoute | null };
 export type BusRoute = { line: string; destination: string | null };
 export type BusMapData = { stops: FeatureCollection; route: FeatureCollection; buses: FeatureCollection; stopId: string | null; focus: Point[]; focusKey: string };
 export type Approaching = Map<DepartureGroup, { bus: LiveBus; meters: number }>;
@@ -18,33 +20,31 @@ async function read<T>(path: string): Promise<T> {
 }
 const collection = (features: FeatureCollection["features"]): FeatureCollection => ({ type: "FeatureCollection", features });
 
-export function useBusFinder() {
-  const [enabled, setEnabled] = useState(false);
+export function useBusFinder(start: BusStart) {
   const [index, setIndex] = useState<BusIndex | null>(null);
   const [lines, setLines] = useState<ReadonlyMap<string, BusLineTimes>>(new Map());
-  const [stopId, setStopId] = useState<string | null>(null);
+  const [stopId, setStopId] = useState(start.stopId);
   const [origin, setOrigin] = useState<{ point: Point; label: string } | null>(null);
-  const [route, setRoute] = useState<BusRoute | null>(null);
+  const [route, setRoute] = useState(start.route);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!enabled) return;
     const update = () => { if (!document.hidden) setNow(Date.now()); };
     update();
     const timer = setInterval(update, 15_000);
     document.addEventListener("visibilitychange", update);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", update); };
-  }, [enabled]);
+  }, []);
 
   useEffect(() => {
-    if (!enabled || index) return;
+    if (index) return;
     let active = true;
     read<BusIndex>(busIndexPath).then(data => { if (active) setIndex(data); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     return () => { active = false; };
-  }, [enabled, index, attempt]);
+  }, [index, attempt]);
 
   const stops = useMemo(() => new Map(index?.stops.map(stop => [stop[0], stop])), [index]);
   const stop = stopId ? stops.get(stopId) : undefined;
@@ -52,13 +52,13 @@ export function useBusFinder() {
     [stop, route, index]);
   const missing = needed.filter(line => !lines.has(line)).join(",");
   useEffect(() => {
-    if (!enabled || !missing) return;
+    if (!missing) return;
     let active = true;
     Promise.all(missing.split(",").map(line => read<BusLineTimes>(busLinePath(line))))
       .then(records => { if (active) setLines(current => new Map([...current, ...records.map(record => [record.line, record] as const)])); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     return () => { active = false; };
-  }, [enabled, missing, attempt]);
+  }, [missing, attempt]);
 
   const minuteKey = Math.floor(now / 60_000);
   const groups = useMemo(() => stop && !missing
@@ -89,7 +89,7 @@ export function useBusFinder() {
   const clear = useCallback(() => { setStopId(null); setOrigin(null); setRoute(null); }, []);
   const retry = useCallback(() => { setError(""); setAttempt(value => value + 1); }, []);
 
-  return { enabled, setEnabled, index, lines, stops, stop, stopId, origin, route, setRoute, group, groups, nearby, error, retry,
+  return { index, lines, stops, stop, stopId, origin, route, setRoute, group, groups, nearby, error, retry,
     time: montevideoTime(now), chooseStop, choosePlace, chooseLine, clear };
 }
 export type BusFinderState = ReturnType<typeof useBusFinder>;
@@ -103,22 +103,27 @@ export function approachingBuses({ stop, groups }: BusFinderState, live: LiveBus
   return result;
 }
 
-export function busMapData({ index, stop, origin, group, stops }: BusFinderState, approaching: Approaching): BusMapData {
+/** `live` has every bus. The map shows the ones of the chosen line, the ones that approach the chosen stop, or all with `fleet`. */
+export function busMapData({ index, stop, origin, group, stops, route, lines }: BusFinderState, approaching: Approaching, live: LiveBuses | null, fleet: boolean): BusMapData {
   const variant = group?.passes[0].variant;
-  const visible: BusStopRow[] = variant ? variant.stops.flatMap(id => { const row = stops.get(id); return row ? [row] : []; }) : index?.stops ?? [];
+  // A line without a stop shows both directions whole.
+  const both = route && !stop ? mainVariants(lines.get(route.line)) : [];
+  const drawn = variant ? [variant] : both;
+  const visible: BusStopRow[] = drawn.length ? [...new Set(drawn.flatMap(item => item.stops))].flatMap(id => { const row = stops.get(id); return row ? [row] : []; }) : index?.stops ?? [];
   const parts = variant && stop && splitRoute(variant.shape, stopPoint(stop));
   const line = (part: string, coordinates: Point[]) => ({ type: "Feature" as const, geometry: { type: "LineString" as const, coordinates }, properties: { part } });
-  const buses = [...approaching].filter(([item]) => !group || item === group);
+  const near = new Set([...approaching].filter(([item]) => !group || item === group).map(([, { bus }]) => bus));
+  const buses = (live?.features ?? []).filter(bus => near.has(bus) || (route ? isOnLine(bus, route.line, group?.destination) : fleet));
   return {
     stopId: stop?.[0] ?? null,
     stops: collection([
-      ...visible.map(row => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: stopPoint(row) }, properties: { id: row[0], name: row[1], lines: row[4].join(", "), onRoute: Boolean(variant) } })),
+      ...visible.map(row => ({ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: stopPoint(row) }, properties: { id: row[0], name: row[1], lines: row[4].join(", "), onRoute: drawn.length > 0 } })),
       ...(origin ? [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: origin.point }, properties: { origin: true } }] : []),
     ]),
-    route: collection(parts ? [line("before", parts.before), line("after", parts.after)] : []),
-    buses: collection(buses.map(([item, { bus }]) => ({ type: "Feature", geometry: bus.geometry, properties: { line: item.line } }))),
-    focus: parts ? parts.after : stop ? [stopPoint(stop), ...(origin ? [origin.point] : [])] : [],
-    focusKey: parts ? `${variant.id}:${stop[0]}` : `${stop?.[0] ?? ""}:${origin?.point ?? ""}`,
+    route: collection(parts ? [line("before", parts.before), line("after", parts.after)] : both.map(item => line("after", item.shape))),
+    buses: collection(buses.map(bus => ({ type: "Feature", geometry: bus.geometry, properties: { line: normalizeBusLine(bus.properties.line), main: Boolean(route) || near.has(bus) } }))),
+    focus: parts ? parts.after : both.length ? both.flatMap(item => item.shape) : stop ? [stopPoint(stop), ...(origin ? [origin.point] : [])] : [],
+    focusKey: parts ? `${variant.id}:${stop[0]}` : both.length ? `line:${route!.line}` : `${stop?.[0] ?? ""}:${origin?.point ?? ""}`,
   };
 }
 

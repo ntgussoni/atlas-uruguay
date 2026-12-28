@@ -24,8 +24,6 @@ import type {
   ParcelTarget,
 } from "@/lib/parcels";
 import type { BusStop } from "@/lib/transit";
-import type { BusMapData } from "@/lib/use-bus-finder";
-import BusMapLayer, { busStopAt, busStopLayer } from "./bus-map-layer";
 import {
   contextMarkerLayers,
   datasetSpriteUrl,
@@ -56,9 +54,6 @@ async function rasterizeMarker(
   return image;
 }
 type Props = {
-  busMap: BusMapData | null;
-  onBusStop: (id: string) => void;
-  onBusPoint: (point: [number, number]) => void;
   overlays: ContextPoints;
   geo: Neighborhoods;
   areas: Area[];
@@ -122,7 +117,6 @@ export default function GeoMap(props: Props) {
           }}
         >
           <NeighborhoodLayers {...props} />
-          {props.busMap && <BusMapLayer data={props.busMap} />}
           {props.parcelEnabled && props.parcels && (
             <ParcelLayer
               manifest={props.parcels}
@@ -152,15 +146,11 @@ function NeighborhoodLayers({
   onSelect,
   selectedStop,
   onStop,
-  onBusStop,
-  onBusPoint,
   outlines,
 }: Props) {
   const { map, mapLib, isLoaded } = useMap();
   const onSelectRef = useRef(onSelect);
   const onStopRef = useRef(onStop);
-  const onBusStopRef = useRef(onBusStop);
-  const onBusPointRef = useRef(onBusPoint);
   const [hover, setHover] = useState<string | null>(null);
   const [contextHover, setContextHover] = useState<{
     title: string;
@@ -170,9 +160,7 @@ function NeighborhoodLayers({
   useEffect(() => {
     onSelectRef.current = onSelect;
     onStopRef.current = onStop;
-    onBusStopRef.current = onBusStop;
-    onBusPointRef.current = onBusPoint;
-  }, [onSelect, onStop, onBusStop, onBusPoint]);
+  }, [onSelect, onStop]);
 
   useEffect(() => {
     if (!map || !isLoaded) return;
@@ -289,14 +277,6 @@ function NeighborhoodLayers({
     const click = (
       event: Parameters<Parameters<typeof map.on<"click">>[1]>[0],
     ) => {
-      if (map.getLayer(busStopLayer)) {
-        const stop = busStopAt(map, event.point);
-        setContextHover(null);
-        setHover(null);
-        if (stop) onBusStopRef.current(stop.id);
-        else onBusPointRef.current([event.lngLat.lng, event.lngLat.lat]);
-        return;
-      }
       const context = map.queryRenderedFeatures(event.point, {
         layers: contextMarkerLayers,
       })[0];
@@ -328,13 +308,6 @@ function NeighborhoodLayers({
     const move = (
       event: Parameters<Parameters<typeof map.on<"mousemove">>[1]>[0],
     ) => {
-      if (map.getLayer(busStopLayer)) {
-        const stop = busStopAt(map, event.point);
-        setContextHover(stop ? { title: stop.name, detail: `Líneas ${stop.lines}` } : null);
-        setHover(null);
-        map.getCanvas().style.cursor = "pointer";
-        return;
-      }
       const context = map.queryRenderedFeatures(event.point, {
         layers: contextMarkerLayers,
       })[0];

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, BusFront, ChevronDown, Expand, Search } from "lucide-react";
 import { busesPath, clock, daysOf, destinations, sharedPlaces, suburbanLines, type BusNetwork, type Destination, type Service } from "@/lib/buses";
@@ -18,9 +17,9 @@ const refOf = (key: string): AreaRef => { const [division, id] = key.split(".");
 const date = (value: string) => value.split("-").reverse().join("/");
 const few = 8;
 
-type Props = { data: National; chain: AreaRef[]; onArea: (area: AreaRef) => void; onDepartment: (id: string) => void; onLinks: (links: MapLinks) => void; onGraph?: () => void };
+type Props = { data: National; chain: AreaRef[]; onArea: (area: AreaRef) => void; onDepartment: (id: string) => void; onLinks: (links: MapLinks) => void; onLine: (line: string) => void; onGraph?: () => void };
 
-export default function Connections({ data, chain, onArea, onDepartment, onLinks, onGraph }: Props) {
+export default function Connections({ data, chain, onArea, onDepartment, onLinks, onLine, onGraph }: Props) {
   const buses = useFile<BusNetwork>(busesPath);
   const department = chain.at(-1);
   // A police precinct has no bus stops of its own in the sources, so its department answers.
@@ -83,7 +82,7 @@ export default function Connections({ data, chain, onArea, onDepartment, onLinks
     <List key={`city-${query}`} title={`Líneas de Montevideo en ${name}`} note={<p>Líneas del STM con al menos una parada en el barrio.</p>}
       rows={urban.map((route) => <Way key={route.id} code={route.id} title={route.name ?? `Línea ${route.id}`} onToggle={toggle(`stm-${route.id}`, stopsOf(Object.keys(route.stops).map((id) => `barrio.${id}`)))}>
         <p>Para en {Object.keys(route.stops).map((id) => placeName(`barrio.${id}`)).toSorted((a, b) => a.localeCompare(b, "es")).join(", ")}.</p>
-        <Link className={styles.textButton} href={`/montevideo?linea=${encodeURIComponent(route.id)}`}>Ver el recorrido y los ómnibus en vivo <ArrowRight size={14} /></Link>
+        <button className={styles.textButton} onClick={() => onLine(route.id)}>Ver el recorrido y los ómnibus en vivo <ArrowRight size={14} /></button>
       </Way>)} />
 
     <List key={`places-${query}`} title="A dónde llegás sin trasbordo" rows={places.map(({ lugar, lineas }) => <Way key={lugar} title={placeName(lugar)} detail={lineas.length === 1 ? `Línea ${lineas[0]}` : `${lineas.length} líneas`} onToggle={toggle(lugar, [refOf(lugar)])}>

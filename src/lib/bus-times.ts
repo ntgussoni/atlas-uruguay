@@ -126,8 +126,16 @@ export function splitRoute(shape: Point[], point: Point): { before: Point[]; aft
   return { before: [...shape.slice(0, segment + 1), point], after: [point, ...shape.slice(segment + 1)] };
 }
 
+/** The usual route of each direction of a line. */
+export const mainVariants = (record?: BusLineTimes) => !record ? [] : [...new Set(record.variants.map(variant => variant.direction))].map(direction =>
+  record.variants.filter(variant => variant.direction === direction).sort((a, b) => b.trips.length - a.trips.length)[0]);
+
 const destinationKey = (value: string) => normalizeName(value).replace(/ Y /g, " ");
 const APPROACHING = 3_000, OFF_ROUTE = 120;
+
+/** Whether a bus runs a line and, if given, towards a destination. */
+export const isOnLine = ({ properties }: LiveBus, line: string, destination?: string) => normalizeBusLine(properties.line) === line
+  && (destination === undefined || destinationKey(properties.destination) === destinationKey(destination));
 
 /** Meters along the route to the closest bus that has not reached the stop yet. */
 export function approachingBus(group: DepartureGroup, stop: BusStopRow, buses: LiveBus[]): { bus: LiveBus; meters: number } | undefined {
@@ -135,7 +143,7 @@ export function approachingBus(group: DepartureGroup, stop: BusStopRow, buses: L
   const target = alongRoute(shape, stopPoint(stop)).along;
   let closest: { bus: LiveBus; meters: number } | undefined;
   for (const bus of buses) {
-    if (normalizeBusLine(bus.properties.line) !== group.line || destinationKey(bus.properties.destination) !== destinationKey(group.destination)) continue;
+    if (!isOnLine(bus, group.line, group.destination)) continue;
     const { along, away } = alongRoute(shape, bus.geometry.coordinates as Point);
     const meters = target - along;
     if (away <= OFF_ROUTE && meters > 0 && meters <= APPROACHING && (!closest || meters < closest.meters)) closest = { bus, meters };

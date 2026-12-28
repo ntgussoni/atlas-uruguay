@@ -3,21 +3,22 @@ import { areaOf, detailOf, divisions, type AreaRef, type Division, type National
 
 /** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
 export type Topic = { id: string; grupo: string; etiqueta: string; detalle: string } &
-  ({ indicador: NationalIndicator; mvd?: never } | { mvd: HeatKey | "accion"; indicador?: never });
+  ({ indicador: NationalIndicator; mvd?: never } | { mvd: CityTopic; indicador?: never });
+export type CityTopic = HeatKey | "accion" | "omnibus";
 
-const montevideo: Record<string, (HeatKey | "accion")[]> = {
+const montevideo: Record<string, CityTopic[]> = {
   Seguridad: ["delitos", "arrebatos", "rapinas-peatones", "rapinas-motociclistas", "homicidios", "microzonas"],
   "Cerca de casa": ["caminata", "servicios", "brechas", "inversion", "salud", "educacion", "caif", "espacios", "reciclaje"],
   Población: ["poblacion", "cambio"],
   Catastro: ["suelo"],
   Ciudad: ["reclamos", "tendencias", "accion", "alumbrado", "alumbrado-100m", "veredas", "recoleccion"],
-  "Transporte y tránsito": ["frecuencia", "nocturno", "lineas", "paradas", "transporte", "siniestros", "multas", "fallecidos"],
+  "Transporte y tránsito": ["omnibus", "frecuencia", "nocturno", "lineas", "paradas", "transporte", "siniestros", "multas", "fallecidos"],
 };
 export const topicGroups = ["Seguridad", "Cerca de casa", "Catastro", "Población", "Hogares y agua", "Ciudad", "Transporte y tránsito", "Lugares"];
 export const mvdId = (key: string) => `mvd-${key}`;
 export const actionLabel = "Reclamos que se repiten";
 /** The same place names in the list and in the messages. */
-export const mvdLabel = (key: HeatKey | "accion") => key === "accion" ? actionLabel : heatLabels[key];
+export const mvdLabel = (key: CityTopic) => key === "accion" ? actionLabel : key === "omnibus" ? "Próximos ómnibus" : heatLabels[key];
 
 export function topics(data: National): Topic[] {
   // The summary of its group goes before the services that it adds up.
@@ -79,9 +80,25 @@ export function around(data: National, { area, lugar }: Pick<Place, "area" | "lu
   return [...(area ? [area] : []), ...parents, ...(lugar ? [{ division: "departamento" as const, id: lugar }] : [])];
 }
 
-/** Links to the first map of Montevideo, with its layers, bus stops and live buses. They keep working in their own page. */
-const cityOnly = ["layers", "overlays", "parada", "omnibus", "gtfs", "buses", "cargadores", "padrones", "status", "destino"];
-export const isCityLink = (params: Record<string, string>) => cityOnly.some((key) => key in params) || (!!params.linea && !params.ver);
+/** What the bus map keeps in the address. `recorrido` is the chosen line and `vivo` shows every bus. */
+export type BusFilters = { parada?: string; recorrido?: string; destino?: string; vivo?: string };
+export const busesUrl = (filters: BusFilters = {}) => `/?${new URLSearchParams({ mapa: mvdId("omnibus"), lugar: "MO", ...filters })}`;
+
+/** The point layers of the first map of Montevideo, and the subject that has them now. */
+const earlierLayers: Record<string, string> = {
+  "bus-stops": "mvd-omnibus", containers: "mvd-recoleccion", collection: "mvd-recoleccion", recycling: "lugares-reciclaje", "public-spaces": "lugares-espacios-publicos",
+  "health-centers": "lugares-salud-asse", schools: "lugares-escuelas", "high-schools": "lugares-liceos", utu: "lugares-utu", "teacher-training": "lugares-formacion-docente",
+  caif: "lugares-caif", "fire-stations": "lugares-bomberos", "police-stations": "lugares-comisarias", "domestic-violence-units": "lugares-violencia-domestica-unidades",
+  "ev-chargers": "lugares-cargadores",
+};
+/** Nothing for the layers that no subject shows, such as the rain stations. */
+export const layerTopic = (layer: string): string | undefined => earlierLayers[layer];
+
+/** Bus links of the first map. It also wrote its colored layers in the ones of a stop, where they say nothing. */
+const isBusLink = (params: Record<string, string>) => !params.mapa && (params.omnibus === "1" || params.gtfs === "1" || !!params.parada
+  || (!params.layers && (params.buses === "1" || (!!params.linea && !params.ver && !params.ampliar))));
+/** Links to the combined layers of the first map of Montevideo. They keep working in their own page. */
+export const isCityLink = (params: Record<string, string>) => !params.mapa && !isBusLink(params) && ["layers", "padrones", "status"].some((key) => key in params);
 
 /** Turns the links of the earlier pages into a view of the single map. */
 export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pais", params: Record<string, string>): Record<string, string> {
@@ -95,8 +112,15 @@ export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pai
     const { indicador, zona, division, ...rest } = params;
     return { ...rest, ...(indicador && { mapa: indicador }), ...(division === "seccional" && { division }), ...(zona && (zona.includes("-") ? { area: `seccional.${zona}` } : { lugar: zona })) };
   }
-  if (/^\d+$/.test(params.area ?? "")) return { mapa: "hurtos", lugar: "MO", area: `barrio.${params.area}` };
-  return params;
+  const area = /^\d+$/.test(params.area ?? "") && { lugar: "MO", area: `barrio.${params.area}` };
+  if (isBusLink(params)) {
+    const { parada, linea, destino, buses } = params;
+    return { mapa: mvdId("omnibus"), lugar: "MO", ...area, ...(parada && { parada }), ...(linea && { recorrido: linea }), ...(linea && destino && { destino }), ...(buses === "1" && { vivo: "1" }) };
+  }
+  if (params.mapa) return params;
+  const layer = params.cargadores === "todos" ? "ev-chargers" : (params.overlays ?? "").split(",").find(layerTopic);
+  if (layer) return { mapa: layerTopic(layer)!, lugar: "MO", ...area };
+  return area ? { mapa: "hurtos", ...area } : params;
 }
 
 type Ring = number[][];

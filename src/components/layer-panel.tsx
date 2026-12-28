@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  ArrowRight,
   ChevronRight,
   Download,
   Plus,
@@ -34,7 +35,6 @@ type Props = {
   busLine: string;
   liveEnabled: boolean;
   liveStatus: string;
-  busesEnabled: boolean;
   onLive: () => void;
   onBuses: () => void;
   status: "all" | "open";
@@ -253,10 +253,8 @@ export default function LayerPanel(props: Props) {
             detail="Posiciones GPS · actualización cada 30 segundos"
             checked={props.liveEnabled} onClick={props.onLive} />
           {props.liveEnabled && <p className="panel-intro" role="status">{props.liveStatus}</p>}
-          <Toggle label="Próximos ómnibus" icon="route" color="#087f8c"
-            detail="Qué pasa por cada parada y a qué hora"
-            checked={props.busesEnabled} onClick={props.onBuses} />
-          {props.liveEnabled && !props.busesEnabled && (
+          <button className="explorer-link" onClick={props.onBuses}>Próximos ómnibus por parada <ArrowRight size={14} /></button>
+          {props.liveEnabled && (
             <label className="panel-bus-filter">
               <span>Filtrar transporte por línea</span>
               <select value={props.busLine} onChange={(event) => props.onBusLine(event.target.value)}>
@@ -287,7 +285,7 @@ export default function LayerPanel(props: Props) {
                   <a href="https://www.ute.com.uy/ute-mueve" target="_blank" rel="noreferrer">UTE Mueve</a>.
                 </p>
               )}
-              {overlay.id === busStopsOverlayId && !props.liveEnabled && !props.busesEnabled &&
+              {overlay.id === busStopsOverlayId && !props.liveEnabled &&
                 overlayIds.includes(overlay.id) && (
                   <label className="panel-bus-filter">
                     <span>Filtrar paradas por línea</span>

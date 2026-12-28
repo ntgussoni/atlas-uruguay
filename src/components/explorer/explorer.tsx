@@ -20,6 +20,7 @@ import { areaOf, divisionNames, divisionsAt, measures, nationalPath, nationalVie
 import { boundsOf, contains, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
 import { siteDescription, siteName } from "@/lib/site";
 import ActionTopic from "./action-topic";
+import BusTopic from "./bus-topic";
 import type { MapLinks } from "./connections";
 import { formatter, whole } from "./format";
 import Info from "./info";
@@ -140,6 +141,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   const [links, setLinks] = useState<MapLinks>(null);
   const [hover, setHover] = useState<Hover>(null);
   const [heatSelected, setHeatSelected] = useState(false);
+  const [stop, setStop] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [parcel, setParcel] = useState<{ ref: ParcelRef; datos: Parcel } | null>(null);
   const [pending, setPending] = useState<{ ref: ParcelRef; punto: [number, number] } | null>(null);
@@ -248,7 +250,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   const onMove = (next: number, at: [number, number], byHand: boolean) => {
     setZoom(next);
     center.current = at;
-    if (!byHand) return;
+    // A bus route can leave the department, and following it does not close it.
+    if (!byHand || topic.mvd === "omnibus") return;
     // Zooming out shows the country again. Zooming in puts in focus the department at the center.
     const whole = map.current?.cameraForBounds(country, { padding: padding() })?.zoom ?? 6;
     if (next < whole + 0.35) { if (place.lugar && !topic.mvd) update({ ...clear, lugar: null }); return; }
@@ -264,6 +267,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   const onClick = (event: MapMouseEvent) => {
     const target = event.target, at: [number, number] = [event.lngLat.lng, event.lngLat.lat];
     const hits = (ids: string[]) => target.queryRenderedFeatures(event.point, { layers: ids.filter((id) => target.getLayer(id)) });
+    if (topic.mvd === "omnibus") return;
     if (topic.mvd) {
       const barrio = barrios.data?.features.find((feature) => contains(feature.geometry, at));
       if (barrio) setPlace((state) => ({ ...state, lugar: "MO", area: { division: "barrio", id: barrio.properties.id }, padron: null }));
@@ -382,7 +386,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         <button onClick={share}>{copied ? <Check size={16} /> : <Share2 size={16} />}<span>{copied ? "Copiado" : "Compartir"}</span></button>
       </nav>
     </header>
-    <main className={styles.workspace}>
+    <main className={styles.workspace} data-stop={!!stop}>
       <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.filter((name) => name in groups).map((name) => {
         const Icon = groupIcons[name];
         return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
@@ -397,7 +401,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
           <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
             {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
-            <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button></header>
+            {topic.mvd !== "omnibus" && <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button>}</header>
           {view && <><p>{view.unidad[0].toUpperCase() + view.unidad.slice(1)}</p><Legend view={view} />
             <div className={styles.filters}>
               {options.length > 1 && <label>Dividir por<select value={division} onChange={(event) => filter({ division: event.target.value })}>
@@ -424,7 +428,10 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
                     if (pending) { setParcel({ ref: pending.ref, datos }); update({ area: map.current && areaAt(map.current, map.current.project(pending.punto)) }); }
                     setPending(null);
                   }} />}
-                {topic.mvd && !lost && slots && (topic.mvd === "accion"
+                {topic.mvd && !lost && slots && (topic.mvd === "omnibus"
+                  ? <BusTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} padding={padding} onUrl={onUrl} onStop={setStop} onHover={setHover}
+                    center={place.area ? areaOf(data, place.area)?.centro : undefined} />
+                  : topic.mvd === "accion"
                   ? <ActionTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onSelected={setHeatSelected} />
                   : <HeatTopic key={`${topic.mvd}-${heatStart.key}`} mapa={topic.mvd} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onOpen={onOpen} onSelected={setHeatSelected} />)}
                 <MapEvents onClick={onClick} onMove={onMove} />
@@ -445,7 +452,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         </section>
       </div>
       <PlaceCard shown={panel} data={data} place={place} topic={topic} view={view} manifest={manifest} parcel={parcel && place.padron && parcel.ref.padron === place.padron.padron && parcel.ref.loc === place.padron.loc ? parcel.datos : null}
-        heatSlot={slot.card} heatSelected={heatSelected} onTab={(ver: Tab) => update({ ver })} onTopic={choose} onArea={toArea} onDepartment={toDepartment} onLinks={setLinks}
+        heatSlot={slot.card} heatSelected={heatSelected} stop={stop} onLine={(recorrido) => onOpen("omnibus", { recorrido })} onTab={(ver: Tab) => update({ ver })} onTopic={choose} onArea={toArea} onDepartment={toDepartment} onLinks={setLinks}
         onClear={() => { update(place.padron ? { padron: null } : { area: null }); setPending(null); }}
         onExpand={(ver) => update({ ver, ampliar: true, barrio: place.area?.division === "barrio" ? place.area.id : undefined, tema: undefined, linea: undefined })} />
       {place.ampliar && <section className={styles.expanded} aria-label={place.ver === "datos" ? "Hechos de Montevideo" : "Grafo de Montevideo"}>

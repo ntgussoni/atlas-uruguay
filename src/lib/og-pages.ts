@@ -6,7 +6,7 @@ export const ogPages = {
   accion: { eyebrow: "Atlas Acción", title: "Dónde falta algo en Uruguay", subtitle: "Escuelas, liceos y salud que quedan lejos, y cañerías que se rompen todos los meses.", division: "departamento" },
   fuentes: { eyebrow: "Fuentes y MCP", title: "De dónde sale cada dato", subtitle: "Fuentes oficiales, descargas y una conexión para consultarlas con IA.", division: "departamento" },
   barrios: { eyebrow: "Montevideo", title: "Tu barrio, en datos", subtitle: "Seguridad, servicios, transporte y población de los 62 barrios, mes a mes.", division: "barrio" },
-  montevideo: { eyebrow: "Montevideo", title: "Ómnibus en vivo y mapas a medida", subtitle: "Próximos ómnibus por parada, reclamos y denuncias por barrio.", division: "barrio" },
+  montevideo: { eyebrow: "Montevideo", title: "Mapas a medida", subtitle: "Reclamos, denuncias y tus propios datos, combinados por barrio.", division: "barrio" },
 } satisfies Record<string, { eyebrow: string; title: string; subtitle: string; division: CardMap["division"] }>;
 export type OgPage = keyof typeof ogPages;
 export const pageCard = (page: OgPage) => ({ url: `/og/paginas/${page}`, alt: `${ogPages[page].title}, en Atlas Uruguay` });

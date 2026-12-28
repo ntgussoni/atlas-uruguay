@@ -57,8 +57,7 @@ import { censusSources } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
 import { busStopsOverlayId, hasBusLine, isBusStop, livePositionStatus, normalizeBusLine, transitApiDocs } from "@/lib/transit";
 import { useLiveBuses } from "@/lib/use-transit";
-import { approachingBuses, busMapData, useBusFinder } from "@/lib/use-bus-finder";
-import BusFinder from "./bus-finder";
+import { busesUrl } from "@/lib/explorar";
 import type {
   ParcelManifest,
   ParcelSelection,
@@ -87,9 +86,8 @@ function saveJSON(value: unknown, name: string) {
 }
 
 export default function Atlas() {
-  const finder = useBusFinder();
   const [liveEnabled, setLiveEnabled] = useState(false);
-  const { live, liveError } = useLiveBuses(liveEnabled || (finder.enabled && Boolean(finder.stopId)));
+  const { live, liveError } = useLiveBuses(liveEnabled);
   const [dataset, setDataset] = useState<Dataset | null>(null);
   const [geo, setGeo] = useState<Neighborhoods | null>(null);
   const [settings, setSettings] = useState<Settings>({});
@@ -191,13 +189,7 @@ export default function Atlas() {
         }
         const line = params.get("linea");
         const validStop = stop && /^\d{1,8}$/.test(stop) ? stop : null;
-        // `gtfs` opened the previous explorer. Its links keep working.
-        const busesOpen = params.get("omnibus") === "1" || params.get("gtfs") === "1";
-        if (busesOpen) {
-          finder.setEnabled(true);
-          if (validStop) finder.chooseStop(validStop);
-          if (line && line.length <= 16) finder.chooseLine(line, params.get("destino"));
-        } else if (
+        if (
           validStop &&
           data.overlays?.some((item) => item.id === busStopsOverlayId)
         ) {
@@ -211,7 +203,7 @@ export default function Atlas() {
         }
         setOverlayIds(overlays);
         setLiveEnabled(params.get("buses") === "1");
-        if (!busesOpen && line && line.length <= 16)
+        if (line && line.length <= 16)
           setBusLine(normalizeBusLine(line));
         setParcelEnabled(params.get("padrones") === "1");
         setStatus(params.get("status") === "open" ? "open" : "all");
@@ -240,16 +232,9 @@ export default function Atlas() {
     );
     if (selected) params.set("area", selected);
     if (overlayIds.length) params.set("overlays", overlayIds.join(","));
-    if (stopId && !finder.enabled) params.set("parada", stopId);
+    if (stopId) params.set("parada", stopId);
     if (liveEnabled) params.set("buses", "1");
-    if (finder.enabled) {
-      params.set("omnibus", "1");
-      if (finder.stopId) params.set("parada", finder.stopId);
-      if (finder.route) {
-        params.set("linea", finder.route.line);
-        if (finder.route.destination) params.set("destino", finder.route.destination);
-      }
-    } else if (busLine && (overlayIds.includes(busStopsOverlayId) || liveEnabled))
+    if (busLine && (overlayIds.includes(busStopsOverlayId) || liveEnabled))
       params.set("linea", busLine);
     if (parcelEnabled) params.set("padrones", "1");
     window.history.replaceState(null, "", `?${params}`);
@@ -265,7 +250,6 @@ export default function Atlas() {
     busLine,
     parcelEnabled,
     liveEnabled,
-    finder.enabled, finder.stopId, finder.route,
   ]);
 
   useEffect(() => {
@@ -347,19 +331,16 @@ export default function Atlas() {
     [busStops, busLine, live],
   );
   const activeBusLine = normalizeBusLine(busLine);
-  const approaching = useMemo(() => approachingBuses(finder, live), [finder.stop, finder.groups, live]);
-  const busMap = useMemo(() => finder.enabled ? busMapData(finder, approaching) : null,
-    [finder.enabled, finder.index, finder.stop, finder.origin, finder.group, approaching]);
-  const visibleLive = useMemo(() => !live || !liveEnabled || finder.enabled ? []
-    : live.features.filter(bus => !activeBusLine || hasBusLine([bus.properties.line], activeBusLine)), [live, liveEnabled, finder.enabled, activeBusLine]);
+  const visibleLive = useMemo(() => !live || !liveEnabled ? []
+    : live.features.filter(bus => !activeBusLine || hasBusLine([bus.properties.line], activeBusLine)), [live, liveEnabled, activeBusLine]);
   const liveStatus = live ? livePositionStatus(live, activeBusLine) : liveError || "Consultando posiciones…";
   const visibleOverlays = useMemo(
     () => {
       const points = overlayData.features.filter(point => !isBusStop(point) ||
-        (busStopsEnabled && !finder.enabled && (!activeBusLine || hasBusLine(point.properties.lines, activeBusLine))));
+        (busStopsEnabled && (!activeBusLine || hasBusLine(point.properties.lines, activeBusLine))));
       return { ...overlayData, features: [...points, ...visibleLive] };
     },
-    [activeBusLine, busStopsEnabled, overlayData, finder.enabled, visibleLive],
+    [activeBusLine, busStopsEnabled, overlayData, visibleLive],
   );
   const visibleStops = useMemo(
     () => visibleOverlays.features.filter(isBusStop),
@@ -431,19 +412,9 @@ export default function Atlas() {
     if (line && selectedStop && !hasBusLine(selectedStop.properties.lines, line))
       setStopId(null);
   }
-  function openBuses(stop?: string, line?: string) {
-    finder.setEnabled(true);
-    if (stop) finder.chooseStop(stop);
-    if (line) finder.chooseLine(line);
-    setStopId(null);
-    setSelected(null);
-    setSelectedParcel(null);
-    setSidebar(false);
-  }
-  function toggleBuses() {
-    if (finder.enabled) finder.setEnabled(false);
-    else openBuses();
-  }
+  /** Next buses are part of the map of the whole country. */
+  const openBuses = (parada?: string, recorrido?: string) =>
+    window.location.assign(busesUrl({ ...(parada && { parada }), ...(recorrido && { recorrido }) }));
   function findParcel(target: ParcelTarget) {
     setParcelEnabled(true);
     setParcelTarget(target);
@@ -515,7 +486,6 @@ export default function Atlas() {
           line: activeBusLine || null,
           liveEnabled,
           liveSnapshot: liveEnabled ? live : undefined,
-          buses: finder.enabled ? { stop: finder.stop, route: finder.route, scheduleDate: finder.index?.date } : undefined,
         },
         periods,
         settings,
@@ -637,16 +607,13 @@ export default function Atlas() {
           )}
         </main>
       ) : (
-        <main className="map-workspace" data-transit={finder.enabled} data-bus-stop={finder.enabled && Boolean(finder.stopId || finder.route)}>
+        <main className="map-workspace">
           <h1 className="sr-only">Explorá los datos abiertos de Montevideo</h1>
           <GeoMap
-            busMap={busMap}
-            onBusStop={(id) => finder.chooseStop(id)}
-            onBusPoint={(point) => { if (!finder.choosePlace(point, "del punto elegido")) setToast("No hay paradas urbanas a menos de 2 km de ese punto."); }}
             overlays={visibleOverlays}
             geo={geo}
             areas={areas}
-            colorReports={activeLayers.length > 0 && !finder.enabled}
+            colorReports={activeLayers.length > 0}
             singleLayer={singleLayer}
             selected={selected}
             onSelect={chooseArea}
@@ -669,13 +636,13 @@ export default function Atlas() {
               <span>
                 {activeLayers.length +
                   overlayIds.length +
-                  Number(liveEnabled) + Number(finder.enabled) +
+                  Number(liveEnabled) +
                   Number(parcelEnabled)}
               </span>
             </button>
-            <button className="stm-launcher" aria-pressed={finder.enabled} onClick={toggleBuses}><BusFront size={17} /> Ómnibus</button>
-            {!finder.enabled && <Link className="stm-launcher" href="/"><MapIcon size={17} /> Todo el país</Link>}
-            {!finder.enabled && <span className="view-caption">
+            <button className="stm-launcher" onClick={() => openBuses()}><BusFront size={17} /> Ómnibus</button>
+            <Link className="stm-launcher" href="/"><MapIcon size={17} /> Todo el país</Link>
+            <span className="view-caption">
               <DatasetIcon
                 name={
                   busStopsEnabled || liveEnabled
@@ -698,10 +665,9 @@ export default function Atlas() {
                       ? `${activeLayers.length} capas combinadas`
                       : "Explorá el mapa"}
               </span>
-            </span>}
+            </span>
           </div>
-          {finder.enabled && <BusFinder finder={finder} approaching={approaching} liveMissing={!live && Boolean(liveError)} onClose={toggleBuses} />}
-          {liveEnabled && !finder.enabled && <div className="transit-live-status" role="status">{liveStatus}</div>}
+          {liveEnabled && <div className="transit-live-status" role="status">{liveStatus}</div>}
           {selectedStop && (
             <section
               className="selection-card transit-card"
@@ -765,7 +731,6 @@ export default function Atlas() {
           {activeLayers.length === 0 &&
             !parcelEnabled &&
             !liveEnabled &&
-            !finder.enabled &&
             !overlayIds.length && (
               <div className="map-welcome">
                 <Layers3 size={24} />
@@ -1029,9 +994,8 @@ export default function Atlas() {
               busLine={activeBusLine}
               liveEnabled={liveEnabled}
               liveStatus={liveStatus}
-              busesEnabled={finder.enabled}
               onLive={() => setLiveEnabled(!liveEnabled)}
-              onBuses={toggleBuses}
+              onBuses={() => openBuses()}
               status={status}
               outlines={outlines}
               parcels={parcels}

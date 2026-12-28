@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDownToLine, ArrowRight, BusFront, ChevronLeft, ChevronRight, MapPin, Network } from "lucide-react";
 import { formatCount } from "@/lib/data";
+import { busesUrl } from "@/lib/explorar";
 import { compareNames, routesAt, type AtlasGraph } from "@/lib/explorer";
 import styles from "./graph-explorer.module.css";
 
@@ -68,7 +69,8 @@ function Graph({ graph, initial, onChange }: { graph: AtlasGraph; initial: Cente
 
   const visible = branches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   const selected = visible.find((branch) => branch.id === active) ?? visible.find((branch) => branch.kind === "stops") ?? visible[0];
-  const mapHref = inArea ? `/?area=${center.id}` : `/?linea=${encodeURIComponent(center.id)}&overlays=bus-stops`;
+  // The graph opens over the map, which only reads the address when the page loads.
+  const mapHref = inArea ? `/?area=${center.id}` : busesUrl({ recorrido: center.id });
 
   function choose(kind: Center["kind"], id: string) {
     setCenter({ kind, id });
@@ -150,14 +152,14 @@ function Graph({ graph, initial, onChange }: { graph: AtlasGraph; initial: Cente
                 {selected.stops && (
                   <div className={styles.routes}>
                     <h3>Paradas vinculadas</h3>
-                    <ul>{selected.stops.map((stop) => <li key={stop}><Link href={`/?parada=${encodeURIComponent(stop)}&overlays=bus-stops`}>{stop}</Link></li>)}</ul>
+                    <ul>{selected.stops.map((stop) => <li key={stop}><a href={busesUrl({ parada: stop })}>{stop}</a></li>)}</ul>
                     <button className="explorer-link" type="button" onClick={() => choose("area", selected.id)}>Explorar barrio <ArrowRight size={15} /></button>
                   </div>
                 )}
 
                 <div className={styles.evidence}>
                   <Link className="explorer-link" href={`/fuentes#${selected.source}`}>Ver fuente <ArrowRight size={15} /></Link>
-                  <Link className="explorer-link" href={mapHref}>Ver en el mapa <ArrowRight size={15} /></Link>
+                  <a className="explorer-link" href={mapHref}>Ver en el mapa <ArrowRight size={15} /></a>
                   <Link className="explorer-link" href={`/barrios/${inArea ? center.id : selected.id}`}>Ver ficha del barrio <ArrowRight size={15} /></Link>
                 </div>
               </aside>
