@@ -22,6 +22,6 @@ options:
 checks:
   features: {min_rows: 850, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
   products: {min_rows: 350, unique: [product_id]}
-  monthly: {min_rows: 500000, order: 'product_id, store_id, month', description: Mean, lowest and highest price by month.}
+  monthly: {min_rows: 500000, order: 'product_id, store_id, month', description: 'Mean, lowest and highest price by month.'}
   indicators: {min_rows: 250, unique: [indicator]}
   observations: {min_rows: 20000, period: period}
