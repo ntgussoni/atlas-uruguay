@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import duckdb
+import numpy
 import shapely
 
 from atlas_data import site
@@ -65,6 +66,25 @@ class Site(unittest.TestCase):
             for worse in (files(40, "2026-12"), files(100, "2026-06")):
                 with self.assertRaises(SourceError):
                     site.review(worse, folder)
+
+    def test_squares_count_each_parcel_once_and_stay_in_their_department(self):
+        # Four parcels at one place and one of them cut in two. A fifth, next to them, is in another department.
+        lon, lat = numpy.full(6, -56.0), numpy.full(6, -33.0)
+        value, year = numpy.array([10, 20, 30, 40, 40, 99.0]), numpy.array([1950, 1970, numpy.nan, numpy.nan, numpy.nan, 1999])
+        text = lambda *values: numpy.array(values, dtype=object)
+        owners = {"departamento": text("DU", "DU", "DU", "DU", "DU", "FD"), "seccional": text(*["DU-02", "DU-01", "DU-01", "DU-02", "DU-02", None]),
+                  "barrio": text(*[None] * 6), "localidad": text(*[None] * 6), "zona": text(*["DU-01-001"] * 5, None)}
+        grid, shapes = site.squares(lon, lat, value, year, numpy.array([1, 2, 3, 4, 4, 5]), owners)
+        self.assertEqual(len(grid["areas"]), 1)
+        square = grid["areas"][0]
+        self.assertEqual((square["id"][:3], square["padrones"], square["seccional"], square["zona"]), ("DU-", 4, "DU-01", "DU-01-001"))
+        self.assertNotIn("barrio", square)
+        self.assertEqual(grid["valores"]["valor-terreno"]["actual"], [25])
+        # Only two of them have a year.
+        self.assertEqual(grid["valores"]["anio-construccion"]["actual"], [None])
+        self.assertEqual([f["properties"]["id"] for f in shapes["DU"]["features"]], [square["id"]])
+        self.assertEqual(shapes["FD"]["features"], [])
+        self.assertTrue(shapely.geometry.shape(shapes["DU"]["features"][0]["geometry"]).contains(shapely.Point(-56, -33)))
 
     def test_hours_are_shown_only_where_nearly_every_report_has_one(self):
         db = self.database()

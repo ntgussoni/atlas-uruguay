@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { around, busesUrl, contains, fromEarlier, layerTopic, parsePlace, placeUrl, topics } from "./explorar";
+import { around, busesUrl, contains, currentPlace, fromEarlier, layerTopic, parsePlace, placeUrl, topics } from "./explorar";
 import { heatKeys } from "./heatmaps";
-import { withZones, type National, type NationalZones } from "./pais";
+import { hasSquares, withZones, type National, type NationalZones } from "./pais";
 
 const read = <T,>(path: string): T => JSON.parse(readFileSync("public/data/pais/" + path, "utf8"));
 const data = read<National>("mapa.json");
@@ -40,7 +40,16 @@ describe("explorer links", () => {
 it("lists every national indicator and every map of Montevideo once", () => {
   const ids = topics(data).map((topic) => topic.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 2);
+  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 2 - Number(hasSquares(data)));
+});
+
+it("opens the links of the land value of Montevideo in the national subject, once it has squares", () => {
+  const at = (cuadros: boolean) => ({ ...data, indicadores: data.indicadores.map((item) => ({ ...item, cuadros: cuadros && item.id === "valor-terreno" })) });
+  const place = parsePlace(fromEarlier("calor", { mapa: "suelo" }));
+  expect(currentPlace(at(true), place)).toMatchObject({ mapa: "valor-terreno", lugar: "MO", filtros: { division: "cuadro" } });
+  expect(topics(at(true)).some(({ id }) => id === "mvd-suelo")).toBe(false);
+  expect(currentPlace(at(false), place)).toEqual(place);
+  expect(topics(at(false)).some(({ id }) => id === "mvd-suelo")).toBe(true);
 });
 
 describe("links to buses and places of the first map", () => {

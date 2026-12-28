@@ -145,6 +145,14 @@ def add_site_tables(db, root, notes=()):
     add("pais-poblacion", "pais_valores", pandas.DataFrame(rows, columns=["indicador", "division", "lugar_id", "periodo", "valor"]),
         "Valores del mapa del país por lugar y período. Une con mapa_pais_lugares por division e id. 12m son los últimos 12 meses.")
 
+    # The first editions had no squares.
+    if (root / "pais/cuadros.json").exists():
+        grid = read("pais/cuadros.json")
+        price, year = (grid["valores"][ident]["actual"] for ident in ("valor-terreno", "anio-construccion"))
+        add("pais-cuadros", "pais_cuadros", [{"id": a["id"], "departamento": a["id"][:2], "lon": a["centro"][0], "lat": a["centro"][1], "padrones": a["padrones"], "valor_m2": value, "anio": built,
+                                              **{name: a.get(name) for name in ("seccional", "barrio", "localidad", "zona")}} for a, value, built in zip(grid["areas"], price, year)],
+            f"Mediana del valor catastral del terreno, en pesos por m², y del año de construcción en cuadrados de {grid['lado']} m con al menos {grid['minimo']} padrones urbanos. No incluye apartamentos ni terrenos rurales.")
+
     for note in notes:
         db.execute("INSERT INTO source_files VALUES ('mapa', ?, ?, ?, ?, ?, ?)", [note[k] for k in ("file", "url", "sha256", "bytes", "downloaded_at", "original")])
     return made

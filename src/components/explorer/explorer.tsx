@@ -15,9 +15,9 @@ import McpGuide from "@/components/mcp-guide";
 import Modal from "@/components/modal";
 import { findParcels, parcelsBase, type Parcel, type ParcelHit, type ParcelsManifest } from "@/lib/catastro";
 import { normalizeName } from "@/lib/data";
-import { areaOf, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath,
-  type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalView, type NationalZones } from "@/lib/pais";
-import { boundsOf, contains, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
+import { areaOf, divisionFor, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, squaresPath, withSquares, withZones, zonesPath,
+  type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalView, type NationalZones } from "@/lib/pais";
+import { boundsOf, contains, currentPlace, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
 import { siteDescription, siteName } from "@/lib/site";
 import ActionTopic from "./action-topic";
 import BusTopic from "./bus-topic";
@@ -119,11 +119,11 @@ export default function Explorer({ initial, first = false }: { initial: Record<s
 
 /** Drops from a link whatever the published data does not have. */
 function start(initial: Record<string, string>, data: National): Place {
-  const place = parsePlace(initial);
+  const place = currentPlace(data, parsePlace(initial));
   const known = topics(data).some((topic) => topic.id === place.mapa);
   const city = place.mapa.startsWith("mvd-");
   const lugar = data.areas.departamento.some((area) => area.id === place.lugar) ? place.lugar : city ? "MO" : null;
-  const area = place.area && lugar && (place.area.division === "zona" || areaOf(data, place.area)) ? place.area : null;
+  const area = place.area && lugar && (place.area.division === "zona" || place.area.division === "cuadro" || areaOf(data, place.area)) ? place.area : null;
   return { ...place, mapa: known ? place.mapa : "hurtos", lugar, area, padron: lugar ? place.padron : null,
     lugares: place.lugares.filter((id) => data.lugares.some((layer) => layer.id === id)) };
 }
@@ -160,15 +160,22 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   // In Montevideo a department has nothing finer for some topics. Then the map compares departments.
   const options = useMemo(() => indicator ? divisionsAt(indicator, place.lugar) : [], [indicator, place.lugar]);
   const wanted = place.filtros.division as Division | undefined;
-  const division: Division = wanted && options.includes(wanted) ? wanted : place.lugar ? options[0] ?? "departamento" : "departamento";
-  const needsZones = division === "zona" || place.area?.division === "zona";
+  const division: Division = wanted && options.includes(wanted) ? wanted : place.lugar ? divisionFor(options, zoom) : "departamento";
+  const needsSquares = division === "cuadro" || place.area?.division === "cuadro";
+  // A square takes from its census zone what the cadastre does not say.
+  const needsZones = division === "zona" || place.area?.division === "zona" || place.area?.division === "cuadro";
   const zones = useFile<NationalZones>(needsZones ? zonesPath : null);
-  const data = useMemo(() => zones.data ? withZones(national, zones.data) : national, [national, zones.data]);
+  const squares = useFile<NationalSquares>(needsSquares ? squaresPath : null);
+  const data = useMemo(() => {
+    const joined = zones.data ? withZones(national, zones.data) : national;
+    return squares.data ? withSquares(joined, squares.data) : joined;
+  }, [national, zones.data, squares.data]);
   const loaded = useFile<NationalShapes>(shapesPath(division, place.lugar));
   const areaShapes = useFile<NationalShapes>(place.area ? shapesPath(place.area.division, place.lugar) : null);
   const barrios = useFile<NationalShapes>(topic.mvd ? shapesPath("barrio") : null);
   const manifest = useFile<ParcelsManifest>(`${parcelsBase}/manifest.json`).data;
-  const waiting = division === "zona" && !zones.data;
+  const waiting = (division === "zona" && !zones.data) || (division === "cuadro" && !squares.data);
+  const unavailable = loaded.failed || (needsZones && zones.failed) || (needsSquares && squares.failed);
   const view = useMemo(() => {
     if (!indicator || waiting) return null;
     return nationalView(data, { indicador: indicator.id, division, departamento: place.lugar ?? undefined,
@@ -442,8 +449,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
           <div ref={slot.stage} className={styles.overlay} />
           {!list && <PlaceLayers data={national} shown={place.lugares} own={own} failed={visible.some((id) => files[id] === null)}
             onToggle={(id) => update({ lugares: place.lugares.includes(id) ? place.lugares.filter((item) => item !== id) : [...place.lugares, id] })} onCount={(id) => choose(`lugares-${id}`)} />}
-          {(loaded.failed || zones.failed) && <div className={styles.message} role="alert">No se pudieron cargar estos límites. <button onClick={() => location.reload()}>Reintentar</button></div>}
-          {indicator && !loaded.failed && !zones.failed && (!view || !loaded.data) && <div className={styles.message} role="status">Cargando {divisionNames[division].plural}…</div>}
+          {unavailable && <div className={styles.message} role="alert">No se pudieron cargar estos límites. <button onClick={() => location.reload()}>Reintentar</button></div>}
+          {indicator && !unavailable && (!view || !loaded.data) && <div className={styles.message} role="status">Cargando {divisionNames[division].plural}…</div>}
           {lost && <div className={styles.message} role="status"><b>{topic.etiqueta}</b> solo existe en Montevideo. No hay datos publicados con ese detalle para el resto del país.
             <button onClick={() => toDepartment("MO")}>Ir a Montevideo</button><button onClick={() => choose("hurtos")}>Ver otro tema en {lugarName}</button></div>}
           {hover && !list && !(scale && parcels && zoom >= parcelZoom) && <div className={styles.hover}><strong>{hover.title}</strong><span>{hover.detail}</span></div>}

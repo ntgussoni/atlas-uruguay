@@ -168,6 +168,7 @@ The home page is one map of the whole country. You choose what to look at (repor
 - The monthly refresh updates the parcels. An edition never changes, so nothing is uploaded when the cadastre is the same.
 - Rates divide by the residents of the 2023 census in every year. Areas with fewer than 500 residents have no rate.
 - Reports that the source does not place in a precinct count only for their department.
+- The cadastral land value and the year of construction also come in squares of 250 m, in EPSG:32721 like the Montevideo grid. `pais/cuadros.json` has the medians of each square with at least three parcels that have a land value, and `pais/cuadros-<department>.geojson` the outlines. The map shows them by itself from zoom 10, between the census zones and the parcels. Units of shared buildings and rural parcels are left out, so most of the countryside has no squares. The pipeline builds them with the rest of the national map, and `consultar_pais` returns them with `division: cuadro`. They replace the land value map of Montevideo in the list of topics. Its links open the squares, and `consultar_calor` still answers `suelo`.
 - The MCP serves the same values with `consultar_pais`, buses with `consultar_omnibus`, `/accion` with `consultar_accion_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
 
 ## Neighborhood profiles and comparison

@@ -147,6 +147,13 @@ def national_sources(root):
     add("zonas", "Zonas censales de todo el país", "Todo el país", "census-areas",
         "Población, minutos a pie y valor del terreno de cada segmento del Censo 2023. Los contornos están en un archivo por departamento, /data/pais/zonas-<departamento>.geojson.",
         "/data/pais/zonas.json", checked, checked, "consultar_pais · division zona")
+    # The land values come with the cadastre, so an edition can be missing them.
+    if any(item.get("cuadros") for item in data["indicadores"]):
+        grid, month = load(root, "pais/cuadros.json"), next(item["periodos"][0]["hasta"] for item in data["indicadores"] if item.get("cuadros"))
+        names.append("pais/cuadros.json")
+        add("cuadros", f"Valor del terreno y año de construcción cada {grid['lado']} m", "Todo el país", "cadastre",
+            f"Medianas de los padrones urbanos en propiedad común, en cuadrados de {grid['lado']} m con al menos {grid['minimo']} padrones. No es un precio de venta. Los contornos están en un archivo por departamento, /data/pais/cuadros-<departamento>.geojson.",
+            "/data/pais/cuadros.json", month, month, "consultar_pais · division cuadro")
     names.extend(("pais/fichas.json", "pais/omnibus.json", "pais/accion.json"))
     checked = official["crime-reports"]["revisado"][:10]
     add("horas", "Rapiñas y lesiones según la hora", "Todo el país", "crime-reports",

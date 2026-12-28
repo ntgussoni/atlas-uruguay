@@ -16,7 +16,7 @@ import { hitValues, localityName, parcelHits, parcelShard, type ParcelHit, type 
 import { busesPath, daysOf, destinations, suburbanLines, type BusNetwork } from "./buses";
 import { placeDivisions } from "./lugares";
 import { breaks, farFrom, needsPath, type Needs } from "./needs";
-import { areaOf, divisions, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath, type AreaRef, type National, type NationalZones } from "./pais";
+import { areaOf, divisions, hasSquares, measures, nationalPath, nationalView, periodName, shapesPath, squaresPath, withSquares, withZones, zonesPath, type AreaRef, type National, type NationalSquares, type NationalZones } from "./pais";
 import { absoluteUrl, siteUrl } from "./site";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { hasDatabase, limits as queryLimits, queryDatabase, QueryError } from "./database";
@@ -51,7 +51,7 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios, zonas censales o cuadrados de 250 m usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -281,13 +281,14 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("consultar_pais", {
-    description: "Datos de todo Uruguay por departamento, seccional policial, localidad, barrio de Montevideo o zona censal: denuncias, homicidios, población, hogares, minutos a pie hasta cada servicio, valor catastral del terreno, año de construcción y cantidad de lugares (escuelas, centros de salud, parques, supermercados y otros). Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. departamento deja solo las filas de ese departamento (RO o Rocha). zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
+    description: "Datos de todo Uruguay por departamento, seccional policial, localidad, barrio de Montevideo, zona censal o cuadro: denuncias, homicidios, población, hogares, minutos a pie hasta cada servicio, valor catastral del terreno, año de construcción y cantidad de lugares (escuelas, centros de salud, parques, supermercados y otros). Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. division cuadro son cuadrados de 250 m con el valor del terreno y el año de construcción de los padrones urbanos, cada uno con su centro y su cantidad de padrones. medida tasa divide por la población del Censo 2023; total devuelve el conteo. departamento deja solo las filas de ese departamento (RO o Rocha). zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
     annotations, inputSchema: { indicador: text.optional(), division: z.enum(divisions).optional(), medida: z.enum(measures).optional(),
       periodo: z.string().regex(/^(?:12m|actual|\d{4})$/).optional(), departamento: text.optional(), zona: text.optional(), ...page },
   }, async ({ indicador, division, medida, periodo, departamento, zona, offset, limite }) => {
     const base = await readPublicData<National>(nationalPath);
-    const data = division === "zona" || !indicador ? withZones(base, await readPublicData<NationalZones>(zonesPath)) : base;
-    const metadata = { archivo: nationalPath, actualizado: data.generatedAt, calidad: data.calidad };
+    let data = division === "zona" || !indicador ? withZones(base, await readPublicData<NationalZones>(zonesPath)) : base;
+    if (hasSquares(base) && (division === "cuadro" || !indicador)) data = withSquares(data, await readPublicData<NationalSquares>(squaresPath));
+    const metadata = { archivo: division === "cuadro" ? squaresPath : nationalPath, actualizado: data.generatedAt, calidad: data.calidad };
     if (!indicador) {
       if (division || medida || periodo || departamento || zona) return failure("Elegí un indicador para usar los demás filtros.");
       return result({ ...metadata, temas: data.temas, lugares: data.lugares, ...paginate(data.indicadores.map(({ valores, ...item }) =>
@@ -303,10 +304,12 @@ export function createAtlasMcp() {
     const { filas, ...view } = nationalView(data, { indicador, division, medida, periodo, departamento: place?.id });
     const records = zona ? filas.filter(({ id, nombre }) => id === zona.toUpperCase() || normalizeName(nombre) === normalizeName(zona)) : filas;
     if (zona && !records.length) return failure("Zona desconocida para esa división.");
+    // Nobody counted the residents of a square.
+    const rows = view.division === "cuadro" ? records.map(({ poblacion, ...row }) => row) : records;
     return result({ ...metadata, indicador: item.id, etiqueta: item.etiqueta, nota: item.nota, division: view.division, medida: view.medida, unidad: view.unidad,
       periodo: { ...view.periodo, nombre: periodName(view.periodo) }, periodos: item.periodos.map(({ id }) => id),
-      fuente: data.fuentes.find(({ id }) => id === item.fuente), geografia: view.division === "zona" ? "/data/pais/zonas-<departamento>.geojson" : shapesPath(view.division), departamento: view.departamento,
-      ...paginate(records, offset, limite) });
+      fuente: data.fuentes.find(({ id }) => id === item.fuente), geografia: view.division === "zona" || view.division === "cuadro" ? `/data/pais/${view.division}s-<departamento>.geojson` : shapesPath(view.division), departamento: view.departamento,
+      ...paginate<object>(rows, offset, limite) });
   });
 
   /** A department, town or neighborhood by its code or its name. A name shared by a department and a town means the department. */
@@ -496,7 +499,7 @@ export function createAtlasMcp() {
     if (fuente === "pais-horas") return result({ fuente: source, archivo: source.file, ...await readPublicData<object>(source.file) });
     if (fuente === "pais-omnibus") return failure("Usá consultar_omnibus para extraer servicios, horarios y líneas de este conjunto.");
     if (fuente === "pais-accion") return failure("Usá consultar_accion_pais para extraer los valores de este conjunto.");
-    if (source.file === nationalPath || source.file === zonesPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
+    if (source.file === nationalPath || source.file === zonesPath || source.file === squaresPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: { properties: { kind?: string } }[] }>(source.file);
       const kind = acceso && (acceso === "publico" ? "Público" : "Uso exclusivo para taxis");

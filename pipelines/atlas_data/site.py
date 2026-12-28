@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 import numpy
+import pandas
 import shapely
 from pyproj import Transformer
 
@@ -151,6 +152,9 @@ CLOSE, FAR_WALK = 15, 30
 MIN_BEFORE = 100
 # Fewer parcels than this do not describe an area.
 MIN_PARCELS = 10
+# Metres on each side. Most squares of a town have a few dozen parcels, so they need fewer.
+SQUARE = 250
+MIN_IN_SQUARE = 3
 
 # Places that do not serve residents, so a rate by population would say nothing.
 NO_RATE = {"siniestros-fatales", "paradas-interdepartamentales", "paradas-suburbanas", "areas-protegidas", "universidades-privadas", "universidades", "obras-publicas", "asentamientos", "inundaciones", "incendios", "vertederos", "patrimonio", "radares", "peajes"}
@@ -388,15 +392,50 @@ def walks(db, areas, people, inner, reachable, order, away):
     away.update(far)
 
 
-def land(db, areas, tables, order):
-    """Median cadastral land value and building year. Shared buildings are left out because each unit is valued apart."""
-    lon, lat, value, year = (numpy.array(c, float) for c in zip(*db.execute(f"""SELECT u.lon, u.lat, p.land_value / nullif(p.land_m2, 0), p.oldest_year
+def squares(lon, lat, value, year, parcel, owners):
+    """Medians in a grid of 250 m, for the parcels with a land value. `owners` has the area of every kind that holds each parcel.
+
+    `parcel` tells apart a parcel cut in several pieces, which counts once in a square. The grid is the one of `scripts/build-heatmaps.py`. A square on a border has a part for each department.
+    """
+    x, y = Transformer.from_crs(4326, 32721, always_xy=True).transform(lon, lat)
+    parcels = pandas.DataFrame({"department": owners["departamento"], "x": numpy.floor(x / SQUARE), "y": numpy.floor(y / SQUARE), "value": value, "year": year, "parcel": parcel,
+                                **{name: owners[name] for name in ("seccional", "barrio", "localidad", "zona")}})
+    parcels = parcels[parcels["department"].notna() & numpy.isfinite(parcels["value"])].astype({"x": int, "y": int}).drop_duplicates(["department", "x", "y", "parcel"])
+    groups = parcels.groupby(["department", "x", "y"], sort=True)
+    table = groups.agg(parcels=("value", "size"), value=("value", "median"), dated=("year", "count"), year=("year", "median"))
+    table = table[table["parcels"] >= MIN_IN_SQUARE]
+    # The area with most of its parcels. A tie takes the first code, so every run gives the same one.
+    for name in ("seccional", "barrio", "localidad", "zona"):
+        counts = parcels.dropna(subset=[name]).groupby(["department", "x", "y", name], sort=True).size().reset_index(name="n")
+        counts = counts.sort_values(["n", name], ascending=[False, True]).drop_duplicates(["department", "x", "y"])
+        table[name] = counts.set_index(["department", "x", "y"])[name]
+    table = table.reset_index()
+    back = Transformer.from_crs(32721, 4326, always_xy=True).transform
+    corners = [back((table["x"] + i).to_numpy() * SQUARE, (table["y"] + j).to_numpy() * SQUARE) for i, j in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0))]
+    middle_lon, middle_lat = back((table["x"].to_numpy() + 0.5) * SQUARE, (table["y"].to_numpy() + 0.5) * SQUARE)
+    rows, shapes = [], {department: [] for department in DEPARTMENTS}
+    for i, row in enumerate(table.itertuples(index=False)):
+        ident = f"{row.department}-{row.x}-{row.y}"
+        rows.append({"id": ident, "padrones": int(row.parcels), "centro": [round(float(middle_lon[i]), 4), round(float(middle_lat[i]), 4)],
+                     **{name: getattr(row, name) for name in ("seccional", "barrio", "localidad", "zona") if isinstance(getattr(row, name), str)}})
+        ring = [[round(float(c[0][i]), 5), round(float(c[1][i]), 5)] for c in corners]
+        shapes[row.department].append({"type": "Feature", "properties": {"id": ident}, "geometry": {"type": "Polygon", "coordinates": [ring]}})
+    return ({"lado": SQUARE, "minimo": MIN_IN_SQUARE, "areas": rows, "valores": {
+        "valor-terreno": {"actual": [round(v) for v in table["value"]]},
+        "anio-construccion": {"actual": [round(v) if n >= MIN_IN_SQUARE else None for v, n in zip(table["year"], table["dated"])]}}},
+        {department: {"type": "FeatureCollection", "features": features} for department, features in shapes.items()})
+
+
+def land(db, areas, tables, order, grid):
+    """Median cadastral land value and building year. Shared buildings are left out because each unit is valued apart. `grid` gets the same by square."""
+    lon, lat, value, year, parcel = (numpy.array(c, float) for c in zip(*db.execute(f"""SELECT u.lon, u.lat, p.land_value / nullif(p.land_m2, 0), p.oldest_year,
+            dense_rank() OVER (ORDER BY department, locality, parcel)
         FROM '{tables['urban']}' u JOIN cadastre_parcels p USING (department, locality, parcel)
         WHERE p.units = 1 AND p.land_value > 0 AND p.regime = 'CO' ORDER BY department, locality, parcel""").fetchall()))
     month = db.execute("SELECT max(period) FROM observations WHERE source = 'cadastre'").fetchone()[0]
-    values = {"valor": {}, "anio": {}}
+    values, owners = {"valor": {}, "anio": {}}, {}
     for name in AREAS:
-        owner = assign(lon, lat, numpy.array([a["shape"] for a in areas[name]]), order[name])
+        owner = owners[name] = assign(lon, lat, numpy.array([a["shape"] for a in areas[name]]), order[name])
         known = numpy.flatnonzero(owner != None)  # noqa: E711
         labels = owner[known].astype(str)
         ranks = numpy.argsort(labels, kind="stable")
@@ -410,6 +449,7 @@ def land(db, areas, tables, order):
                     found[key][labels[part[0]]] = round(float(numpy.median(sample)))
         for key in values:
             values[key][name] = {"actual": [found[key].get(i) for i in order[name]]}
+    grid.update(zip(("values", "shapes"), squares(lon, lat, value, year, parcel, owners)))
     period = [{"id": "actual", "desde": month, "hasta": month}]
     yield ("valor-terreno", "catastro", "cadastre", "Valor catastral del terreno", "pesos por m²", None, period, values["valor"],
            "La mitad de los terrenos urbanos vale menos que esto por metro cuadrado y la otra mitad, más. Es el valor que usa Catastro para los impuestos. No es un precio de venta. No incluye apartamentos ni terrenos rurales.")
@@ -525,8 +565,13 @@ def build(database, release, out=OUT, tables=None):
             add(*item)
         used.update(("streets", "addresses"))
     if tables:
-        for item in land(db, areas, tables, order):
+        grid = {}
+        for item in land(db, areas, tables, order, grid):
             add(*item)
+            # The map offers the squares only where this says that they exist.
+            indicators[-1]["cuadros"] = True
+        files["cuadros.json"] = grid["values"]
+        files.update({f"cuadros-{department.lower()}.geojson": shapes for department, shapes in grid["shapes"].items()})
     buses = network(db, areas["localidad"])
     trips = buses["interdepartamental"]
     used.update(("intercity-buses", "suburban-buses"))
@@ -580,6 +625,11 @@ def review(files, out):
         layers, series = {p["id"]: p for p in new["lugares"]}, {i["id"]: i for i in new["indicadores"]}
         if len(new["areas"]["seccional"]) < 0.95 * len(old["areas"]["seccional"]):
             problems.append("fewer precincts")
+        before = Path(out) / "cuadros.json"
+        if before.exists() and "cuadros.json" in files:
+            old_squares, new_squares = len(json.loads(before.read_text(encoding="utf-8"))["areas"]), len(files["cuadros.json"]["areas"])
+            if new_squares < (1 - MAX_DROP) * old_squares:
+                problems.append(f"land squares fell from {old_squares} to {new_squares}")
         for place in old["lugares"]:
             if place["id"] in layers and layers[place["id"]]["total"] < (1 - MAX_DROP) * place["total"]:
                 problems.append(f"{place['id']} fell from {place['total']} to {layers[place['id']]['total']}")

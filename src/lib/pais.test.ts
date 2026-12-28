@@ -4,7 +4,8 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it, vi } from "vitest";
 import { createAtlasMcp } from "./atlas-mcp";
 import type { Dataset } from "./data";
-import { classOf, cuts, divisions, divisionsAt, nationalView, reading, shapesPath, withZones, type Division, type National, type NationalCards, type NationalPlaces, type NationalShapes, type NationalZones } from "./pais";
+import { around } from "./explorar";
+import { classOf, cuts, divisionFor, divisions, divisionsAt, hasSquares, nationalView, reading, shapesPath, squaresPath, withSquares, withZones, type Division, type National, type NationalCards, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalZones } from "./pais";
 
 const read = <T,>(path: string): T => JSON.parse(readFileSync("public" + path, "utf8"));
 const data = read<National>("/data/pais/mapa.json");
@@ -119,7 +120,8 @@ describe("national view", () => {
     const at = (id: string, place: string | null): Division[] => divisionsAt(data.indicadores.find((item) => item.id === id)!, place);
     expect(at("hurtos", "MO")).toEqual(["barrio", "seccional", "departamento"]);
     expect(at("hurtos", "RO")).toEqual(["seccional", "departamento"]);
-    expect(at("valor-terreno", "RO")).toEqual(["zona", "seccional", "localidad", "departamento"]);
+    expect(at("valor-terreno", "RO")).toEqual([...(hasSquares(data) ? ["cuadro"] : []), "zona", "seccional", "localidad", "departamento"]);
+    expect(at("valor-terreno", null)).not.toContain("cuadro");
     expect(at("a-pie-escuelas", null)).not.toContain("zona");
   });
 
@@ -135,12 +137,65 @@ describe("national view", () => {
   });
 });
 
+describe("squares of the cadastre", () => {
+  const town = data.areas.localidad.find((area) => area.departamento === "RO")!, zone = zones.areas.find((area) => area.departamento === "RO")!;
+  const base = { ...data, indicadores: data.indicadores.map((item) => ({ ...item, cuadros: item.id === "valor-terreno" })) };
+  const squares: NationalSquares = { lado: 250, minimo: 3, valores: { "valor-terreno": { actual: [100, 300, 200] } }, areas: [
+    { id: "RO-1-1", padrones: 5, centro: [-54, -34], localidad: town.id, zona: zone.id }, { id: "RO-1-2", padrones: 9, centro: [-54, -34] }, { id: "MO-1-1", padrones: 3, centro: [-56, -34] }] };
+  const joined = withSquares(withZones(base, zones), squares);
+
+  it("ranks them inside a department and names them after their town", () => {
+    const view = nationalView(joined, { indicador: "valor-terreno", division: "cuadro", departamento: "RO" });
+    expect(view.filas).toMatchObject([{ id: "RO-1-2", valor: 300, puesto: 1, padrones: 9, nombre: "Cuadrado en Rocha" }, { id: "RO-1-1", valor: 100, puesto: 2, nombre: `Cuadrado en ${town.nombre}` }]);
+    // The bounds share out the seventeen parcels, not the three squares.
+    expect(view.cortes).toEqual([100, 200, 300]);
+    expect(view.cortes).toEqual(nationalView(joined, { indicador: "valor-terreno", division: "cuadro", departamento: "MO" }).cortes);
+  });
+
+  it("appear between the census zones and the parcels", () => {
+    const options = divisionsAt(base.indicadores.find(({ id }) => id === "valor-terreno")!, "RO");
+    expect([divisionFor(options, 8), divisionFor(options, 12)]).toEqual(["zona", "cuadro"]);
+    expect(divisionFor(["departamento"], 12)).toBe("departamento");
+  });
+
+  it("read from the wider places what the cadastre does not say", () => {
+    const places = around(joined, { lugar: "RO", area: { division: "cuadro", id: "RO-1-1" } });
+    expect(places.map(({ division }) => division)).toEqual(["cuadro", "zona", "localidad", "departamento"]);
+    expect(reading(joined, "valor-terreno", places)).toMatchObject({ division: "cuadro", valor: 100, de: 2 });
+    expect(reading(joined, "poblacion", places)?.division).toBe("zona");
+  });
+});
+
+describe.runIf(hasSquares(data))("published squares", () => {
+  const squares = hasSquares(data) ? read<NationalSquares>(squaresPath) : undefined!;
+  it("have an outline, a value and a known place each", () => {
+    expect(squares.areas.length).toBeGreaterThan(15000);
+    const outlines = data.areas.departamento.flatMap(({ id }) => read<NationalShapes>(shapesPath("cuadro", id)).features.map(({ properties }) => properties.id));
+    expect(outlines.toSorted()).toEqual(squares.areas.map(({ id }) => id).toSorted());
+    for (const list of Object.values(squares.valores)) expect(list.actual).toHaveLength(squares.areas.length);
+    expect(squares.areas.every(({ padrones }) => padrones >= squares.minimo)).toBe(true);
+    for (const division of ["seccional", "barrio", "localidad"] as const) {
+      const known = new Set(data.areas[division].map(({ id }) => id));
+      expect(squares.areas.every((area) => !area[division] || known.has(area[division]))).toBe(true);
+    }
+  });
+
+  it("are in the MCP with the values of the map", async () => {
+    const mcp = await client(), view = nationalView(withSquares(data, squares), { indicador: "anio-construccion", division: "cuadro", departamento: "SA" });
+    const { filas, ...rest } = (await mcp.callTool({ name: "consultar_pais", arguments: { indicador: "anio-construccion", division: "cuadro", departamento: "Salto", limite: 2 } })).structuredContent as { filas: object[] };
+    expect(rest).toMatchObject({ total: view.filas.length, archivo: squaresPath });
+    expect(filas).toMatchObject(view.filas.slice(0, 2).map(({ id, valor, padrones, centro }) => ({ id, valor, padrones, centro })));
+    expect(filas[0]).not.toHaveProperty("poblacion");
+    await mcp.close();
+  });
+});
+
 it("serves the national data through the MCP with its sources", async () => {
   const mcp = await client();
   const call = async (name: string, args: Record<string, unknown>) => mcp.callTool({ name, arguments: args });
   const catalog = (await call("listar_fuentes", {})).structuredContent as { sources: { id: string; file: string | null }[] };
   const listed = catalog.sources.filter((source) => source.id.startsWith("pais-"));
-  expect(listed).toHaveLength(data.lugares.length + 20);
+  expect(listed).toHaveLength(data.lugares.length + 20 + Number(hasSquares(data)));
   for (const source of listed) expect(existsSync("public" + source.file)).toBe(true);
   expect((await call("consultar_pais", {})).structuredContent).toMatchObject({ total: data.indicadores.length });
   const view = nationalView(data, { indicador: "hurtos", division: "seccional" });
