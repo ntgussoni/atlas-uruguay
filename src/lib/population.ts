@@ -1,12 +1,14 @@
-import census from "../../public/data/population.json";
-
-export const censusSources = census.sources;
-export const censusMethodology = census.methodologyUrl;
+/** Residents of each neighborhood in the last two censuses, from `/data/population.json`. */
+export type Census = {
+  sources: { year: number; url: string }[];
+  methodologyUrl: string;
+  byYear: Record<string, Record<string, number>>;
+};
 
 export function residentPopulation(
   year: number,
   neighborhoodIds: string[],
-  byYear: Record<string, Record<string, number>> = census.byYear,
+  byYear: Census["byYear"],
 ) {
   if (!Number.isInteger(year) || year < 2011 || !neighborhoodIds.length)
     return null;

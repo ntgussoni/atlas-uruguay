@@ -13,5 +13,6 @@ __pycache__/
 coverage/
 .data-store/
 .data-work/
-/public/data/catastro/
-/public/data/catastro.new/
+# The published files live in the bucket. Bring a copy with npm run data:pull.
+/public/data/
+.duckdb/

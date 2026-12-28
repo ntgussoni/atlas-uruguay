@@ -9,11 +9,7 @@ import {
   type Neighborhoods,
 } from "@/lib/data";
 import { reportHistory, type HistoryPoint } from "@/lib/history";
-import {
-  censusMethodology,
-  censusSources,
-  residentPopulation,
-} from "@/lib/population";
+import { residentPopulation, type Census } from "@/lib/population";
 import Modal from "./modal";
 
 const WIDTH = 600;
@@ -30,6 +26,7 @@ type PlotPoint = HistoryPoint & { value: number | null };
 type Props = {
   dataset: Dataset;
   geo: Neighborhoods;
+  census: Census;
   activeLayers: Layer[];
   initialArea: string | null;
   initialYear: string;
@@ -41,6 +38,7 @@ type Props = {
 export default function ReportHistory({
   dataset,
   geo,
+  census,
   activeLayers,
   initialArea,
   initialYear,
@@ -100,7 +98,7 @@ export default function ReportHistory({
   }, [dataset.layers, activeLayers]);
   const plotted = points.map((point) => {
     const population = useRate
-      ? residentPopulation(Number(point.year), areasInView)
+      ? residentPopulation(Number(point.year), areasInView, census.byYear)
       : null;
     const value = useRate
       ? population && point.count !== null
@@ -294,7 +292,7 @@ export default function ReportHistory({
             allí.
           </p>
           <div className="census-links">
-            {censusSources.map((source) => (
+            {census.sources.map((source) => (
               <a
                 key={source.year}
                 href={source.url}
@@ -304,7 +302,7 @@ export default function ReportHistory({
                 Censo {source.year} <ExternalLink size={12} />
               </a>
             ))}
-            <a href={censusMethodology} target="_blank" rel="noreferrer">
+            <a href={census.methodologyUrl} target="_blank" rel="noreferrer">
               Metodología del INE <ExternalLink size={12} />
             </a>
           </div>

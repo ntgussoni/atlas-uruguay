@@ -17,6 +17,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Traer datos de prueba
+        # Los archivos publicados están en el almacenamiento. Las pruebas usan los últimos que tuvo el repositorio.
+        run: |
+          git fetch -q --depth 1 origin 72f476e5f17c1741cec37583f296d54acb37171f
+          git restore --source=FETCH_HEAD -- public/data
       - run: npm ci
       - run: npm test
       - run: npm run build

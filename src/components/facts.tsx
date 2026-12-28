@@ -246,13 +246,6 @@ export default function Facts({ barrio: requested, tema, onChange }: {
                 >
                   Código del cálculo <ExternalLink size={13} />
                 </a>
-                <a
-                  href="https://github.com/ntgussoni/atlas-uruguay/commits/main/public/data/facts.json"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Versiones previas <ExternalLink size={13} />
-                </a>
               </div>
             </details>}
           </>

@@ -5,6 +5,9 @@ export const alt = "Atlas Uruguay: el mapa de datos públicos de Uruguay";
 export const size = ogSize;
 export const contentType = "image/png";
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export default function Image() {
   return summaryCard({
     eyebrow: "Datos abiertos",

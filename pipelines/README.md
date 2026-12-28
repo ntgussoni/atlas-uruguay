@@ -18,6 +18,7 @@ python -m atlas_data site                   # files of the national map, from th
 python -m atlas_data parcels                # map tiles and search files of every parcel
 python -m atlas_data pull                   # bring the published site files to public/data
 python -m atlas_data publish                # publish public/data and the database as the current edition
+python -m atlas_data announce               # tell the site that there is a new edition
 python -m atlas_data status                 # state of every source
 python -m atlas_data compare                # crime and complaints against the live site
 python -m unittest discover -s tests

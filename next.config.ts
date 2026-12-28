@@ -5,16 +5,17 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Link previews read the head of the page. Every reader gets the tags there, not only the crawlers that Next.js knows by name.
   htmlLimitedBots: /.*/,
+  // The engine of the MCP queries is a native library.
+  serverExternalPackages: ["@duckdb/node-api"],
   outputFileTracingIncludes: {
-    "/": ["./public/data/pais/mapa.json"],
-    "/og/**": ["./public/data/pais/mapa.json", "./public/data/pais/departamentos.geojson", "./public/data/pais/barrios.geojson", "./src/assets/og/*.ttf"],
-    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/pais/*.json", "./public/data/pais/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json", "./public/data/stm/*.json"],
-    "/accion": ["./public/data/action.json", "./public/data/neighborhoods.geojson", "./public/data/pais/mapa.json", "./public/data/pais/accion.json"],
-    "/data/catastro/*": ["./public/data/pais/padrones.json"],
-    "/lugares": ["./public/data/pais/mapa.json"],
-    "/lugares/*": ["./public/data/pais/mapa.json", "./public/data/pais/omnibus.json"],
-    "/barrios/*": ["./public/data/profiles.json", "./public/data/pais/mapa.json", "./public/data/pais/departamentos.geojson", "./public/data/pais/barrios.geojson", "./src/assets/og/*.ttf"],
-    "/comparar": ["./public/data/profiles.json"],
+    "/mcp": ["./.duckdb/**", "./node_modules/@duckdb/node-bindings-linux-x64/**"],
+    "/opengraph-image*": ["./src/assets/og/*.ttf"],
+    "/og/**": ["./src/assets/og/*.ttf"],
+    "/barrios/*": ["./src/assets/og/*.ttf"],
+  },
+  async rewrites() {
+    // After the files in public and the routes in app, such as /data/catastro.
+    return { beforeFiles: [], afterFiles: [], fallback: [{ source: "/data/:path*", destination: "/api/datos/:path*" }] };
   },
   async headers() {
     return [{

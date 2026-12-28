@@ -1,6 +1,6 @@
 # Atlas Uruguay
 
-A Next.js application for exploring several public datasets on one Montevideo neighborhood heatmap. Built for deployment on Vercel. No database, paid AI API, account system, or server-side map API key is required.
+A Next.js application for exploring several public datasets on one Montevideo neighborhood heatmap. Built for deployment on Vercel. The data lives in a DuckDB database and a set of files in private object storage. No paid AI API, account system, or map API key is required.
 
 [Explore the live map](https://atlas-uruguay.vercel.app) · [Public source repository](https://github.com/ntgussoni/atlas-uruguay)
 
@@ -10,10 +10,11 @@ Requires Node.js 22 (see `.nvmrc`).
 
 ```sh
 npm ci
+npm run data:pull   # copies the published files to public/data
 npm run dev
 ```
 
-Open http://localhost:3000. The checked-in `public/data/` files are real aggregated snapshots, using sparse zero encoding for official layers. The initial year is 2025. Imported history covers crime from 2013 and municipal reports from November 2016, with layer availability beginning at its first matched recorded month. Available years and months come from the snapshot.
+Open http://localhost:3000. The files in `public/data/`, which Git ignores, are real aggregated snapshots, using sparse zero encoding for official layers. The initial year is 2025. Imported history covers crime from 2013 and municipal reports from November 2016, with layer availability beginning at its first matched recorded month. Available years and months come from the snapshot.
 
 ## Features
 
@@ -36,14 +37,31 @@ Open http://localhost:3000. The checked-in `public/data/` files are real aggrega
 
 ## Deploy on Vercel
 
-1. Put the **contents of this directory** in a Git repository, keeping `package-lock.json` and `public/data/`.
+1. Put the **contents of this directory** in a Git repository, keeping `package-lock.json`.
 2. Import that repository into Vercel. If using a larger repository, set its Root Directory to this project directory.
-3. Use the detected Next.js framework, Node.js 22, and the default build settings. The snapshot map needs no environment variables. Optional live STM buses require the server credentials described below.
-4. Deploy. The static data snapshot is bundled with the deployment; it does not fetch million-row CSVs during requests or builds.
+3. Use the detected Next.js framework, Node.js 22, and the default build settings. Set `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `ATLAS_BUCKET_KEY_ID` and `ATLAS_BUCKET_SECRET`, with read access to the bucket. The build and the site read the published edition with them. Optional live STM buses require the server credentials described below.
+4. Deploy. New data needs no deployment: see [How data reaches the site](#how-data-reaches-the-site).
 
 The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. Live STM buses use the two server-only credentials described below. No paid add-ons are required. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
 
 The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. Neighborhood and parcel search remain available without WebGL. Web fonts are loaded by CSS with system fallbacks.
+
+## How data reaches the site
+
+Every Sunday [one workflow](.github/workflows/data-pipelines.yml) updates the database and the files of the map, checks them and publishes both as one *edition* in the bucket ([details](pipelines/README.md#editions)).
+
+- `/data/...` serves every file of the current edition. The addresses never change. Browsers revalidate with an ETag, and the hosting network keeps each file until the weekly run announces a new edition at `/api/edicion`, or for a day if that call fails.
+- Pages rendered on the server keep parsed files in memory and check every minute whether there is a new edition. Prerendered pages and share images renew within an hour.
+- If the storage does not answer, the site keeps using the last edition it read.
+- `/data/edicion.json` names the current edition and lists its files with their SHA-256.
+- A working copy in `public/data` takes the place of the bucket. `npm run data:pull` brings one from the public site.
+- Live STM buses come from the Intendencia's service, never from the bucket.
+
+### SQL on the whole database
+
+The MCP tools `explorar_base` and `consultar_base` query the DuckDB file of the current edition: every national source and, in the `mapa_*` tables, every layer of the map. The engine runs inside the function and reads only the pieces it needs. It accepts one `SELECT`, for up to 20 seconds, 1,000 rows and 400 KB. It cannot read files, open addresses, change its settings or see the address or credentials of the bucket.
+
+`npm run build` saves the `httpfs` extension of DuckDB in `.duckdb/`. If that download fails, the first query downloads it. For development, `ATLAS_DATABASE=/path/to/atlas.duckdb` uses a local file.
 
 ## How aggregation works
 
@@ -178,7 +196,7 @@ Profiles group public records by topic. The comparison and MCP accept `tema` (fo
 
 ## Refresh official data
 
-GitHub Actions refreshes the report aggregates and context snapshots each Wednesday at 04:17 Uruguay time, with cadastral refreshes on the first Wednesday of the month. Official sources keep their own publication cadences. The historical census tables are updated when the INE publishes revisions. Building the app on Vercel uses the validated files in Git.
+GitHub Actions refreshes the database, the report aggregates and the context snapshots each Sunday at 03:23 Uruguay time, with cadastral refreshes on the first Sunday of the month. Official sources keep their own publication cadences. The historical census tables are updated when the INE publishes revisions. The site reads the validated files from the published edition, without a deployment.
 
 The scheduled job recalculates Hechos, checks for coverage regressions, runs tests and builds the app before it publishes. Failed source or validation steps leave the previous public snapshot in place. The Actions summary reports the source dates and changes in correlations. A manual run can validate without publishing. For exact reproducibility, check out the data revision and run `python3 scripts/build-facts.py`. `facts.json` contains the input hashes and Git keeps previous versions. Raw downloads stay in the local or runner cache.
 
@@ -198,11 +216,11 @@ The importer:
 4. Excludes an incomplete trailing calendar month based on the latest observed date in each source. That inference is not proof of complete underlying reporting.
 5. Publishes `atlas.json` and simplified `neighborhoods.geojson`, including diagnostics for unmatched records. No incident identifiers, exact incident locations or raw CSVs are deployed.
 
-Review diagnostics, observed dates, schema changes and any unmatched geography before committing refreshed snapshots. Annual/monthly date coverage is derived from source observations and documentation; sparse or delayed reporting can still occur. Refreshing old sources may revise historical counts.
+Review diagnostics, observed dates, schema changes and any unmatched geography before publishing refreshed snapshots. Annual/monthly date coverage is derived from source observations and documentation; sparse or delayed reporting can still occur. Refreshing old sources may revise historical counts.
 
 ### Data pipelines
 
-[`pipelines/`](pipelines/README.md) downloads every official source, keeps the originals, checks them and builds one DuckDB file. It runs every Sunday with its own workflow. The live site does not read it yet: `python -m atlas_data compare` checks its crime and complaint totals against `public/data/atlas.json`.
+[`pipelines/`](pipelines/README.md) downloads every official source, keeps the originals, checks them and builds one DuckDB file. It runs every Sunday, before the files of the map are built from it. `python -m atlas_data compare` checks its crime and complaint totals against `public/data/atlas.json`.
 
 ### Context overlays
 
@@ -212,7 +230,7 @@ The map also offers dated context markers, independent of the historical period 
 - **9,705 route/position collection records**, using the latest downloaded source snapshot (11 December 2026 08:00). The value is days since a recorded collection; 3+ days is colored orange for exploration, not asserted to violate a collection schedule. It is not a map of individual truck movements.
 - **835 dry recycling reception points**, without verified opening hours or public-access guarantees.
 - **16 rainfall stations**, latest validated observation per station; values are not summed or interpolated and are not flood warnings.
-- **EV charging locations** from the UTE Ruta Eléctrica map embedded on [MIEM’s charging network page](https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga). The [GeoJSON](public/data/ev-chargers.geojson) counts one point per Montevideo site and excludes driving routes. It preserves the published power and connector descriptions, including multi-connector stations. Coverage is partial. The date is the retrieval date, and live availability is unknown. The map export specifies no reuse license. Use MCP `extraer_dataset` with `{"fuente":"ev-chargers","acceso":"publico"}` for public access, `"taxis"` for taxi-only locations, or omit `acceso` for both. The Transporte profiles show neighborhood totals by access.
+- **EV charging locations** from the UTE Ruta Eléctrica map embedded on [MIEM’s charging network page](https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga). The [GeoJSON](https://atlas-uruguay.vercel.app/data/ev-chargers.geojson) counts one point per Montevideo site and excludes driving routes. It preserves the published power and connector descriptions, including multi-connector stations. Coverage is partial. The date is the retrieval date, and live availability is unknown. The map export specifies no reuse license. Use MCP `extraer_dataset` with `{"fuente":"ev-chargers","acceso":"publico"}` for public access, `"taxis"` for taxi-only locations, or omit `acceso` for both. The Transporte profiles show neighborhood totals by access.
 - **4,923 urban STM bus stops linked to 142 lines** in the initial snapshot. Enable them under **Capas → Lugares y límites**, filter by line, or search for a stop by street name or code. Each stop lists the lines in the official inventory and links to Cómo Ir for arrivals and schedules.
 
 Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every overlay's actual source timestamp or fetch date is visible in the sidebar and source dialog. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
@@ -302,7 +320,7 @@ The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct 
 
 The parcel card also shows the official fiscal values for eligible urban common-property parcels. The November 2026 [DNC release](https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales) matched 162,343 mapped parcels. `scripts/ingest-valuations.py` verifies the Montevideo cadastral locality, common-property regime, unique parcel number and matching cadastral area (within 1 m²). The card shows the land, improvements and total in UYU. DNC publishes horizontal-property values for individual units. The monthly cadastral refresh also updates the fiscal-value shards.
 
-Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refresh`. Pass `--source-revision YYYY-MM-DD` after checking the [official metadata](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Review the generated manifest and remove superseded archives before committing. Raw downloads stay in the ignored data cache.
+Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refresh`. Pass `--source-revision YYYY-MM-DD` after checking the [official metadata](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Review the generated manifest and remove superseded archives before publishing. Raw downloads stay in the ignored data cache.
 
 ### Primary sources and reuse
 
@@ -318,7 +336,7 @@ Source-specific coverage dates, attribution and modifications are retained in th
 
 `/accion` shows reports associated with the nearest STM stop and includes a link for each case, e.g. `/accion?caso=441-4327`. The point is the public stop. The daily rows count reports by **filing date**, broken down by their state in the source snapshot. The case status records Atlas follow-up separately. The original four categories use reviewed Claude Haiku 5.5 templates filled with deterministic counts. Street lighting uses a local template. Use `consultar_accion` with `{"motivo":"821","vigente":true}` to retrieve current lighting cases.
 
-The Wednesday GitHub Actions refresh (07:17 UTC) builds `public/data/action.json` once after fetching SUR and the STM stop inventory. Each run starts from the latest default branch, compares against the committed case history and lists new, changed, returning and retired case IDs in the job summary. The summary describes proposed changes. Publication requires successful checks and a nonempty data patch. The manual workflow defaults to a dry run. The job needs no Anthropic key and creates no GitHub issues.
+The Sunday GitHub Actions run (06:23 UTC) builds `public/data/action.json` once after fetching SUR and the STM stop inventory. Each run starts from the latest default branch, compares against the published case history and lists new, changed, returning and retired case IDs in the job summary. The summary describes proposed changes. Publication requires successful checks and a nonempty data patch. The manual workflow defaults to a dry run. The job needs no Anthropic key and creates no GitHub issues.
 
 The permanent key combines the SUR category and STM stop ID. A new filing, changed administrative status or return to the filter updates the same case. A different category or nearest stop is a distinct case. A change to a source timestamp or ZIP hash alone produces no case alert. Conflicting duplicate complaints, duplicate case IDs, backward coverage and missing history block publication.
 

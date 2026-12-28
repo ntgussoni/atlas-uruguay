@@ -1,4 +1,4 @@
-"""Command line: python -m atlas_data run | validate | site | parcels | pull | publish | status."""
+"""Command line: python -m atlas_data run | validate | site | parcels | pull | publish | announce | status."""
 import argparse
 import json
 import sys
@@ -125,6 +125,7 @@ def main():
     commands.add_parser("parcels", help="write the map tiles and the search index of every parcel")
     commands.add_parser("pull", help="bring the published site files to public/data")
     commands.add_parser("publish", help="publish public/data and the database as the edition that the site reads")
+    commands.add_parser("announce", help="tell the site that there is a new edition")
     commands.add_parser("status", help="show the state of every source")
     args = parser.parse_args()
     if args.command == "validate":
@@ -166,6 +167,14 @@ def main():
             print(error, file=sys.stderr)
             return 1
         print(f"Published edition {entry['edition']}: {len(entry['files'])} files, {len(tables)} map tables, {entry['database_bytes'] / 1e6:.1f} MB database")
+        return 0
+    if args.command == "announce":
+        from .editions import announce
+        try:
+            print(f"The site has edition {announce(open_store())}")
+        except (OSError, fetch.SourceError) as error:
+            print(f"The site did not take the notice, so it can show the previous edition for a day. {error}", file=sys.stderr)
+            return 1
         return 0
     if args.command == "status":
         status()
