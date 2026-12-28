@@ -5,20 +5,28 @@ import type { Feature, Geometry } from "geojson";
 import type { ExpressionSpecification, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
 import { useMap } from "@/components/ui/map";
 import { neighborhoodNoData } from "@/lib/map-colors";
+import { markerImage } from "@/lib/map-markers";
 import { classOf, type NationalPlaces, type NationalShapes, type NationalView, type PlaceLayer } from "@/lib/pais";
 
 export const ramp = ["#dcecff", "#a5d0ff", "#5ba4fb", "#2563e2", "#17369c"];
 /** Spread the classes over the whole ramp, so three classes still go from light to dark. */
 export const rampColor = (index: number, classes: number) => ramp[classes < 2 ? 2 : Math.round(index * (ramp.length - 1) / (classes - 1))];
+/** A change goes from orange to blue, with the places that stayed the same in the middle. */
+const changeRamp = ["#b8500f", "#f2b27c", "#eceff3", "#8dbdf5", "#1d56c9"];
+export const rampOf = (view: Pick<NationalView, "indicador" | "cortes">, index: number) => view.indicador.id === "cambio-poblacion" ? changeRamp[index] : rampColor(index, view.cortes.length);
 const empty = { type: "FeatureCollection" as const, features: [] };
 /** Below this zoom the map names the departments. From here on it names towns, so no name shows twice. */
 const townZoom = 8;
+/** From this zoom on, a place shows its icon instead of a dot. */
+const iconZoom = 11.5;
+const placeLayers = ["place-icons", "place-points", "place-areas"];
+export type Link = { id: string; desde: [number, number]; hasta: [number, number]; activo: boolean };
 export type Hover = { title: string; detail: string } | null;
 export type VisiblePlaces = { layer: PlaceLayer; data: NationalPlaces };
 
 /** Everything that every topic shares: the departments, the one in focus and the places. */
-export function CountryLayers({ departments, lugar, outline, places, onHover }: {
-  departments: NationalShapes; lugar: string | null; outline: NationalShapes["features"][number] | null; places: VisiblePlaces[]; onHover: (value: Hover) => void;
+export function CountryLayers({ departments, lugar, outline, places, links, onHover }: {
+  departments: NationalShapes; lugar: string | null; outline: NationalShapes["features"][number] | null; places: VisiblePlaces[]; links: Link[]; onHover: (value: Hover) => void;
 }) {
   const { map, isLoaded } = useMap();
   const [ready, setReady] = useState(false);
@@ -28,17 +36,25 @@ export function CountryLayers({ departments, lugar, outline, places, onHover }: 
     map.addSource("country-names", { type: "geojson", data: { type: "FeatureCollection", features: departments.features.map(({ properties }) => ({
       type: "Feature", properties: { name: properties.name }, geometry: { type: "Point", coordinates: properties.center } })) } });
     map.addSource("places", { type: "geojson", data: empty });
+    map.addSource("links", { type: "geojson", data: empty });
     map.addSource("outline", { type: "geojson", tolerance: 0.1, data: empty });
     const label = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
     map.addLayer({ id: "country-borders", source: "country", type: "line", paint: { "line-color": "#273c5c", "line-width": 1.3,
       // Finer areas have finer outlines. Up close the two would not match.
       "line-opacity": ["interpolate", ["linear"], ["zoom"], 8.5, 0.6, 10.5, 0] } }, label);
     const color: ExpressionSpecification = ["get", "color"];
+    const active: ExpressionSpecification = ["get", "activo"];
+    map.addLayer({ id: "links", source: "links", type: "line", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" },
+      paint: { "line-color": ["case", active, "#b8500f", "#5946a0"], "line-width": ["case", active, 4, 1.4], "line-opacity": ["case", active, 0.95, 0.5] } });
+    map.addLayer({ id: "link-ends", source: "links", type: "circle", filter: ["==", ["geometry-type"], "Point"],
+      paint: { "circle-color": ["case", active, "#b8500f", "#5946a0"], "circle-radius": ["case", active, 7, 3.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 } });
     map.addLayer({ id: "place-areas", source: "places", type: "fill", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": color, "fill-opacity": 0.55, "fill-outline-color": color } });
-    map.addLayer({ id: "place-points", source: "places", type: "circle", filter: ["==", ["geometry-type"], "Point"],
+    map.addLayer({ id: "place-points", source: "places", type: "circle", filter: ["==", ["geometry-type"], "Point"], maxzoom: iconZoom,
       paint: { "circle-color": color, "circle-stroke-color": "#fff", "circle-opacity": 0.9,
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2, 10, 4, 15, 8],
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0.3, 11, 1] } });
+    map.addLayer({ id: "place-icons", source: "places", type: "symbol", minzoom: iconZoom, filter: ["==", ["geometry-type"], "Point"],
+      layout: { "icon-image": ["get", "marker"], "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], iconZoom, 0.55, 15, 1] } });
     map.addLayer({ id: "outline", source: "outline", type: "line", paint: { "line-color": "#10234a", "line-width": 3 } });
     if (map.getStyle().glyphs) {
       for (const layer of map.getStyle().layers) if ("source-layer" in layer && layer["source-layer"] === "place") {
@@ -55,7 +71,7 @@ export function CountryLayers({ departments, lugar, outline, places, onHover }: 
         paint: { "text-color": "#172e55", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 } });
     }
     const move = (event: MapMouseEvent) => {
-      const place = map.queryRenderedFeatures(event.point, { layers: ["place-points", "place-areas"] })[0];
+      const place = map.queryRenderedFeatures(event.point, { layers: placeLayers })[0];
       if (place) onHover({ title: String(place.properties.title), detail: String(place.properties.detail) });
     };
     const leave = () => onHover(null);
@@ -69,8 +85,8 @@ export function CountryLayers({ departments, lugar, outline, places, onHover }: 
       map.off("mouseout", leave);
       setReady(false);
       if (!map.getSource("country")) return;
-      for (const id of ["area-names", "outline", "place-points", "place-areas", "country-borders"]) if (map.getLayer(id)) map.removeLayer(id);
-      for (const id of ["country", "country-names", "places", "outline"]) if (map.getSource(id)) map.removeSource(id);
+      for (const id of ["area-names", "outline", ...placeLayers, "link-ends", "links", "country-borders"]) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of ["country", "country-names", "places", "links", "outline"]) if (map.getSource(id)) map.removeSource(id);
     };
   }, [map, isLoaded, departments, onHover]);
 
@@ -86,9 +102,20 @@ export function CountryLayers({ departments, lugar, outline, places, onHover }: 
 
   useEffect(() => {
     if (!ready || !map) return;
+    // The chosen one goes last, so it is drawn over the rest.
+    (map.getSource("links") as GeoJSONSource).setData({ type: "FeatureCollection", features: links.toSorted((a, b) => Number(a.activo) - Number(b.activo)).flatMap(({ desde, hasta, activo }): Feature<Geometry>[] => [
+      { type: "Feature", properties: { activo }, geometry: { type: "LineString", coordinates: [desde, hasta] } }, { type: "Feature", properties: { activo }, geometry: { type: "Point", coordinates: hasta } }]) });
+  }, [ready, map, links]);
+
+  useEffect(() => {
+    if (!ready || !map) return;
+    for (const { layer } of places) {
+      const id = `place-${layer.id}`;
+      if (!map.hasImage(id)) markerImage(layer.icono, layer.color).then((image) => { if (map.getSource("places") && !map.hasImage(id)) map.addImage(id, image, { pixelRatio: 2 }); }).catch(() => {});
+    }
     (map.getSource("places") as GeoJSONSource).setData({ type: "FeatureCollection", features: places.flatMap(({ layer, data }) =>
       data.features.flatMap((feature): Feature<Geometry>[] => {
-        const properties = { title: feature.properties.title, detail: feature.properties.detail, color: layer.color };
+        const properties = { title: feature.properties.title, detail: feature.properties.detail, color: layer.color, marker: `place-${layer.id}` };
         // An area is too small to see from afar, so its center is drawn too.
         return feature.geometry.type === "Point" ? [{ type: "Feature", properties, geometry: feature.geometry }] : [
           { type: "Feature", properties, geometry: feature.geometry },
@@ -118,7 +145,7 @@ export function NationalLayers({ shapes, departments, view, lugar, faded, onHove
     map.addLayer({ id: "area-fill", source: "areas", type: "fill", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.74 } }, label);
     map.addLayer({ id: "area-borders", source: "areas", type: "line", paint: { "line-color": "#415884", "line-width": 0.6, "line-opacity": 0.45 } }, label);
     const move = (event: MapMouseEvent) => {
-      if (map.queryRenderedFeatures(event.point, { layers: ["place-points", "place-areas"].filter((id) => map.getLayer(id)) }).length) return;
+      if (map.queryRenderedFeatures(event.point, { layers: placeLayers.filter((id) => map.getLayer(id)) }).length) return;
       const area = map.queryRenderedFeatures(event.point, { layers: ["area-fill"] })[0];
       const { view, format } = latest.current;
       const row = area && view.filas.find((item) => item.id === area.properties.id);
@@ -143,7 +170,7 @@ export function NationalLayers({ shapes, departments, view, lugar, faded, onHove
     (map.getSource("areas") as GeoJSONSource).setData({ ...shapes, features: shapes.features.filter((feature) => values.has(feature.properties.id)).map((feature) => {
       const value = values.get(feature.properties.id) ?? null;
       return { ...feature, properties: { ...feature.properties,
-        color: value === null ? neighborhoodNoData : rampColor(classOf(view, value), view.cortes.length) } };
+        color: value === null ? neighborhoodNoData : rampOf(view, classOf(view, value)) } };
     }) });
   }, [ready, map, shapes, view]);
   useEffect(() => {

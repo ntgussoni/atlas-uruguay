@@ -11,7 +11,7 @@ const query = (url: string) => Object.fromEntries(new URLSearchParams(url.split(
 describe("explorer links", () => {
   it("keeps the place, the topic and its filters in the address", () => {
     for (const params of [
-      { mapa: "hurtos" }, { mapa: "a-pie-escuelas", lugar: "RO", area: "zona.RO-01-010", lugares: "escuelas,liceos", ver: "hechos" },
+      { mapa: "hurtos" }, { mapa: "a-pie-escuelas", lugar: "RO", area: "zona.RO-01-010", lugares: "escuelas,liceos" },
       { mapa: "valor-terreno", lugar: "MA", padron: "MA.AA.15971", division: "zona" }, { mapa: "hurtos", lugar: "TT", padron: "TT.r.12" },
       { mapa: "mvd-frecuencia", lugar: "MO", dia: "lunes", hora: "8" }, { mapa: "hurtos", lugar: "MO", ver: "conexiones", ampliar: "1", linea: "149" },
     ] as Record<string, string>[]) expect(query(placeUrl(parsePlace(params)))).toEqual(params);
@@ -30,7 +30,7 @@ describe("explorer links", () => {
     const to = (...args: Parameters<typeof fromEarlier>) => parsePlace(fromEarlier(...args));
     expect(to("calor", { mapa: "delitos", indicador: "theft" })).toMatchObject({ mapa: "mvd-delitos", lugar: "MO", filtros: { indicador: "theft" } });
     expect(to("calor", {}).mapa).toBe("mvd-frecuencia");
-    expect(to("hechos", { barrio: "10", tema: "seguridad" })).toMatchObject({ ver: "hechos", ampliar: true, barrio: "10", tema: "seguridad", area: { division: "barrio", id: "10" } });
+    expect(to("hechos", { barrio: "10", tema: "seguridad" })).toMatchObject({ ver: "datos", ampliar: true, barrio: "10", tema: "seguridad", area: { division: "barrio", id: "10" } });
     expect(to("grafo", { linea: "149" })).toMatchObject({ ver: "conexiones", ampliar: true, linea: "149" });
     expect(to("pais", { indicador: "rapinas", division: "seccional", zona: "MO-01", periodo: "2024" })).toMatchObject({ mapa: "rapinas", area: { division: "seccional", id: "MO-01" }, filtros: { periodo: "2024", division: "seccional" } });
     expect(to("inicio", { area: "5", year: "2025" }).area).toEqual({ division: "barrio", id: "5" });

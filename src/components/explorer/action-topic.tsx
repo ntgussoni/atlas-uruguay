@@ -9,6 +9,7 @@ import { useMap } from "@/components/ui/map";
 import { actionPath, type ActionData } from "@/lib/action";
 import type { Slots } from "@/app/calor/heat-explorer";
 import heat from "@/app/calor/heat.module.css";
+import Info from "./info";
 import styles from "./explorer.module.css";
 import { useFile } from "./use-file";
 
@@ -49,9 +50,9 @@ export default function ActionTopic({ initial, slots, onUrl, onSelected }: {
     {createPortal(<div className={heat.about}>
       {failed && <p role="alert">No se pudieron cargar los casos.</p>}
       {data && <>
-        <p>{cases.length} casos con varios reclamos por el mismo motivo cerca de una misma parada de ómnibus, entre el {date(data.start)} y el {date(data.through)}.</p>
+        <div>{cases.length} casos <Info label="Qué es un caso"><p>Varios reclamos por el mismo motivo cerca de una misma parada de ómnibus, entre el {date(data.start)} y el {date(data.through)}.</p></Info></div>
         <ul className={styles.codes}>{Object.entries(data.totals).map(([code, total]) => <li key={code}><i style={{ background: colors[code] }} />{total.label}</li>)}</ul>
-        <div><Link href="/accion">Cómo se eligen y se siguen los casos <ArrowRight size={14} /></Link></div>
+        <div><Link href="/accion?tema=reclamos">Cómo se eligen y se siguen los casos <ArrowRight size={14} /></Link></div>
       </>}
     </div>, slots.panel)}
     {data && createPortal(<div className={heat.controls}><select aria-label="Motivo del reclamo" value={motivo} onChange={(event) => setMotivo(event.target.value)}>

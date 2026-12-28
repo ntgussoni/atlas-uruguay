@@ -51,7 +51,6 @@ export type NationalPlaces = FeatureCollection<Point | Polygon | MultiPolygon, {
 export type NationalZones = { areas: NationalArea[]; valores: Record<string, Record<string, (number | null)[]>> };
 export type NationalCards = {
   horas: { anio: number; valores: Record<string, Record<string, number[]>> };
-  omnibus: { consultado: string; servicios: Record<string, [string, number][]> };
 };
 export type NationalFilters = { departamento?: string; indicador?: string; division?: Division; medida?: Measure; periodo?: string };
 export type NationalRow = { id: string; nombre: string; departamento: string; poblacion: number; total: number | null; valor: number | null; puesto: number | null };
@@ -70,7 +69,7 @@ export function withZones(data: National, { areas, valores }: NationalZones): Na
 }
 
 /** Indicators that also have values by census zone, known before that file loads. */
-export const zoneIndicators = (id: string) => id === "poblacion" || id === "densidad" || id.startsWith("a-pie-") || id === "valor-terreno" || id === "anio-construccion";
+export const zoneIndicators = (id: string) => id === "poblacion" || id === "densidad" || id === "servicios-15" || id.startsWith("a-pie-") || id === "valor-terreno" || id === "anio-construccion";
 /** Divisions to choose from in a place, from the finest to the widest. */
 export function divisionsAt(indicator: NationalIndicator, departamento?: string | null): Division[] {
   const has = (division: Division) => division === "zona" ? !!departamento && zoneIndicators(indicator.id)
@@ -86,7 +85,7 @@ export function detailOf(indicator: NationalIndicator) {
 }
 
 const decimalsOf = (indicator: NationalIndicator, medida: Measure) => indicator.id === "valor-terreno" || indicator.id === "anio-construccion" ? 0
-  : medida === "tasa" || indicator.unidad.startsWith("%") || indicator.id === "densidad" || indicator.id.startsWith("a-pie-") ? 1 : 0;
+  : medida === "tasa" || indicator.unidad.startsWith("%") || indicator.id === "densidad" || indicator.id === "servicios-15" || indicator.id.startsWith("a-pie-") ? 1 : 0;
 const unitOf = (data: National, indicator: NationalIndicator, medida: Measure) =>
   medida === "tasa" ? `${indicator.unidad} ${data.por[String(indicator.por)]}` : indicator.unidad;
 const rate = (indicator: NationalIndicator, medida: Measure, total: number | null, poblacion: number) =>
@@ -118,6 +117,27 @@ export function reading(data: National, indicador: string, places: AreaRef[], fi
 }
 export type Reading = NonNullable<ReturnType<typeof reading>>;
 
+/** The total of the whole country, for what can be added up. */
+export function countryReading(data: National, indicador: string, filters: { periodo?: string; medida?: Measure } = {}) {
+  const indicator = data.indicadores.find((item) => item.id === indicador);
+  if (!indicator?.por) return;
+  const medida: Measure = filters.medida ?? "tasa", periodo = indicator.periodos.find((item) => item.id === filters.periodo) ?? indicator.periodos[0];
+  const total = indicator.valores.departamento![periodo.id].reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const people = data.areas.departamento.reduce((sum, area) => sum + area.poblacion, 0);
+  return { indicador: indicator, periodo, medida, total, valor: rate(indicator, medida, total, people), unidad: unitOf(data, indicator, medida), decimales: decimalsOf(indicator, medida) };
+}
+
+/** Full years of a series, from the earliest. The last twelve months and the year under way are left out. */
+export function yearsOf(data: National, indicator: NationalIndicator, place?: AreaRef, count = 8) {
+  const division = place?.division ?? "departamento", series = indicator.valores[division];
+  if (!series) return [];
+  const index = place ? data.areas[division]?.findIndex((area) => area.id === place.id) ?? -1 : -1;
+  return indicator.periodos.filter((item) => /^\d{4}$/.test(item.id) && item.hasta.slice(5, 7) === "12").sort((a, b) => a.id.localeCompare(b.id)).slice(-count)
+    .map(({ id }) => ({ id, valor: place ? series[id][index] ?? 0 : series[id].reduce<number>((sum, value) => sum + (value ?? 0), 0) }));
+}
+
+/** Change of population: fell a lot, fell, about the same, grew, grew a lot. */
+const changeCuts = [-100, -10, -2, 2, 10];
 /** One map of the country. Unknown filters throw. A division the indicator lacks falls back to departments. */
 export function nationalView(data: National, filters: NationalFilters = {}) {
   const indicator = data.indicadores.find((item) => item.id === (filters.indicador ?? data.indicadores[0].id));
@@ -143,7 +163,7 @@ export function nationalView(data: National, filters: NationalFilters = {}) {
     row.puesto = place;
   });
   return { indicador: indicator, departamento: inside, division, medida, periodo, filas: rows, decimales,
-    cortes: cuts(all.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
+    cortes: indicator.id === "cambio-poblacion" ? changeCuts : cuts(all.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
     unidad: unitOf(data, indicator, medida) };
 }
 export type NationalView = ReturnType<typeof nationalView>;

@@ -155,15 +155,18 @@ MCP returns `valor` for the chosen measure and all three separate values, sorted
 
 ## National map
 
-The home page is one map of the whole country. You choose what to look at (reports, minutes on foot to a service, land value, population, homes or places) and where: the country, a department, a precinct, locality, neighborhood or census zone, and down to each parcel. The card of a place gathers its summary, its yearly facts and its connections. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release.
+The home page is one map of the whole country. You choose what to look at (reports, minutes on foot to a service, land value, population, homes or places) and where: the country, a department, a precinct, locality, neighborhood or census zone, and down to each parcel. The card of a place has two views: its data, and the buses that connect it with other places. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release.
 
 - `/pais`, `/calor`, `/hechos` and `/grafo` open the same map at the right view, so earlier links keep working. The view stays in the URL.
 - Maps that use data only Montevideo publishes say so in the list. `/montevideo` keeps the live buses, the bus finder and the combined layers.
 - Walking times go along the streets of the country, at 80 meters per minute, from the official addresses. Two hours is the maximum.
-- The parcel files (`public/data/catastro`, about 130 MB) are not in Git. `python -m atlas_data parcels` writes them. Set `NEXT_PUBLIC_CATASTRO_URL` to serve them from another host. Without them the map works, but parcels do not appear.
+- `/lugares` lists every department, town and neighborhood, with a page for each one that compares it with others. `/accion` shows where people live more than 30 minutes on foot from a service and which towns have broken water pipes every month, plus the repeated complaints of Montevideo.
+- Connections come from the timetables of the Ministry of Transport (intercity and suburban buses) and from the STM lines in Montevideo.
+- The parcel files (about 130 MB) are not in Git. `python -m atlas_data parcels` writes them to `public/data/catastro` and, when `ATLAS_BUCKET` is set, to the private R2 bucket under `catastro/<edition>`. The site reads them from the bucket at `/data/catastro` with `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `ATLAS_BUCKET_KEY_ID` and `ATLAS_BUCKET_SECRET`. A key that can only read is enough for the site. Without them the map works, but parcels do not appear. `NEXT_PUBLIC_CATASTRO_URL` serves them from another host instead.
+- The monthly refresh updates the parcels. An edition never changes, so nothing is uploaded when the cadastre is the same.
 - Rates divide by the residents of the 2023 census in every year. Areas with fewer than 500 residents have no rate.
 - Reports that the source does not place in a precinct count only for their department.
-- The MCP serves the same values with `consultar_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
+- The MCP serves the same values with `consultar_pais`, buses with `consultar_omnibus`, `/accion` with `consultar_accion_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
 
 ## Neighborhood profiles and comparison
 

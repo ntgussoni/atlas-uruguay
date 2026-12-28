@@ -13,7 +13,10 @@ import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
 import { hitValues, localityName, parcelHits, parcelShard, type ParcelHit, type ParcelsManifest } from "./catastro";
-import { divisions, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath, type National, type NationalZones } from "./pais";
+import { busesPath, daysOf, destinations, suburbanLines, type BusNetwork } from "./buses";
+import { placeDivisions } from "./lugares";
+import { breaks, farFrom, needsPath, type Needs } from "./needs";
+import { areaOf, divisions, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath, type AreaRef, type National, type NationalZones } from "./pais";
 import { absoluteUrl, siteUrl } from "./site";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
@@ -46,7 +49,7 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -260,6 +263,51 @@ export function createAtlasMcp() {
       ...paginate(records, offset, limite) });
   });
 
+  /** A department, town or neighborhood by its code or its name. A name shared by a department and a town means the department. */
+  const findPlace = (data: National, value: string): AreaRef | undefined => {
+    for (const division of placeDivisions) {
+      const area = data.areas[division].find(({ id, nombre }) => (division !== "barrio" && id === value.toUpperCase()) || normalizeName(nombre) === normalizeName(value));
+      if (area) return { division, id: area.id };
+    }
+  };
+
+  server.registerTool("consultar_omnibus", {
+    description: "Ómnibus directos desde un departamento, una localidad o un barrio de Montevideo. lugar acepta el código (SA, SA-120) o el nombre; para una localidad que se llama igual que su departamento usá el código. Sin destino devuelve cada destino interdepartamental con sus servicios por semana, y las líneas suburbanas que paran ahí. Con destino devuelve los horarios de ida y de vuelta, con empresa, días, parada y hora de salida y de llegada. No incluye las líneas del STM: para esas usá consultar_grafo.",
+    annotations, inputSchema: { lugar: text, destino: text.optional(), ...page },
+  }, async ({ lugar, destino, offset, limite }) => {
+    const [data, network, catalog] = await Promise.all([readPublicData<National>(nationalPath), readPublicData<BusNetwork>(busesPath), loadCatalog()]);
+    const place = findPlace(data, lugar);
+    if (!place) return failure("Lugar desconocido. Usá el código o el nombre de un departamento, una localidad o un barrio de Montevideo.");
+    const nameOf = (ref: AreaRef) => areaOf(data, ref)?.nombre ?? ref.id;
+    const base = { archivo: busesPath, fuente: catalog.sources.find(({ id }) => id === "pais-omnibus"), lugar: { ...place, nombre: nameOf(place) },
+      vigencia: { interdepartamental: [network.interdepartamental.desde, network.interdepartamental.hasta], suburbano: [network.suburbano.desde, network.suburbano.hasta] } };
+    const ways = (place.division === "barrio" ? [] : destinations(network, place)).map((item) => ({ ...item, nombre: item.id === item.departamento ? nameOf({ division: "departamento", id: item.id }) : item.nombre }));
+    if (destino) {
+      const way = ways.find(({ id, nombre }) => id === destino.toUpperCase() || normalizeName(nombre) === normalizeName(destino));
+      if (!way) return failure("No hay un ómnibus interdepartamental directo a ese destino. Consultá sin destino para ver los que hay.");
+      const services = (["ida", "vuelta"] as const).flatMap((sentido) => way[sentido].map(({ empresa, dias, sale, llega }) => ({ sentido, empresa, dias: daysOf(dias),
+        sale: { parada: sale.parada, hora: clock(sale.minuto) }, llega: { parada: llega.parada, hora: clock(llega.minuto) } })));
+      return result({ ...base, destino: { id: way.id, nombre: way.nombre }, unidad: "servicios directos", ...paginate(services, offset, limite) });
+    }
+    return result({ ...base, unidad: "servicios por semana, sumando los dos sentidos", suburbanos: suburbanLines(network, place).map(({ linea, viajes }) => ({ codigo: linea.codigo, empresa: linea.empresa, nombre: linea.nombre, viajesPorDiaHabil: viajes })),
+      ...paginate(ways.map(({ id, nombre, departamento, semana }) => ({ id, nombre, departamento, semana })), offset, limite) });
+  });
+
+  server.registerTool("consultar_accion_pais", {
+    description: "Dónde falta algo en Uruguay. tema lejos devuelve cuántas personas viven a más de 30 minutos a pie de un servicio (escuelas, liceos, salud-asse, caif, utu, espacios-publicos, supermercados, farmacias, comisarias o reciclaje), por departamento o, con departamento, por localidad o barrio. tema agua devuelve las localidades con reclamos por roturas de agua en los últimos 12 meses y en cuántos de esos meses hubo. Para los reclamos que se repiten en Montevideo usá consultar_accion.",
+    annotations, inputSchema: { tema: z.enum(["lejos", "agua"]), servicio: text.optional(), departamento: text.optional(), ...page },
+  }, async ({ tema, servicio, departamento, offset, limite }) => {
+    const [data, needs, catalog] = await Promise.all([readPublicData<National>(nationalPath), readPublicData<Needs>(needsPath), loadCatalog()]);
+    const place = departamento ? data.areas.departamento.find(({ id, nombre }) => id === departamento.toUpperCase() || normalizeName(nombre) === normalizeName(departamento)) : undefined;
+    if (departamento && !place) return failure("Departamento desconocido.");
+    const base = { archivo: needsPath, fuente: catalog.sources.find(({ id }) => id === "pais-accion"), actualizado: data.generatedAt, tema, departamento: place?.id ?? null };
+    const area = ({ id, nombre, departamento, poblacion }: National["areas"]["localidad"][number]) => ({ id, nombre, departamento, poblacion });
+    if (tema === "agua") return servicio ? failure("El filtro servicio es solo para el tema lejos.")
+      : result({ ...base, desde: needs.roturas.desde, hasta: needs.roturas.hasta, unidad: "reclamos por roturas y meses con al menos uno", ...paginate(breaks(data, needs, place?.id).map((row) => ({ ...area(row.area), reclamos: row.reclamos, meses: row.meses })), offset, limite) });
+    if (!servicio || !needs.lejos.some(({ id }) => id === servicio)) return failure(`Elegí un servicio: ${needs.lejos.map(({ id }) => id).join(", ")}.`);
+    return result({ ...base, servicio, minutos: needs.minutos, unidad: "personas del Censo 2023 a más de esos minutos a pie", ...paginate(farFrom(data, needs, servicio, place?.id).map((row) => ({ ...area(row.area), personas: row.personas })), offset, limite) });
+  });
+
   server.registerTool("consultar_padron", {
     description: "Busca un padrón urbano o rural en todo Uruguay. El mismo número se repite en muchas localidades, así que devuelve una fila por cada una, con ubicación, superficie, valor catastral y año de construcción. Podés filtrar por departamento (código o nombre). El valor catastral sirve para impuestos y no es un precio de venta.",
     annotations, inputSchema: { padron: z.string().regex(/^\d{1,9}$/), departamento: text.optional(), ...page },
@@ -269,7 +317,7 @@ export function createAtlasMcp() {
     if (departamento && !place) return failure("Departamento desconocido.");
     let shard: Record<string, ParcelHit[]>;
     try {
-      const response = await fetch(new URL(parcelShard(Number(padron)), siteUrl + "/"), { signal: AbortSignal.timeout(8000) });
+      const response = await fetch(new URL(parcelShard(manifest, Number(padron)), siteUrl + "/"), { signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error();
       shard = await response.json();
     } catch {
@@ -399,7 +447,9 @@ export function createAtlasMcp() {
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
     if (fuente === "pais-padrones") return failure("Usá consultar_padron para buscar un padrón de todo el país.");
-    if (fuente === "pais-omnibus-directos") return result({ fuente: source, archivo: source.file, ...await readPublicData<object>(source.file) });
+    if (fuente === "pais-horas") return result({ fuente: source, archivo: source.file, ...await readPublicData<object>(source.file) });
+    if (fuente === "pais-omnibus") return failure("Usá consultar_omnibus para extraer servicios, horarios y líneas de este conjunto.");
+    if (fuente === "pais-accion") return failure("Usá consultar_accion_pais para extraer los valores de este conjunto.");
     if (source.file === nationalPath || source.file === zonesPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: { properties: { kind?: string } }[] }>(source.file);

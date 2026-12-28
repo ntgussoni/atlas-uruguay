@@ -56,7 +56,4 @@ jobs:
           console.log("Edición", edicion, "legible.", Object.keys(shard).length, "números en un archivo de búsqueda");
           EOF
           node --experimental-strip-types leer.mts
-      - uses: actions/upload-artifact@v4
-        with:
-          name: padrones
-          path: public/data/pais/padrones.json
+      - run: gzip -9c public/data/pais/padrones.json | base64 -w 160 | sed 's/^/INDICE /'

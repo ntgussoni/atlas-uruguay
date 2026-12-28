@@ -20,15 +20,17 @@ export const actionLabel = "Reclamos que se repiten";
 export const mvdLabel = (key: HeatKey | "accion") => key === "accion" ? actionLabel : heatLabels[key];
 
 export function topics(data: National): Topic[] {
+  // The summary of its group goes before the services that it adds up.
+  const indicators = data.indicadores.toSorted((a, b) => Number(b.id === "servicios-15") - Number(a.id === "servicios-15"));
   return topicGroups.flatMap((grupo) => [
-    ...data.indicadores.filter((item) => data.temas[item.tema] === grupo).map((indicador): Topic =>
+    ...indicators.filter((item) => data.temas[item.tema] === grupo).map((indicador): Topic =>
       ({ id: indicador.id, grupo, etiqueta: indicador.etiqueta, detalle: detailOf(indicador), indicador })),
     ...(montevideo[grupo] ?? []).map((mvd): Topic => ({ id: mvdId(mvd), grupo, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd })),
   ]);
 }
 
 export type ParcelRef = { departamento: string; loc: string | 0; padron: number };
-export type Tab = "resumen" | "hechos" | "conexiones";
+export type Tab = "datos" | "conexiones";
 export type Place = {
   mapa: string; lugar: string | null; area: AreaRef | null; padron: ParcelRef | null;
   lugares: string[]; ver: Tab; ampliar: boolean; barrio?: string; tema?: string; linea?: string;
@@ -37,7 +39,6 @@ export type Place = {
 };
 
 const own = new Set(["mapa", "lugar", "area", "padron", "lugares", "ver", "ampliar", "barrio", "tema", "linea"]);
-const tabs: Tab[] = ["resumen", "hechos", "conexiones"];
 
 export function parsePlace(params: Record<string, string>): Place {
   const [division, id] = (params.area ?? "").split(/\.(.*)/s);
@@ -49,7 +50,7 @@ export function parsePlace(params: Record<string, string>): Place {
   return {
     mapa, area: area?.division === "departamento" ? null : area, padron,
     lugar: padron?.departamento ?? inside ?? (/^[A-Z]{2}$/.test(params.lugar ?? "") ? params.lugar : null),
-    lugares: (params.lugares ?? "").split(",").filter(Boolean), ver: tabs.find((tab) => tab === params.ver) ?? "resumen", ampliar: params.ampliar === "1",
+    lugares: (params.lugares ?? "").split(",").filter(Boolean), ver: params.ver === "conexiones" ? "conexiones" : "datos", ampliar: params.ampliar === "1",
     barrio: params.barrio, tema: params.tema, linea: params.linea,
     filtros: Object.fromEntries(Object.entries(params).filter(([key]) => !own.has(key))),
   };
@@ -61,7 +62,7 @@ export function placeUrl(place: Place) {
   if (place.area) params.set("area", `${place.area.division}.${place.area.id}`);
   if (place.padron) params.set("padron", `${place.padron.departamento}.${place.padron.loc || "r"}.${place.padron.padron}`);
   if (place.lugares.length) params.set("lugares", place.lugares.join(","));
-  if (place.ver !== "resumen") params.set("ver", place.ver);
+  if (place.ver !== "datos") params.set("ver", place.ver);
   if (place.ampliar) {
     params.set("ampliar", "1");
     for (const key of ["barrio", "tema", "linea"] as const) if (place[key]) params.set(key, place[key]);
@@ -88,7 +89,7 @@ export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pai
     if (params.mapa?.startsWith("mvd-")) return params;
     return { ...params, mapa: mvdId(heatKeys.find((key) => key === params.mapa) ?? "frecuencia"), lugar: "MO" };
   }
-  if (page === "hechos") return { mapa: "hurtos", lugar: "MO", ...params, ver: "hechos", ampliar: "1", ...(/^\d+$/.test(params.barrio ?? "") && { area: `barrio.${params.barrio}` }) };
+  if (page === "hechos") return { mapa: "hurtos", lugar: "MO", ...params, ver: "datos", ampliar: "1", ...(/^\d+$/.test(params.barrio ?? "") && { area: `barrio.${params.barrio}` }) };
   if (page === "grafo") return { mapa: "hurtos", lugar: "MO", ...params, ver: "conexiones", ampliar: "1", ...(/^\d+$/.test(params.barrio ?? "") && { area: `barrio.${params.barrio}` }) };
   if (page === "pais") {
     const { indicador, zona, division, ...rest } = params;

@@ -17,7 +17,7 @@ export default async function ProfileMethodPage() {
   const data = await loadProfiles();
   return (
     <div className="explorer-shell">
-      <ExplorerNav active="barrios" />
+      <ExplorerNav active="lugares" />
       <main className="explorer-main">
         <div className={styles.breadcrumb}><Link href="/barrios">Barrios</Link><span>/</span><span>Método</span></div>
         <div className="explorer-intro"><h1>Cómo se calculan las fichas</h1><p>La ficha, el comparador y el MCP usan el mismo archivo público.</p></div>

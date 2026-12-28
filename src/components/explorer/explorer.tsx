@@ -2,36 +2,43 @@
 
 import Link from "next/link";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDownToLine, Check, ChevronDown, ChevronRight, CircleHelp, List, Map as MapIcon, Share2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn } from "lucide-react";
 import type { MapLibreEvent, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import AtlasBrand from "@/components/atlas-brand";
-import DatasetIcon from "@/components/dataset-icon";
 import Facts from "@/components/facts";
 import GraphExplorer from "@/components/graph-explorer";
 import { Map as BaseMap, MapControls, useMap, type MapRef } from "@/components/ui/map";
 import HeatTopic, { type Slots } from "@/app/calor/heat-explorer";
+import { towns } from "@/lib/lugares";
 import { findParcels, parcelsBase, type Parcel, type ParcelHit, type ParcelsManifest } from "@/lib/catastro";
 import { normalizeName } from "@/lib/data";
-import { areaOf, classOf, divisionNames, divisionsAt, measures, minResidents, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath,
+import { areaOf, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath,
   type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalView, type NationalZones } from "@/lib/pais";
-import { boundsOf, contains, mvdId, parsePlace, placeUrl, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
+import { boundsOf, contains, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
 import ActionTopic from "./action-topic";
-import { formatter, whole, decimal } from "./format";
-import { CountryLayers, NationalLayers, rampColor, type Hover, type VisiblePlaces } from "./national-layers";
+import type { MapLinks } from "./connections";
+import { formatter, whole } from "./format";
+import Info from "./info";
+import { About, Legend } from "./legend";
+import { CountryLayers, NationalLayers, type Hover, type Link as MapLink, type VisiblePlaces } from "./national-layers";
 import ParcelLayers, { parcelHits } from "./parcel-layers";
 import PlaceCard from "./place-card";
+import PlaceLayers from "./place-layers";
 import PlaceSearch from "./place-search";
+import { groupIcons, TopicIcon } from "./topic-icons";
 import TopicList from "./topic-list";
 import { useFile } from "./use-file";
 import styles from "./explorer.module.css";
 
 type Bounds = [number, number, number, number];
 const country: Bounds = [-58.5, -35.05, -53.05, -30.05];
-const levels = ["País", "Departamento", "Zona", "Padrón"] as const;
+/** The groups of topics, with the short name of their button. */
+const groups: Record<string, string> = { Seguridad: "Seguridad", "Cerca de casa": "Cerca", Catastro: "Catastro", Población: "Población", "Hogares y agua": "Hogares", Ciudad: "Ciudad", "Transporte y tránsito": "Transporte" };
 /** From this zoom on, a parcel is large enough to tell it from its neighbors. */
 const parcelZoom = 14;
 const narrow = () => window.innerWidth <= 820;
-const padding = () => narrow() ? { top: 14, bottom: 34, left: 14, right: 14 } : 26;
+/** The box of colors and filters covers the left of a wide map. */
+const padding = () => narrow() ? { top: 56, bottom: 34, left: 14, right: 14 } : { top: 62, bottom: 26, left: innerWidth > 1000 ? 320 : 40, right: 26 };
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -76,48 +83,6 @@ function MapEvents({ onClick, onMove }: { onClick: (event: MapMouseEvent) => voi
   return null;
 }
 
-function Legend({ view }: { view: NationalView }) {
-  const format = formatter(view), missing = view.filas.some((row) => row.valor === null);
-  const { cortes } = view;
-  const label = (from: number, i: number) => i === cortes.length - 1 ? from >= 120 && view.unidad === "minutos a pie" ? format(from) : `${format(from)} o más`
-    : from === 0 && !view.filas.some((row) => row.valor && classOf(view, row.valor) === 0) ? "0" : `${format(from)} a ${format(cortes[i + 1])}`;
-  return <div className={styles.legend}>
-    <strong>{view.indicador.etiqueta}</strong><span>{view.unidad} · {periodName(view.periodo)}</span>
-    <ol>{cortes.map((from, i) => <li key={from}><i style={{ background: rampColor(i, cortes.length) }} />{label(from, i)}</li>)}
-      {missing && <li><i className={styles.noData} />{view.medida === "tasa" ? `Menos de ${minResidents} habitantes` : "Sin dato"}</li>}</ol>
-  </div>;
-}
-
-function About({ data, view }: { data: National; view: NationalView }) {
-  const { indicador, division } = view;
-  const source = data.fuentes.find((item) => item.id === indicador.fuente)!;
-  const layer = indicador.tema === "lugares" ? data.lugares.find((item) => `lugares-${item.id}` === indicador.id) : undefined;
-  return <div className={styles.about}>
-    {indicador.nota && <p>{indicador.nota}</p>}
-    {!!layer?.sinUbicacion && <p>Sin ubicación válida en la fuente: {whole.format(layer.sinUbicacion)}.</p>}
-    {view.medida === "tasa" && <p>La tasa usa la población del Censo 2023 en todos los años. Sube en los centros y balnearios, porque ahí pasa mucha gente que no vive en la zona.</p>}
-    {division === "seccional" && <p>La población de cada seccional es aproximada: sumamos las zonas del censo que caen en ella.
-      {indicador.fuente === "crime-reports" && ` El ${decimal.format(data.calidad.denunciasSinSeccional)} % de las denuncias no se puede ubicar en una seccional y no aparece acá.`}</p>}
-    <p className={styles.links}>
-      <a href={source.url} target="_blank" rel="noreferrer"><CircleHelp size={15} /> {source.organismo}</a>
-      <a href={division === "zona" ? zonesPath : nationalPath} download><ArrowDownToLine size={15} /> Descargar datos</a>
-    </p>
-  </div>;
-}
-
-function Places({ data, shown, own, onToggle, failed }: { data: National; shown: string[]; own: string | null; onToggle: (id: string) => void; failed: boolean }) {
-  return <details className={styles.places}>
-    <summary>Mostrar lugares en el mapa {shown.length > 0 && <b>{shown.length}</b>}</summary>
-    {[...new Set(data.lugares.map((layer) => layer.grupo))].map((group) => <fieldset key={group}><legend>{group}</legend>
-      {data.lugares.filter((layer) => layer.grupo === group).map((layer) => <label key={layer.id}>
-        <input type="checkbox" checked={layer.id === own || shown.includes(layer.id)} disabled={layer.id === own} onChange={() => onToggle(layer.id)} />
-        <DatasetIcon name={layer.icono} color={layer.color} /><span>{layer.etiqueta}</span><small>{whole.format(layer.total)}</small>
-      </label>)}
-    </fieldset>)}
-    {failed && <p className={styles.error} role="alert">No se pudieron cargar algunos lugares.</p>}
-  </details>;
-}
-
 function Records({ view, name, choose }: { view: NationalView; name: string; choose: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(100);
@@ -156,7 +121,9 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
   const [heatStart, setHeatStart] = useState({ key: 0, filtros: place.filtros });
   const [zoom, setZoom] = useState(0);
   const [list, setList] = useState(false);
-  const [panel, setPanel] = useState(false);
+  const [group, setGroup] = useState<string | null>(null);
+  const [filters, setFilters] = useState(false);
+  const [links, setLinks] = useState<MapLinks>(null);
   const [hover, setHover] = useState<Hover>(null);
   const [heatSelected, setHeatSelected] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -243,7 +210,7 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
     const ref = linked.current;
     if (!ref || !zoom || !manifest) return;
     linked.current = null;
-    findParcels(ref.padron).then((hits) => {
+    findParcels(manifest, ref.padron).then((hits) => {
       const hit = hits.find(([department, loc]) => department === ref.departamento && loc === ref.loc);
       if (hit) found.current(ref.padron, hit); else update({ padron: null });
     }).catch(() => update({ padron: null }));
@@ -251,7 +218,7 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
 
   const choose = (id: string, move = true) => {
     const next = all.find((item) => item.id === id)!;
-    setHeatSelected(false); setPanel(false); setList(false);
+    setHeatSelected(false); setGroup(null); setList(false);
     setHeatStart((state) => ({ key: state.key + 1, filtros: {} }));
     // The same year stays selected when the new series has it.
     const { division, medida, periodo } = place.filtros;
@@ -326,29 +293,40 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
     setHeatSelected(false); setHeatStart((state) => ({ key: state.key + 1, filtros })); update({ mapa: mvdId(mapa), filtros });
   }, [update]);
 
-  const level = place.padron || place.lugar && parcels && zoom >= 15 ? 3 : place.area || place.lugar && zoom >= 12 ? 2 : place.lugar ? 1 : 0;
-  const toLevel = (next: number) => {
-    if (next === 0) return toDepartment(null);
-    const here = place.lugar ?? departments.features.find((feature) => contains(feature.geometry, center.current))?.properties.id ?? "MO";
-    if (next === 1) return toDepartment(here);
-    // Parcels show over the national topics.
-    if (next === 3 && !indicator) choose("valor-terreno", false);
-    // Without a chosen point, the largest town of the department.
-    const inside = zoom > 10 && place.lugar;
-    const town = here === "MO" ? [-56.18, -34.9] as [number, number]
-      : [...data.areas.localidad].filter((area) => area.departamento === here).sort((a, b) => b.poblacion - a.poblacion)[0]?.centro;
-    const at = inside ? center.current : town ?? center.current;
-    update({ lugar: here, padron: null });
-    map.current?.flyTo({ center: at, zoom: next === 2 ? 13 : 16.2, duration: still() ? 0 : 900 });
+  /** Flies to where the parcels are visible: the center of the map if it is close, or the largest town. */
+  const toParcels = () => {
+    const town = place.lugar === "MO" ? [-56.18, -34.9] as [number, number]
+      : [...data.areas.localidad].filter((area) => area.departamento === place.lugar).sort((a, b) => b.poblacion - a.poblacion)[0]?.centro;
+    map.current?.flyTo({ center: zoom > 10 ? center.current : town ?? center.current, zoom: 16.2, duration: still() ? 0 : 900 });
   };
+  const mapLinks = useMemo<MapLink[]>(() => {
+    if (!links || place.ver !== "conexiones") return [];
+    // Buses leave from the main town, which is rarely at the center of its department.
+    const at = (ref: AreaRef) => ref.division === "departamento" ? towns(national, ref.id)[0]?.centro : areaOf(national, ref)?.centro;
+    const desde = at(links.desde);
+    return desde ? links.hacia.flatMap((ref) => { const hasta = at(ref); return hasta ? [{ id: ref.id, desde, hasta, activo: links.activo }] : []; }) : [];
+  }, [links, place.ver, national]);
+  /** Shows both ends of the connections, and goes back to the place when that view closes. */
+  const joined = useRef(false);
+  const ready = zoom > 0;
+  useEffect(() => {
+    if (!ready) return;
+    if (!mapLinks.length) {
+      if (joined.current && place.ver === "datos") fit(outline ? boundsOf(outline.geometry) : departmentBounds(place.lugar));
+      joined.current = false;
+      return;
+    }
+    joined.current = true;
+    const points = mapLinks.flatMap(({ desde, hasta }) => [desde, hasta]), x = points.map(([lon]) => lon), y = points.map(([, lat]) => lat);
+    fit([Math.min(...x) - 0.01, Math.min(...y) - 0.01, Math.max(...x) + 0.01, Math.max(...y) + 0.01]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- Only when the connections change.
+  }, [mapLinks, ready]);
   const lost = topic.mvd && place.lugar !== "MO";
   const lugarName = place.lugar ? areaOf(national, { division: "departamento", id: place.lugar })!.nombre : "Uruguay";
   const share = async () => {
     try { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     catch { window.prompt("Copiá el enlace", window.location.href); }
   };
-  const title = topic.mvd ? "solo Montevideo" : place.lugar && division !== "departamento" ? `por ${divisionNames[division].singular}` : "por departamento";
-
   return <div className={styles.shell}>
     <header className={styles.header}>
       <button className={`map-brand ${styles.brand}`} aria-label="Ver todo el país" onClick={() => toDepartment(null)}><AtlasBrand /></button>
@@ -360,29 +338,41 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
       </nav>
       <PlaceSearch data={national} manifest={manifest} lugar={place.lugar} onDepartment={toDepartment} onArea={toArea} onParcel={toParcel} />
       <nav className={styles.sections} aria-label="Secciones">
-        <Link href="/barrios">Barrios</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link>
+        <Link href="/lugares">Lugares</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link>
         <button onClick={share}>{copied ? <Check size={16} /> : <Share2 size={16} />}<span>{copied ? "Copiado" : "Compartir"}</span></button>
       </nav>
     </header>
     <main className={styles.workspace}>
-      <aside className={styles.panel} data-open={panel}>
-        <button className={styles.picker} aria-expanded={panel} onClick={() => setPanel(!panel)}><span><b>{topic.etiqueta}</b><small>{title}</small></span>{panel ? <X size={18} /> : <><em>Cambiar tema</em><ChevronDown size={18} /></>}</button>
-        <div className={styles.panelBody}>
-          <div className={styles.pick}><h1>Qué mirar</h1><TopicList key={topic.grupo} topics={all} active={topic} onChoose={choose} /></div>
-          <div className={styles.read}>{view && <><Legend view={view} /><About data={data} view={view} /></>}
-          <div ref={slot.panel} className={styles.heatPanel} />
-          <Places data={national} shown={place.lugares} own={own} failed={visible.some((id) => files[id] === null)}
-            onToggle={(id) => update({ lugares: place.lugares.includes(id) ? place.lugares.filter((item) => item !== id) : [...place.lugares, id] })} />
-          </div>
-        </div>
-      </aside>
+      <nav className={styles.rail} aria-label="Qué mirar">{topicGroups.filter((name) => name in groups).map((name) => {
+        const Icon = groupIcons[name];
+        return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
+      })}</nav>
       <div className={styles.stage}>
+        {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
+        <section className={styles.box} data-filters={filters} aria-label="Colores y filtros">
+          <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
+            {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
+            <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button></header>
+          {view && <><p>{view.unidad[0].toUpperCase() + view.unidad.slice(1)}</p><Legend view={view} />
+            <div className={styles.filters}>
+              {options.length > 1 && <label>Dividir por<select value={division} onChange={(event) => filter({ division: event.target.value })}>
+                {options.map((id) => <option key={id} value={id}>{divisionNames[id].plural[0].toUpperCase() + divisionNames[id].plural.slice(1)}</option>)}</select></label>}
+              {view.indicador.por && <label>Medida<select value={view.medida} onChange={(event) => filter({ medida: event.target.value })}>
+                <option value="tasa">Cada {whole.format(view.indicador.por)} habitantes</option><option value="total">Total</option></select></label>}
+              {view.indicador.periodos.length > 1 && <label>Período<select value={view.periodo.id} onChange={(event) => filter({ periodo: event.target.value })}>
+                {view.indicador.periodos.map((item) => <option key={item.id} value={item.id}>{item.id === "12m" ? "Últimos 12 meses" : periodName(item)}</option>)}</select></label>}
+            </div></>}
+          <div ref={slot.panel} className={styles.heatPanel} />
+          <div ref={slot.controls} className={styles.heatControls} />
+          {view && <div className={styles.boxActions}><button onClick={() => setList(!list)}>{list ? <><MapIcon size={15} /> Ver mapa</> : <><List size={15} /> Ver lista</>}</button>
+            {scale && place.lugar && parcels && zoom < parcelZoom && !list && <button onClick={toParcels}><ZoomIn size={15} /> Ver cada padrón</button>}</div>}
+        </section>
         <section className={styles.canvas} aria-label={`${topic.etiqueta} en ${lugarName}`}>
           <Boundary>
             {base === undefined ? <div className={styles.message} role="status">Cargando mapa…</div> :
               <BaseMap ref={map} theme="light" blank={!base} styles={base ? { light: base } : undefined}
                 bounds={departmentBounds(place.lugar)} fitBoundsOptions={{ padding: padding() }} minZoom={4.5} maxZoom={19} dragRotate={false} pitchWithRotate={false} touchPitch={false}>
-                <CountryLayers departments={departments} lugar={place.lugar} outline={outline} places={places} onHover={setHover} />
+                <CountryLayers departments={departments} lugar={place.lugar} outline={outline} places={places} links={mapLinks} onHover={setHover} />
                 {view && loaded.data && <NationalLayers shapes={loaded.data} departments={departments} view={view} lugar={place.lugar} faded={!!scale && parcels} onHover={setHover} format={format} />}
                 {parcels && <ParcelLayers key={place.lugar} manifest={manifest!} lugar={place.lugar!} scale={scale} selected={place.padron} pending={pending}
                   onFound={(datos) => {
@@ -393,46 +383,29 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
                   ? <ActionTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onSelected={setHeatSelected} />
                   : <HeatTopic key={`${topic.mvd}-${heatStart.key}`} mapa={topic.mvd} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onOpen={onOpen} onSelected={setHeatSelected} />)}
                 <MapEvents onClick={onClick} onMove={onMove} />
-                <MapControls position="top-right" showZoom />
+                <MapControls className={styles.zoom} position="top-right" showZoom />
               </BaseMap>}
             {base === null && <small className={styles.offline}>Sin mapa de fondo</small>}
           </Boundary>
           <div ref={slot.stage} className={styles.overlay} />
-          {view && <button className={styles.toggle} onClick={() => setList(!list)}>{list ? <><MapIcon size={16} /> Mapa</> : <><List size={16} /> Lista</>}</button>}
-          {!list && <div className={styles.levels} role="group" aria-label="Acercar o alejar">
-            {levels.map((name, i) => <button key={name} aria-pressed={level === i} disabled={i === 3 && !manifest} onClick={() => toLevel(i)}>{name}</button>)}
-          </div>}
+          {!list && <PlaceLayers data={national} shown={place.lugares} own={own} failed={visible.some((id) => files[id] === null)}
+            onToggle={(id) => update({ lugares: place.lugares.includes(id) ? place.lugares.filter((item) => item !== id) : [...place.lugares, id] })} onCount={(id) => choose(`lugares-${id}`)} />}
           {(loaded.failed || zones.failed) && <div className={styles.message} role="alert">No se pudieron cargar estos límites. <button onClick={() => location.reload()}>Reintentar</button></div>}
           {indicator && !loaded.failed && !zones.failed && (!view || !loaded.data) && <div className={styles.message} role="status">Cargando {divisionNames[division].plural}…</div>}
           {lost && <div className={styles.message} role="status"><b>{topic.etiqueta}</b> solo existe en Montevideo. No hay datos publicados con ese detalle para el resto del país.
             <button onClick={() => toDepartment("MO")}>Ir a Montevideo</button><button onClick={() => choose("hurtos")}>Ver otro tema en {lugarName}</button></div>}
-          {scale && place.lugar && zoom < parcelZoom && !list && <p className={styles.hint}>Acercá el mapa para ver cada padrón.</p>}
           {hover && !list && !(scale && parcels && zoom >= parcelZoom) && <div className={styles.hover}><strong>{hover.title}</strong><span>{hover.detail}</span></div>}
           {list && view && <Records key={`${view.indicador.id}-${division}-${place.lugar}`} view={view} name={division === "departamento" ? "Uruguay" : lugarName}
             choose={(id) => division === "departamento" ? toDepartment(id) : toArea({ division, id })} />}
         </section>
-        <div className={styles.controls}>
-          <div ref={slot.controls} className={styles.heatControls} />
-          {view && <>
-            {(options.length > 1 || place.lugar) && <div role="group" aria-label="Dividir por">{options.map((id) =>
-              <button key={id} aria-pressed={division === id} onClick={() => filter({ division: id })}>{divisionNames[id].plural[0].toUpperCase() + divisionNames[id].plural.slice(1)}</button>)}</div>}
-            {view.indicador.por && <div role="group" aria-label="Medida">
-              <button aria-pressed={view.medida === "tasa"} onClick={() => filter({ medida: "tasa" })}>Cada {whole.format(view.indicador.por)} hab.</button>
-              <button aria-pressed={view.medida === "total"} onClick={() => filter({ medida: "total" })}>Total</button>
-            </div>}
-            {view.indicador.periodos.length > 1 ? <select aria-label="Período" value={view.periodo.id} onChange={(event) => filter({ periodo: event.target.value })}>
-              {view.indicador.periodos.map((item) => <option key={item.id} value={item.id}>{periodName(item)}</option>)}
-            </select> : <span>{/^\d{4}$/.test(view.periodo.id) ? `Censo ${view.periodo.id}` : periodName(view.periodo)}</span>}
-          </>}
-        </div>
       </div>
       <PlaceCard data={data} place={place} topic={topic} view={view} manifest={manifest} parcel={parcel && place.padron && parcel.ref.padron === place.padron.padron && parcel.ref.loc === place.padron.loc ? parcel.datos : null}
-        heatSlot={slot.card} heatSelected={heatSelected} onTab={(ver: Tab) => update({ ver })} onTopic={choose} onArea={toArea} onDepartment={toDepartment}
+        heatSlot={slot.card} heatSelected={heatSelected} onTab={(ver: Tab) => update({ ver })} onTopic={choose} onArea={toArea} onDepartment={toDepartment} onLinks={setLinks}
         onClear={() => { update(place.padron ? { padron: null } : { area: null }); setPending(null); }}
         onExpand={(ver) => update({ ver, ampliar: true, barrio: place.area?.division === "barrio" ? place.area.id : undefined, tema: undefined, linea: undefined })} />
-      {place.ampliar && place.ver !== "resumen" && <section className={styles.expanded} aria-label={place.ver === "hechos" ? "Hechos de Montevideo" : "Grafo de Montevideo"}>
+      {place.ampliar && <section className={styles.expanded} aria-label={place.ver === "datos" ? "Hechos de Montevideo" : "Grafo de Montevideo"}>
         <button className={styles.back} onClick={() => update({ ampliar: false })}><X size={17} /> Volver al mapa</button>
-        {place.ver === "hechos" ? <Facts barrio={place.barrio} tema={place.tema} onChange={(barrio, tema) => update({ barrio, tema })} />
+        {place.ver === "datos" ? <Facts barrio={place.barrio} tema={place.tema} onChange={(barrio, tema) => update({ barrio, tema })} />
           : <GraphExplorer barrio={place.barrio} linea={place.linea} onChange={(at) => update(at.kind === "area" ? { barrio: at.id, linea: undefined } : { linea: at.id, barrio: undefined })} />}
       </section>}
     </main>

@@ -35,7 +35,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="explorer-shell">
-      <ExplorerNav active="barrios" />
+      <ExplorerNav active="lugares" />
       <main className="explorer-main">
         <div className={styles.breadcrumb}><Link href="/barrios">Barrios</Link><span>/</span><span>Comparar</span></div>
         <div className="explorer-intro">

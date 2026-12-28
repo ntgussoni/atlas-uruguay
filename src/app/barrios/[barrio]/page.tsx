@@ -63,7 +63,7 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
   return (
     <div className="explorer-shell">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
-      <ExplorerNav active="barrios" map={map} />
+      <ExplorerNav active="lugares" map={map} />
       <main className="explorer-main">
         <div className={styles.breadcrumb}><Link href="/barrios">Barrios</Link><span>/</span><span>{area.name}</span></div>
         <header className={styles.profileHero}>

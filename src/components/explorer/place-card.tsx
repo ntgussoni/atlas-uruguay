@@ -1,42 +1,38 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { ArrowRight, ChevronDown, Expand, X } from "lucide-react";
-import { compareNames, routesAt, type AtlasGraph } from "@/lib/explorer";
+import { useMemo, useState } from "react";
+import { ArrowRight, ChevronDown, Expand, Map as MapIcon, X } from "lucide-react";
 import { localityName, type Parcel, type ParcelsManifest } from "@/lib/catastro";
 import { around, type Place, type Tab, type Topic } from "@/lib/explorar";
-import { areaOf, cardsPath, divisionNames, minResidents, periodName, reading, type AreaRef, type National, type NationalCards, type NationalView, type Reading } from "@/lib/pais";
-import { formatter, whole } from "./format";
+import { placePath, profile } from "@/lib/lugares";
+import { areaOf, cardsPath, countryReading, divisionNames, minResidents, periodName, reading, yearsOf, type AreaRef, type National, type NationalCards, type NationalView, type Reading } from "@/lib/pais";
+import Connections, { type MapLinks } from "./connections";
+import { formatter, ranked, signed, unit, whole, type Value } from "./format";
+import Info from "./info";
+import { groupIcons, TopicIcon } from "./topic-icons";
 import { useFile } from "./use-file";
 import styles from "./explorer.module.css";
 
-const tabNames: Record<Tab, string> = { resumen: "Resumen", hechos: "Hechos", conexiones: "Conexiones" };
-/** The short profile of any place. Each value comes from the finest area that has it. */
-const profile = ["hurtos", "rapinas", "violencia-domestica", "a-pie-espacios-publicos", "a-pie-salud-asse", "a-pie-escuelas", "a-pie-supermercados", "valor-terreno", "anio-construccion", "roturas-agua", "saneamiento", "universidad"];
-const series = ["hurtos", "rapinas", "lesiones", "violencia-domestica", "abigeato", "homicidios", "roturas-agua"];
-const hourNames: Record<string, string> = { rapinas: "Rapiñas", lesiones: "Lesiones", hurtos: "Hurtos" };
+const tabNames: Record<Tab, string> = { datos: "Datos", conexiones: "Conexiones" };
 const regimes: Record<string, string> = { CO: "Propiedad común", PH: "Propiedad horizontal", UH: "Urbanización en propiedad horizontal" };
 
-function where(item: Reading, data: National) {
-  const name = item.division === "departamento" ? "departamentos" : `${divisionNames[item.division].plural} de ${areaOf(data, { division: "departamento", id: item.area.departamento })!.nombre}`;
-  return `Puesto ${whole.format(item.puesto!)} de ${whole.format(item.de)} ${name}`;
+function where(item: Value, data: National) {
+  const name = item.division === "departamento" ? "departamentos" : `${divisionNames[item.division!].plural} de ${areaOf(data, { division: "departamento", id: item.area!.departamento })!.nombre}`;
+  return `Puesto ${whole.format(item.puesto!)} de ${whole.format(item.de!)} ${name}, de mayor a menor`;
 }
-/** The name already says what is counted, so the list only needs the base of a rate. */
-const unit = (item: Reading) => item.medida === "tasa" ? `cada ${whole.format(item.indicador.por!)} hab.` : item.unidad;
-const label = (item: Reading["indicador"]) => item.id.startsWith("a-pie-") ? `${item.etiqueta}, a pie` : item.etiqueta;
-
 export type CardProps = {
   data: National; place: Place; topic: Topic; view: NationalView | null; manifest?: ParcelsManifest; parcel: Parcel | null;
   heatSlot: (element: HTMLElement | null) => void; heatSelected: boolean;
   onTab: (tab: Tab) => void; onTopic: (id: string) => void; onArea: (area: AreaRef) => void; onDepartment: (id: string) => void;
-  onClear: () => void; onExpand: (tab: Tab) => void;
+  onClear: () => void; onExpand: (tab: Tab) => void; onLinks: (links: MapLinks) => void;
 };
 
 export default function PlaceCard(props: CardProps) {
   const { data, place, topic, view, heatSelected } = props;
-  const [open, setOpen] = useState(false);
-  const chain = around(data, place);
+  const [open, setOpen] = useState(place.ver === "conexiones");
+  const { area: at, lugar } = place;
+  const chain = useMemo(() => around(data, { area: at, lugar }), [data, at, lugar]);
   const area = chain[0] && areaOf(data, chain[0]);
   const main = view && reading(data, view.indicador.id, chain, { periodo: view.periodo.id, medida: view.medida });
   const title = place.padron ? `Padrón ${place.padron.padron}` : area?.nombre ?? "Uruguay";
@@ -44,157 +40,132 @@ export default function PlaceCard(props: CardProps) {
   const people = area ?? { poblacion: data.areas.departamento.reduce((sum, item) => sum + item.poblacion, 0), km2: data.areas.departamento.reduce((sum, item) => sum + item.km2, 0) };
   return <section className={styles.card} data-open={open || heatSelected} aria-label="Lugar elegido">
     <button className={styles.grip} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}: {formatter(main)(main.valor)} {main.unidad !== "año" && main.unidad}</small>}</span><ChevronDown size={18} />
+      <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
     </button>
     <div className={styles.cardBody}>
-      <div ref={props.heatSlot} className={styles.heatDetail} />
       <header>
         <small>{kind}</small><h2 aria-live="polite">{title}</h2>
         {(place.area || place.padron) && <button aria-label="Cerrar este lugar" onClick={props.onClear}><X size={17} /></button>}
-        {!place.padron && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes en 2023 · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
+        {!place.padron && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
         {!place.padron && chain.length > 1 && <p className={styles.parents}>{chain.slice(1).map((ref) => {
           const parent = areaOf(data, ref);
           return parent && <button key={ref.division} onClick={() => ref.division === "departamento" ? props.onDepartment(ref.id) : props.onArea(ref)}>{parent.nombre}</button>;
         })}</p>}
       </header>
+      <div ref={props.heatSlot} className={styles.heatDetail} />
       <div className={styles.tabs} role="tablist" aria-label="Qué ver de este lugar">
         {(Object.keys(tabNames) as Tab[]).map((tab) => <button key={tab} role="tab" aria-selected={place.ver === tab} onClick={() => props.onTab(tab)}>{tabNames[tab]}</button>)}
       </div>
-      {place.ver === "resumen" ? <Summary {...props} chain={chain} main={main ?? undefined} />
-        : place.ver === "hechos" ? <Facts {...props} chain={chain} /> : <Connections {...props} chain={chain} />}
+      {place.ver === "datos" ? <Data {...props} chain={chain} main={main ?? undefined} />
+        : <Connections key={chain.map((ref) => ref.id).join()} data={data} chain={chain} onArea={props.onArea} onDepartment={props.onDepartment} onLinks={props.onLinks}
+          onGraph={place.lugar === "MO" ? () => props.onExpand("conexiones") : undefined} />}
     </div>
   </section>;
 }
 
-type Part = CardProps & { chain: AreaRef[] };
-
-function Summary({ data, place, topic, view, manifest, parcel, chain, main, onTopic, onDepartment, onArea }: Part & { main?: Reading }) {
-  const barrio = chain.find((ref) => ref.division === "barrio");
-  const rows = profile.flatMap((id) => {
-    if (id === topic.id) return [];
-    const item = reading(data, id, chain);
+/** Everything known about a place in one list: one line per value, and its history inside. */
+function Data({ data, place, topic, view, manifest, parcel, chain, main, onTopic, onDepartment, onArea, onExpand }: CardProps & { chain: AreaRef[]; main?: Reading }) {
+  const cards = useFile<NationalCards>(cardsPath).data;
+  const read = (id: string): Value | undefined => chain.length ? reading(data, id, chain) : countryReading(data, id);
+  const finest = chain[0]?.division;
+  const groups = profile.map(({ grupo, ids }) => ({ grupo, rows: ids.flatMap((id) => {
+    const item = id === topic.id ? undefined : read(id);
     return item && item.valor !== null ? [item] : [];
-  });
+  }) }));
+  // Inside a department, a value of the whole department is not about this place. It waits in its own list.
+  const wide = finest && finest !== "departamento" ? groups.flatMap(({ rows }) => rows.filter((item) => item.division === "departamento")) : [];
+  const rows = (list: Value[], common?: string) => <ul>{list.map((item) => <Row key={item.indicador.id} item={item} common={common} data={data} cards={cards} lugar={place.lugar} own={!finest || item.division === finest} onTopic={onTopic} />)}</ul>;
+  const page = chain.map((ref) => placePath(data, ref)).find(Boolean);
+  const current: Value | undefined = main ?? (view && !chain.length ? countryReading(data, view.indicador.id, { periodo: view.periodo.id, medida: view.medida }) : undefined);
   return <>
     {place.padron && manifest && <ParcelFacts place={place.padron} parcel={parcel} manifest={manifest} />}
-    {view && (main ? <div className={styles.main}>
-      <small>{topic.etiqueta} · {periodName(main.periodo)}</small>
-      {(place.padron || main.division !== chain[0]?.division) && <small>Dato de {main.division === "departamento" ? `todo el departamento de ${main.area.nombre}` : main.area.nombre}</small>}
-      <p><strong>{formatter(main)(main.valor)}</strong> {main.valor !== null && main.unidad !== "año" && main.unidad}</p>
-      {main.puesto && main.de > 1 && main.indicador.id !== "anio-construccion" && <p>{where(main, data)}, de mayor a menor.</p>}
-      {main.valor === null && main.total !== null && <p>No calculamos la tasa porque viven menos de {minResidents} personas.</p>}
-      {main.medida === "tasa" && main.total !== null && <p>Son {whole.format(main.total)} {main.indicador.unidad} en total.</p>}
-    </div> : !place.lugar && <Top view={view} choose={(id) => view.division === "departamento" ? onDepartment(id) : onArea({ division: view.division, id })} />)}
-    {rows.length > 0 && <div className={styles.profile}>
-      <h3>Más datos de este lugar</h3>
-      <ul>{rows.map((item) => <li key={item.indicador.id}><button onClick={() => onTopic(item.indicador.id)}>
-        <span>{label(item.indicador)}<small>{item.division !== chain[0]?.division && `${item.division === "departamento" ? "Todo el departamento" : item.area.nombre} · `}{item.puesto && item.de > 1 && item.indicador.id !== "anio-construccion" && where(item, data)}</small></span>
-        <b>{formatter(item)(item.valor)}{item.indicador.id !== "anio-construccion" && <small>{unit(item)}</small>}</b>
-      </button></li>)}</ul>
+    {current && <div className={styles.main}>
+      <h3><TopicIcon id={topic.id} grupo={topic.grupo} size={16} />{topic.etiqueta}</h3>
+      <p><strong>{signed(current)}</strong> {current.valor !== null && current.unidad !== "año" && current.unidad}</p>
+      <small>{periodName(current.periodo)}{current.area && (place.padron || current.division !== finest) && ` · Dato de ${current.division === "departamento" ? `todo el departamento de ${current.area.nombre}` : current.area.nombre}`}</small>
+      {ranked(current) && <small>{where(current, data)}.</small>}
+      {current.valor === null && current.total !== null && <small>No calculamos la tasa porque viven menos de {minResidents} personas.</small>}
+      <History item={current} data={data} cards={cards} lugar={place.lugar} />
     </div>}
-    {barrio && <Link className={styles.action} href={`/barrios/${barrio.id}`}>Ficha completa del barrio <ArrowRight size={15} /></Link>}
+    {view && !place.lugar && <Top view={view} choose={(id) => view.division === "departamento" ? onDepartment(id) : onArea({ division: view.division, id })} />}
+    {finest && <p className={styles.key}><i className={styles.track}><em style={{ left: "75%" }} /></i>El punto compara con {finest === "departamento" ? "los otros departamentos" : `${finest === "barrio" ? "los otros" : "las otras"} ${divisionNames[finest].plural} del departamento`}: a la derecha, los valores más altos.</p>}
+    {groups.map(({ grupo, rows: all }) => {
+      const list = all.filter((item) => !wide.includes(item)), Icon = groupIcons[grupo];
+      // The unit that most lines share is said once, in the heading.
+      const units = list.map(unit), common = units.toSorted((a, b) => units.filter((item) => item === b).length - units.filter((item) => item === a).length)[0];
+      const shared = units.filter((item) => item === common).length > 1 ? common : undefined;
+      return list.length > 0 && <section key={grupo} className={styles.facts}><h3><Icon size={16} aria-hidden="true" />{grupo}{shared && <small>{shared}</small>}</h3>{rows(list, shared)}</section>;
+    })}
+    {wide.length > 0 && <details className={styles.wide}><summary>Datos de todo {areaOf(data, chain.at(-1)!)!.nombre}<ChevronDown size={16} /></summary><div className={styles.facts}>{rows(wide)}</div></details>}
+    {(page || place.lugar === "MO") && <p className={styles.actions}>
+      {page && <Link href={page}>Ficha completa y comparación <ArrowRight size={15} /></Link>}
+      {place.lugar === "MO" && <button onClick={() => onExpand("datos")}>Comparaciones de Montevideo <Expand size={14} /></button>}
+    </p>}
   </>;
+}
+
+function Row({ item, common, data, cards, lugar, own, onTopic }: { item: Value; common?: string; data: National; cards?: NationalCards; lugar: string | null; own: boolean; onTopic: (id: string) => void }) {
+  const { indicador } = item, position = ranked(item) ? 1 - (item.puesto! - 1) / (item.de! - 1) : null;
+  return <li><details name="dato">
+    <summary data-ranked={position !== null}>
+      <span>{indicador.etiqueta}{!own && item.area && item.division !== "departamento" && <small>{item.area.nombre}</small>}</span>
+      <b>{signed(item)}{unit(item) !== common && <small>{unit(item)}</small>}</b>
+      {position === null ? null : <i className={styles.track} title={where(item, data)}><em style={{ left: `${position * 100}%` }} /></i>}
+    </summary>
+    <div>
+      {ranked(item) && <p>{where(item, data)}.</p>}
+      {item.medida === "tasa" && item.total !== null && <p>{whole.format(item.total)} {indicador.unidad} en total. {periodName(item.periodo)}.</p>}
+      <History item={item} data={data} cards={cards} lugar={lugar} />
+      <div className={styles.rowActions}><button onClick={() => onTopic(indicador.id)}><MapIcon size={14} /> Ver en el mapa</button>{indicador.nota && <Info label={`Qué mide ${indicador.etiqueta}`}><p>{indicador.nota}</p></Info>}</div>
+    </div>
+  </details></li>;
+}
+
+/** The years of a series and, for some crimes, the hours of the day. */
+function History({ item, data, cards, lugar }: { item: Value; data: National; cards?: NationalCards; lugar: string | null }) {
+  const years = yearsOf(data, item.indicador, item.area && { division: item.division!, id: item.area.id });
+  const hours = item.division === "departamento" && lugar ? cards?.horas.valores[lugar]?.[item.indicador.id] : undefined;
+  return <>
+    {years.length > 1 && years.some((year) => year.valor) && <Bars title={`Total de ${item.indicador.unidad} por año`} values={years.map(({ id, valor }) => ({ id, texto: id, valor }))} />}
+    {hours && <Bars title={`Según la hora, en ${cards!.horas.anio}`} values={hours.map((valor, hour) => ({ id: String(hour), texto: `${hour} h`, valor }))} />}
+  </>;
+}
+
+function Bars({ title, values }: { title: string; values: { id: string; texto: string; valor: number }[] }) {
+  const top = Math.max(...values.map((item) => item.valor), 1), few = values.length < 13;
+  return <figure className={styles.bars}>
+    <figcaption>{title}</figcaption>
+    <ol>{values.map((item) => <li key={item.id} title={`${item.texto}: ${whole.format(item.valor)}`}>
+      <span className="sr-only">{item.texto}: {whole.format(item.valor)}</span>
+      {few && <b aria-hidden="true">{item.valor >= 10000 ? `${whole.format(item.valor / 1000)} mil` : whole.format(item.valor)}</b>}
+      <i style={{ height: `${Math.max(item.valor / top * 44, item.valor ? 2 : 0)}px` }} />
+      <small aria-hidden="true">{few || Number(item.id) % 6 === 0 ? item.texto : ""}</small></li>)}</ol>
+  </figure>;
 }
 
 function Top({ view, choose }: { view: NationalView; choose: (id: string) => void }) {
   const format = formatter(view), rows = view.filas.filter((row) => row.valor !== null);
-  return <div className={styles.profile}>
-    <h3>{view.indicador.etiqueta}: los valores más altos</h3>
-    <ol>{rows.slice(0, 5).map((row) => <li key={row.id}><button onClick={() => choose(row.id)}>
-      <span>{row.puesto}. {row.nombre}</span><b>{format(row.valor)}</b></button></li>)}</ol>
-    <p>{view.unidad} · {periodName(view.periodo)}. Tocá un departamento para ver sus barrios, localidades y zonas.</p>
-  </div>;
+  return <section className={styles.facts}><h3>Dónde es más alto</h3>
+    <ol className={styles.top}>{rows.slice(0, 5).map((row) => <li key={row.id}><button onClick={() => choose(row.id)}><span>{row.puesto}. {row.nombre}</span><b>{format(row.valor)}</b></button></li>)}</ol>
+  </section>;
 }
 
 function ParcelFacts({ place, parcel, manifest }: { place: NonNullable<Place["padron"]>; parcel: Parcel | null; manifest: ParcelsManifest }) {
   const row = (name: string, value: string | false | undefined) => value && <div><dt>{name}</dt><dd>{value}</dd></div>;
   const units = parcel?.unidades && parcel.unidades > 1 ? parcel.unidades : 0;
   return <div className={styles.parcel}>
-    <p>{localityName(manifest, place.departamento, place.loc)}{parcel?.reg && ` · ${regimes[parcel.reg] ?? parcel.reg}`}</p>
+    <div className={styles.parcelName}>{localityName(manifest, place.departamento, place.loc)}{parcel?.reg && ` · ${regimes[parcel.reg] ?? parcel.reg}`}
+      <Info label="Qué es el valor catastral"><p>El valor catastral se usa para calcular impuestos. No es el precio de venta.</p>
+        {parcel && parcel.vtotal === undefined && <p>El registro publicado no trae el valor de este padrón.</p>}
+        <p><a href={manifest.fuente} target="_blank" rel="noreferrer">{manifest.organismo}</a></p></Info></div>
     {!parcel ? <p role="status">Buscando el padrón en el mapa…</p> : <dl>
-      {row("Superficie del terreno", parcel.ha !== undefined ? `${parcel.ha.toLocaleString("es-UY", { maximumFractionDigits: 1 })} ha` : parcel.terreno ? `${whole.format(parcel.terreno)} m²` : undefined)}
-      {row("Superficie construida", !!parcel.edificado && `${whole.format(parcel.edificado)} m²`)}
+      {row("Terreno", parcel.ha !== undefined ? `${parcel.ha.toLocaleString("es-UY", { maximumFractionDigits: 1 })} ha` : parcel.terreno ? `${whole.format(parcel.terreno)} m²` : undefined)}
+      {row("Construido", !!parcel.edificado && `${whole.format(parcel.edificado)} m²`)}
       {row("Unidades", !!units && whole.format(units))}
-      {row("Año de la construcción más antigua", !!parcel.anio && String(parcel.anio))}
+      {row("Construcción más antigua", !!parcel.anio && String(parcel.anio))}
       {row("Valor catastral del terreno", !units && !!parcel.vterreno && `$ ${whole.format(parcel.vterreno)}`)}
       {row(units ? "Valor catastral de todas las unidades" : "Valor catastral total", !!parcel.vtotal && `$ ${whole.format(parcel.vtotal)}`)}
       {row("Sección catastral", parcel.sec !== undefined && String(parcel.sec))}
     </dl>}
-    <p>El valor catastral se usa para calcular impuestos. No es el precio de venta. {parcel && parcel.vtotal === undefined && "El registro publicado no trae el valor de este padrón. "}
-      <a href={manifest.fuente} target="_blank" rel="noreferrer">{manifest.organismo}</a></p>
   </div>;
-}
-
-function Bars({ title, note, values, format }: { title: string; note?: string; values: { id: string; texto: string; valor: number; parcial?: boolean }[]; format: (value: number) => string }) {
-  const top = Math.max(...values.map((item) => item.valor), 1);
-  return <figure className={styles.bars}>
-    <figcaption><b>{title}</b>{note && <small>{note}</small>}</figcaption>
-    <ol>{values.map((item) => <li key={item.id} title={`${item.texto}: ${format(item.valor)}`}>
-      <span className="sr-only">{item.texto}: {format(item.valor)}</span>
-      {values.length < 13 && <b aria-hidden="true">{format(item.valor)}</b>}
-      <i style={{ height: `${Math.max(item.valor / top * 64, item.valor ? 2 : 0)}px` }} />
-      <small aria-hidden="true">{values.length > 13 ? Number(item.id) % 6 ? "" : item.texto : item.texto}</small></li>)}</ol>
-  </figure>;
-}
-
-function Facts({ data, place, chain, onExpand }: Part) {
-  const cards = useFile<NationalCards>(cardsPath);
-  // Only full years: the last one is still growing.
-  const found = series.flatMap((id) => {
-    const indicator = data.indicadores.find((item) => item.id === id)!;
-    const country = !chain.length;
-    const ref = country ? undefined : chain.find((item) => indicator.valores[item.division]);
-    if (!country && !ref) return [];
-    const index = ref ? data.areas[ref.division]!.findIndex((area) => area.id === ref.id) : -1;
-    const years = indicator.periodos.filter((item) => /^\d{4}$/.test(item.id) && item.hasta.slice(5, 7) === "12").sort((a, b) => a.id.localeCompare(b.id)).slice(-8);
-    const values = years.map((year) => {
-      const list = indicator.valores[ref?.division ?? "departamento"]![year.id];
-      return { id: year.id, texto: year.id, valor: ref ? list[index] ?? 0 : list.reduce<number>((sum, value) => sum + (value ?? 0), 0) };
-    });
-    return values.length > 1 && values.some((item) => item.valor) ? [{ indicator, ref, values }] : [];
-  });
-  const hours = place.lugar ? cards.data?.horas.valores[place.lugar] : undefined;
-  const department = place.lugar && areaOf(data, { division: "departamento", id: place.lugar })!.nombre;
-  return <>
-    {place.lugar === "MO" && <button className={styles.expand} onClick={() => onExpand("hechos")}><Expand size={16} /><span>Abrir las comparaciones de Montevideo<small>Reclamos, denuncias, tránsito y veredas, con sus límites</small></span></button>}
-    {found.map(({ indicator, ref, values }) => <Bars key={indicator.id} title={indicator.etiqueta} format={whole.format} values={values}
-      note={`${indicator.unidad} por año${ref && ref !== chain[0] ? ` · ${areaOf(data, ref)?.nombre}` : ""}`} />)}
-    {cards.data && hours && Object.entries(hours).map(([id, list]) => <Bars key={id} title={`${hourNames[id]} según la hora`} format={whole.format}
-      note={`Denuncias de ${cards.data!.horas.anio} · ${department}`} values={list.map((valor, hour) => ({ id: String(hour), texto: `${hour} h`, valor }))} />)}
-    {hours && <p className={styles.small}>No mostramos la hora de los hurtos, porque la mayoría de las denuncias no la registra.</p>}
-    {cards.failed && <p role="alert" className={styles.error}>No se pudieron cargar las horas.</p>}
-  </>;
-}
-
-function Connections({ data, place, chain, onDepartment, onArea, onExpand }: Part) {
-  const cards = useFile<NationalCards>(cardsPath);
-  const barrio = chain.find((ref) => ref.division === "barrio");
-  const graph = useFile<AtlasGraph>(barrio ? "/data/graph.json" : null);
-  if (!place.lugar) return <p className={styles.small}>Elegí un departamento para ver con cuáles se conecta por ómnibus directo.</p>;
-  const name = (id: string) => areaOf(data, { division: "departamento", id })!.nombre;
-  const links = cards.data?.omnibus.servicios[place.lugar] ?? [];
-  let near: ReactNode = null;
-  if (barrio && graph.data) {
-    const lines = routesAt(graph.data, barrio.id).sort((a, b) => compareNames(a.id, b.id));
-    const ids = new Set(lines.map((line) => line.id)), shared = new Map<string, number>();
-    for (const route of graph.data.routes) if (ids.has(route.id)) for (const other of Object.keys(route.stops)) if (other !== barrio.id) shared.set(other, (shared.get(other) ?? 0) + 1);
-    const top = [...shared].sort((a, b) => b[1] - a[1]).slice(0, 8);
-    near = <><div className={styles.profile}><h3>{lines.length} líneas paran en {areaOf(data, barrio)!.nombre}</h3>
-      <p className={styles.lines}>{lines.map((line) => <Link key={line.id} href={`/montevideo?linea=${encodeURIComponent(line.id)}`}>{line.id}</Link>)}</p></div>
-      <Links title="Barrios con más líneas en común" unit="líneas" rows={top.map(([id, value]) => ({ id, nombre: areaOf(data, { division: "barrio", id })?.nombre ?? id, value, choose: () => onArea({ division: "barrio", id }) }))} /></>;
-  }
-  return <>
-    {place.lugar === "MO" && <button className={styles.expand} onClick={() => onExpand("conexiones")}><Expand size={16} /><span>Abrir el grafo de barrios y líneas<small>Qué líneas unen cada par de barrios</small></span></button>}
-    {barrio && !graph.data && <p role={graph.failed ? "alert" : "status"}>{graph.failed ? "No se pudieron cargar las líneas." : "Cargando líneas…"}</p>}
-    {near}
-    {links.length > 0 && <><Links title={`Ómnibus directos desde ${name(place.lugar)}`} unit="por semana" rows={links.slice(0, 10).map(([id, value]) => ({ id, nombre: name(id), value, choose: () => onDepartment(id) }))} />
-      <p className={styles.small}>Servicios interdepartamentales que paran en los dos departamentos, según los horarios del Ministerio de Transporte consultados el {cards.data!.omnibus.consultado.split("-").reverse().join("/")}. No incluye las líneas locales.</p></>}
-    {cards.failed && <p role="alert" className={styles.error}>No se pudieron cargar los ómnibus.</p>}
-  </>;
-}
-
-function Links({ title, unit, rows }: { title: string; unit: string; rows: { id: string; nombre: string; value: number; choose: () => void }[] }) {
-  const top = Math.max(...rows.map((row) => row.value));
-  return <div className={styles.profile}><h3>{title}</h3><ul>{rows.map((row) => <li key={row.id}><button className={styles.link} onClick={row.choose}>
-    <span>{row.nombre}</span><i style={{ width: `${row.value / top * 100}%` }} /><b>{whole.format(row.value)}<small>{unit}</small></b></button></li>)}</ul></div>;
 }

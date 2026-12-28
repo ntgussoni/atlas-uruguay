@@ -49,9 +49,6 @@ describe("national map files", () => {
   it("has plausible walks and land values", () => {
     for (const item of data.indicadores.filter(({ tema }) => tema === "cercania")) for (const values of Object.values(item.valores))
       expect(values!.actual.every((value) => value === null || value >= 0 && value <= 120)).toBe(true);
-    const cards = read<NationalCards>("/data/pais/fichas.json");
-    for (const [department, links] of Object.entries(cards.omnibus.servicios)) for (const [other, count] of links)
-      expect(cards.omnibus.servicios[other]).toContainEqual([department, count]);
   });
 
   it("counts on the map the same places that the files hold", () => {
@@ -143,7 +140,7 @@ it("serves the national data through the MCP with its sources", async () => {
   const call = async (name: string, args: Record<string, unknown>) => mcp.callTool({ name, arguments: args });
   const catalog = (await call("listar_fuentes", {})).structuredContent as { sources: { id: string; file: string | null }[] };
   const listed = catalog.sources.filter((source) => source.id.startsWith("pais-"));
-  expect(listed).toHaveLength(data.lugares.length + 14);
+  expect(listed).toHaveLength(data.lugares.length + 20);
   for (const source of listed) expect(existsSync("public" + source.file)).toBe(true);
   expect((await call("consultar_pais", {})).structuredContent).toMatchObject({ total: data.indicadores.length });
   const view = nationalView(data, { indicador: "hurtos", division: "seccional" });
@@ -152,7 +149,17 @@ it("serves the national data through the MCP with its sources", async () => {
   expect((await call("consultar_pais", { indicador: "poblacion", zona: "Rocha" })).structuredContent).toMatchObject({ filas: [{ id: "RO" }] });
   const inside = (await call("consultar_pais", { indicador: "valor-terreno", division: "zona", departamento: "Rocha", limite: 1 })).structuredContent;
   expect(inside).toMatchObject({ total: zones.areas.filter((area) => area.departamento === "RO").length, filas: [{ departamento: "RO" }] });
-  expect((await call("extraer_dataset", { fuente: "pais-omnibus-directos" })).isError).toBeFalsy();
+  expect((await call("extraer_dataset", { fuente: "pais-horas" })).isError).toBeFalsy();
+  const salto = (await call("consultar_omnibus", { lugar: "Salto" })).structuredContent as { lugar: { division: string }; filas: { id: string; semana: number }[] };
+  expect(salto.lugar.division).toBe("departamento");
+  expect(salto.filas.find(({ id }) => id === "MO")!.semana).toBeGreaterThan(20);
+  expect((await call("consultar_omnibus", { lugar: "Salto", destino: "Montevideo", limite: 1 })).structuredContent)
+    .toMatchObject({ filas: [{ sentido: "ida", empresa: expect.any(String), sale: { hora: expect.stringMatching(/^\d\d:\d\d$/) } }] });
+  expect((await call("consultar_accion_pais", { tema: "lejos", servicio: "liceos", limite: 19 })).structuredContent).toMatchObject({ total: 19 });
+  expect((await call("consultar_accion_pais", { tema: "lejos", servicio: "liceos", departamento: "Montevideo", limite: 1 })).structuredContent).toMatchObject({ filas: [{ departamento: "MO" }] });
+  expect((await call("consultar_accion_pais", { tema: "agua", limite: 1 })).structuredContent).toMatchObject({ filas: [{ meses: 12 }] });
+  for (const [name, args] of [["consultar_omnibus", { lugar: "Narnia" }], ["consultar_omnibus", { lugar: "Salto", destino: "Narnia" }], ["consultar_accion_pais", { tema: "lejos" }], ["consultar_accion_pais", { tema: "agua", servicio: "liceos" }]] as const)
+    expect((await call(name, args)).isError).toBe(true);
   const layer = data.lugares[0];
   expect((await call("extraer_dataset", { fuente: `pais-${layer.id}`, limite: 1 })).structuredContent)
     .toMatchObject({ total: layer.total, filas: [read<NationalPlaces>(layer.archivo).features[0]] });

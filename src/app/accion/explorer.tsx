@@ -27,7 +27,7 @@ function actionUrl(code: string, id?: string) {
   const params = new URLSearchParams();
   if (id) params.set("caso", id);
   if (code) params.set("motivo", code);
-  return params.size ? "/accion?" + params : "/accion";
+  return "/accion?" + (params.size ? params : "tema=reclamos");
 }
 
 function dateLabel(value: string) {

@@ -36,7 +36,7 @@ export default function ParcelLayers({ manifest, lugar, scale, selected, pending
     const before = map.getLayer("place-areas") ? "place-areas" : undefined;
     for (const kind of kinds) {
       const source = `padron-${kind}`, zoom = manifest.zoom[kind];
-      map.addSource(source, { type: "vector", url: `pmtiles://${base}/${files[kind].archivo}`, attribution: manifest.organismo });
+      map.addSource(source, { type: "vector", url: `pmtiles://${base}/${manifest.edicion}/${files[kind].archivo}`, attribution: manifest.organismo });
       const layer = { source, "source-layer": kind, minzoom: kind === "rural" ? 12 : zoom };
       map.addLayer({ ...layer, id: `${source}-hit`, type: "fill", paint: { "fill-color": "#355a70", "fill-opacity": 0.02 } }, before);
       map.addLayer({ ...layer, id: `${source}-lines`, type: "line", paint: { "line-color": "#41627b", "line-opacity": 0.75,

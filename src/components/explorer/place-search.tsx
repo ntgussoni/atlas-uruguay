@@ -26,7 +26,7 @@ export default function PlaceSearch({ data, manifest, lugar, onDepartment, onAre
     if (!padron || !manifest) return;
     const controller = new AbortController();
     const number = Number(padron);
-    const timer = setTimeout(() => findParcels(number, controller.signal).then((hits) => setParcels({ padron: number, hits }))
+    const timer = setTimeout(() => findParcels(manifest, number, controller.signal).then((hits) => setParcels({ padron: number, hits }))
       .catch(() => { if (!controller.signal.aborted) setParcels({ padron: number }); }), 250);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [padron, manifest]);

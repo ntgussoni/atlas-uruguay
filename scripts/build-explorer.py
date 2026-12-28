@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -146,10 +147,17 @@ def national_sources(root):
     add("zonas", "Zonas censales de todo el país", "Todo el país", "census-areas",
         "Población, minutos a pie y valor del terreno de cada segmento del Censo 2023. Los contornos están en un archivo por departamento, /data/pais/zonas-<departamento>.geojson.",
         "/data/pais/zonas.json", checked, checked, "consultar_pais · division zona")
-    checked = official["intercity-stops"]["revisado"][:10]
-    names.append("pais/fichas.json")
-    add("omnibus-directos", "Ómnibus directos entre departamentos", "Todo el país", "intercity-stops",
-        "Servicios semanales que paran en dos departamentos, y rapiñas y lesiones denunciadas según la hora.", "/data/pais/fichas.json", checked, checked, "extraer_dataset · fuente pais-omnibus-directos")
+    names.extend(("pais/fichas.json", "pais/omnibus.json", "pais/accion.json"))
+    checked = official["crime-reports"]["revisado"][:10]
+    add("horas", "Rapiñas y lesiones según la hora", "Todo el país", "crime-reports",
+        "Denuncias de cada hora del día por departamento, solo donde casi todas las denuncias registran la hora.", "/data/pais/fichas.json", checked, checked, "extraer_dataset · fuente pais-horas")
+    checked = official["intercity-buses"]["revisado"][:10]
+    add("omnibus", "Ómnibus interdepartamentales y suburbanos", "Todo el país", "intercity-buses",
+        "Cada viaje de larga distancia con sus paradas, horarios, empresa y días, y cada línea suburbana con los lugares donde para.", "/data/pais/omnibus.json", checked, checked, "consultar_omnibus")
+    checked = official["streets"]["revisado"][:10]
+    add("accion", "Personas lejos de un servicio y roturas que se repiten", "Todo el país", "streets",
+        "Cuántas personas de cada departamento, localidad y barrio viven a más de 30 minutos a pie de cada servicio, y en cuántos meses del último año se rompieron cañerías en cada localidad.",
+        "/data/pais/accion.json", checked, checked, "consultar_accion_pais")
     parcels = load(root, "pais/padrones.json")
     names.append("pais/padrones.json")
     add("padrones", "Padrones de todo el país", "Todo el país", "cadastre",
@@ -161,6 +169,10 @@ def national_sources(root):
         "water-main-breaks": ("roturas-agua", "Roturas de cañerías de agua", "Roturas en la red de agua potable por departamento y localidad, por año y en los últimos 12 meses."),
         "census-areas": ("poblacion", "Población de cada lugar", "Personas censadas y densidad. La población de cada seccional suma los segmentos del censo que tienen la mayor parte de su superficie en ella."),
         "cadastre": ("catastro", "Valor del terreno y año de construcción", "Mediana del valor catastral por metro cuadrado y del año de construcción de los padrones urbanos en propiedad común."),
+        "census-history": ("cambio-poblacion", "Cambio de población entre censos", "Cuánto creció o bajó la población de cada departamento y localidad entre los dos últimos censos."),
+        "water-requests": ("reclamos-agua", "Reclamos de agua a OSE", "Reclamos por falta de agua, pérdidas y calidad del agua, por departamento, por año y en los últimos 12 meses."),
+        "road-deaths": ("muertes-transito", "Muertes en el tránsito", "Personas muertas en siniestros de tránsito por departamento y seccional, por año."),
+        "intercity-buses": ("omnibus-semana", "Ómnibus interdepartamentales por semana", "Cuántos ómnibus de larga distancia paran en cada departamento y localidad en una semana."),
         "census-people": ("censo", "Personas y hogares por departamento y localidad", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
     }
     # Walking times join the streets, the addresses and each kind of place, so they are one source.
@@ -184,6 +196,33 @@ def national_sources(root):
     return sources, names, data["generatedAt"]
 
 
+# The timetable shortens the names of places in many ways.
+SHORT_NAMES = [(r"\bp(?:l?za|la)\b\.?", "plaza"), (r"\bpque\b\.?", "parque"), (r"\bpta\b\.?", "punta"), (r"\bcno\b\.?", "camino"), (r"\bc\. ?vieja", "ciudad vieja"), (r"\bct?rio\b\.?", "cementerio"),
+               (r"\bgta\b\.?(?: de)?", "gruta de"), (r"\bsta\b\.?", "santa"), (r"\bv\. ?(?=farre)", "villa "), (r"\bintercc?\b\.?|\binter\b\.", "intercambiador"), (r"\brbla\b\.?", "rambla"),
+               (r"\bp\. ?(?=de la arena)", "paso "), (r"\btnal\b\.?", "terminal"), (r"\binstr(?:ucc)?\b\.?", "instrucciones"), (r"\bc\. ?mald\b\.?", "camino maldonado"), (r"\bbvar\b\.?", "bulevar"),
+               (r"\bespana\b", "españa"), (r"\bcasab[oó]\b", "casabó"), (r"\bmalvin\b", "malvín"), (r"\bcolon\b", "colón"), (r"\bparque rodo\b", "parque rodó"), (r"\bsaint bois\b", "saint bois")]
+
+
+def place_name(text):
+    text = re.sub(r"[\s_]+", " ", text).strip(" .").lower()
+    for pattern, full in SHORT_NAMES:
+        text = re.sub(pattern, full + " ", text)
+    return " ".join(word if i and word in ("de", "del", "la", "las", "los", "el", "y", "e") else word[:1].upper() + word[1:] for i, word in enumerate(text.split()))
+
+
+def line_names(root):
+    """'Plaza España – Punta Gorda' for each STM line: the ends of its variant with most departures."""
+    path = root / "stm-line-details.json"
+    if not path.exists():
+        return {}
+    names = {}
+    for line in json.loads(path.read_text(encoding="utf-8"))["lines"]:
+        main = max(line["variants"], key=lambda item: sum(item["departures"]))
+        ends = re.sub(r"\s*(\([^)]*\)|/.*$)", "", re.sub(r"_\d*$", "", main["name"]))
+        names[line["line"].replace(" ", "")] = " – ".join(place_name(part) for part in re.split(r"\s*-+(?:\s*-+)*\s*", ends) if part.strip(" ."))
+    return names
+
+
 def build_graph(root, atlas, features):
     from shapely.geometry import shape
     from shapely.strtree import STRtree
@@ -197,7 +236,8 @@ def build_graph(root, atlas, features):
     } for feature in features}
     routes = defaultdict(lambda: defaultdict(set))
     inventories = []
-    inputs = ["atlas.json", "neighborhoods.geojson"]
+    names = line_names(root)
+    inputs = ["atlas.json", "neighborhoods.geojson", *(["stm-line-details.json"] if names else [])]
     for overlay in atlas["overlays"]:
         ident = overlay["id"]
         filename = f"{ident}.geojson"
@@ -241,7 +281,7 @@ def build_graph(root, atlas, features):
 
     return {"version": 1, "generatedAt": atlas["generatedAt"], "inputs": hashes(root, inputs),
             "inventories": inventories, "indicators": indicators, "neighborhoods": list(neighborhoods.values()),
-            "routes": [{"id": line, "stops": {area: sorted(stops) for area, stops in sorted(by_area.items())}}
+            "routes": [{"id": line, **({"name": names[line.replace(" ", "")]} if names.get(line.replace(" ", "")) else {}), "stops": {area: sorted(stops) for area, stops in sorted(by_area.items())}}
                        for line, by_area in sorted(routes.items())]}
 
 
