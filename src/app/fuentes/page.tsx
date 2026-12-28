@@ -98,7 +98,8 @@ export default async function SourcesPage() {
                 <li><code>listar_fuentes</code> Organismos, licencias, cobertura y descargas.</li>
                 <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
                 <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
-                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares y lugares por departamento o seccional de todo el país.</li>
+                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares, minutos a pie, valor del terreno y lugares de todo el país, por departamento, seccional, localidad, barrio o zona censal.</li>
+                <li><code>consultar_padron</code> Superficie, valor catastral y ubicación de un padrón en cualquier departamento.</li>
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>

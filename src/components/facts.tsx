@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -14,7 +14,6 @@ import {
   factPath, factTopics, factView, filterFacts, type Comparison,
   type Observation, type Release,
 } from "@/lib/facts";
-import ExplorerNav from "./explorer-nav";
 import SidewalkFactCards from "./sidewalk-facts";
 import TrafficFacts from "./traffic-facts";
 
@@ -32,15 +31,18 @@ const period = (month: string) =>
 const periodRange = (months: string[]) =>
   `${period(months[0])} a ${period(months.at(-1)!)}`;
 
-export default function Facts() {
+/** The reviewed comparisons of Montevideo. The explorer opens them over the map. */
+export default function Facts({ barrio: requested, tema, onChange }: {
+  barrio?: string; tema?: string; onChange: (barrio?: string, tema?: string) => void;
+}) {
+  const first = useRef({ requested, tema });
   const [data, setData] = useState<Release | null>(null);
   const [error, setError] = useState(false);
   const [scope, setScope] = useState("general");
   const [topic, setTopic] = useState<Topic>("todos");
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams(location.search);
-    const requested = params.get("barrio");
+    const { requested, tema } = first.current;
     fetch(factPath, { signal: controller.signal })
       .then((response) => {
         if (!response.ok) throw new Error("facts unavailable");
@@ -52,7 +54,7 @@ export default function Facts() {
           (requested && Object.hasOwn(release.neighborhoods, requested))
         )
           setScope(requested);
-        const theme = params.get("tema") === "alumbrado" ? "noche" : params.get("tema");
+        const theme = tema === "alumbrado" ? "noche" : tema;
         if (theme && Object.hasOwn(topics, theme)) setTopic(theme as Topic);
         if (theme === "noche") setScope("comparar");
         setData(release);
@@ -66,12 +68,7 @@ export default function Facts() {
   function changeView(value: string, theme: Topic) {
     setScope(value);
     setTopic(theme);
-    const url = new URL(location.href);
-    if (value === "general") url.searchParams.delete("barrio");
-    else url.searchParams.set("barrio", value);
-    if (theme === "todos") url.searchParams.delete("tema");
-    else url.searchParams.set("tema", theme);
-    window.history.replaceState(null, "", url);
+    onChange(value === "general" ? undefined : value, theme === "todos" ? undefined : theme);
   }
 
   // These two topics have their own cards and no neighborhood filter.
@@ -87,14 +84,12 @@ export default function Facts() {
         : data?.neighborhoods[scope];
   return (
     <div className="facts-shell">
-      <ExplorerNav active="hechos" map={scopeName && scope !== "general" && scope !== "comparar" ? `/?area=${scope}` : "/"}
-        neighborhood={scopeName && scope !== "general" && scope !== "comparar" ? scope : undefined} />
-      <main className="facts-main">
+      <div className="facts-main">
         <div className="facts-intro">
           <span className="facts-symbol">
             <TrendingUp size={21} />
           </span>
-          <h1>Hechos</h1>
+          <h2>Hechos de Montevideo</h2>
           <p>
             Explorá qué muestran los reclamos, las denuncias y los datos de tránsito y veredas en Montevideo.
             Cada comparación explica qué esperamos encontrar, para qué sirve
@@ -262,7 +257,7 @@ export default function Facts() {
             </details>}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

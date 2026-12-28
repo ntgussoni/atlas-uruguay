@@ -1,9 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowDownToLine, ArrowRight, BusFront, ChevronLeft, ChevronRight, MapPin, Network } from "lucide-react";
-import ExplorerNav from "./explorer-nav";
 import { formatCount } from "@/lib/data";
 import { compareNames, routesAt, type AtlasGraph } from "@/lib/explorer";
 import styles from "./graph-explorer.module.css";
@@ -22,7 +21,25 @@ type Branch = {
 const PAGE_SIZE = 8;
 const branchKinds = { stops: "Transporte", asset: "Inventario", report: "Registros mensuales", neighborhood: "Barrio" };
 
-export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; initial: Center }) {
+/** What connects the neighborhoods and bus lines of Montevideo. The explorer opens it over the map. */
+export default function GraphExplorer({ barrio, linea, onChange }: { barrio?: string; linea?: string; onChange: (center: Center) => void }) {
+  const [graph, setGraph] = useState<AtlasGraph>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/data/graph.json", { signal: controller.signal }).then((response) => {
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(setGraph).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, []);
+  if (failed) return <p role="alert" className="form-error">No se pudieron cargar las conexiones.</p>;
+  if (!graph) return <p role="status" className="facts-loading">Cargando conexiones…</p>;
+  const area = graph.neighborhoods.find((item) => item.id === barrio) ?? graph.neighborhoods.find((item) => item.name === "Centro") ?? graph.neighborhoods[0];
+  return <Graph graph={graph} onChange={onChange} initial={graph.routes.some((route) => route.id === linea) ? { kind: "line", id: linea! } : { kind: "area", id: area.id }} />;
+}
+
+function Graph({ graph, initial, onChange }: { graph: AtlasGraph; initial: Center; onChange: (center: Center) => void }) {
   const [center, setCenter] = useState(initial);
   const [active, setActive] = useState<string>();
   const [page, setPage] = useState(0);
@@ -57,17 +74,15 @@ export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; i
     setCenter({ kind, id });
     setActive(undefined);
     setPage(0);
-    const params = new URLSearchParams({ [kind === "area" ? "barrio" : "linea"]: id });
-    window.history.replaceState(null, "", `/grafo?${params}`);
+    onChange({ kind, id });
   }
 
   return (
-    <div className="explorer-shell">
-      <ExplorerNav active="grafo" map={mapHref} neighborhood={inArea ? center.id : undefined} />
-      <main className="explorer-main">
+    <div>
+      <div className="explorer-main">
         <div className="explorer-intro">
           <div className="explorer-mark"><Network size={23} /></div>
-          <h1>Grafo de Montevideo</h1>
+          <h2>Grafo de Montevideo</h2>
           <p>Elegí un barrio o una línea de ómnibus y seguí sus conexiones con los datos de la ciudad.</p>
         </div>
 
@@ -156,7 +171,7 @@ export default function GraphExplorer({ graph, initial }: { graph: AtlasGraph; i
           <p>Los reclamos y delitos vienen de series por barrio y mes. Cada nodo muestra su propio período. Las conexiones indican pertenencia geográfica o presencia en el inventario.</p>
           <ul>{graph.inventories.map((item) => <li key={item.id}>{item.label}: {formatCount(item.count - item.unmatched)} de {formatCount(item.count)} puntos asignados.</li>)}</ul>
         </details>
-      </main>
+      </div>
     </div>
   );
 }

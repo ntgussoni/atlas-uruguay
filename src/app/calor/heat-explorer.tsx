@@ -1,29 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FeatureCollection } from "geojson";
 import { InvestmentControls, InvestmentGuide, investmentUrl } from "./investment-controls";
 import { ageKeys, ages, type FirstSite, factors, investmentFile, servicePoints, serviceInventory, trendPeriods, windows, type Urban } from "@/lib/urban";
 import { Factors, serviceLabels, UrbanDetails, UrbanSummary } from "./urban-details";
-import { BrickWall, Car, HeartCrack, ReceiptText, MapPinned, Grid3X3, Lightbulb, Motorbike, PersonStanding, ShieldAlert, Hand, Layers, ChartNoAxesCombined, Footprints, MapPinPlus, BusFront, ArrowDownToLine, Bus, Check, ChevronLeft, ChevronRight, CircleHelp, Grid2X2, List, Map as MapIcon,
-  MapPin, Moon, Route, GraduationCap, Hospital, Trees, Baby, Recycle, TrendingUp, MessageSquare, Signpost, Pause, Play, Shield, Trash2, Users, X } from "lucide-react";
+import { ArrowDownToLine, ChevronLeft, ChevronRight, CircleHelp, List, Map as MapIcon, Moon, Pause, Play, X } from "lucide-react";
 import { MONTHS, normalizeName, type Neighborhoods } from "@/lib/data";
 import { isLighting } from "@/lib/lighting";
 import { isReport, isSecurity, reportKeys } from "@/lib/security";
 import { isTraffic, trafficOption, trafficOptions } from "@/lib/traffic";
 import { isSidewalkState, sidewalkStates } from "@/lib/sidewalks";
 import { SidewalkDetails } from "./sidewalk-details";
-import { lowerBound, heatReports, days, frequencyZones, heatFiles, heatGroups, heatKeys, heatLabels, heatView, nightHours, radii,
+import { lowerBound, heatReports, days, frequencyZones, heatFiles, heatLabels, heatView, nightHours, radii,
   type HeatData, type HeatFilters, type HeatKey, type DisplayRow, type HeatView } from "@/lib/heatmaps";
-import HeatMap, { busRamp, heatColors } from "./heat-map";
+import HeatMapLayers, { busRamp, heatColors } from "./heat-map";
 import styles from "./heat.module.css";
 
-const icons = {
-  veredas: BrickWall, siniestros: Car, multas: ReceiptText, fallecidos: HeartCrack,
-  microzonas: MapPinned, "alumbrado-100m": Grid3X3,
-  arrebatos: Hand, "rapinas-peatones": PersonStanding, "rapinas-motociclistas": Motorbike, homicidios: ShieldAlert, alumbrado: Lightbulb,
-  tendencias: ChartNoAxesCombined, brechas: Layers, transporte: BusFront, caminata: Footprints, inversion: MapPinPlus, nocturno: Moon, lineas: Route, paradas: Signpost, educacion: GraduationCap, salud: Hospital, caif: Baby,
-  espacios: Trees, reciclaje: Recycle, cambio: TrendingUp, reclamos: MessageSquare, frecuencia: Bus, suelo: Grid2X2, servicios: MapPin, delitos: Shield, recoleccion: Trash2, poblacion: Users };
 const number = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 2 });
 const displayValue = (row: DisplayRow) => row.estado ? sidewalkStates[row.estado] : row.valor === null ? row.rango.join("–") : number.format(row.valor);
 const hour = (value: number) => String(value).padStart(2, "0") + ":00";
@@ -151,9 +145,15 @@ function RecordList({ view, noun, choose }: { view: HeatView; noun: string; choo
   </section>;
 }
 
-export default function HeatExplorer({ initial }: { initial: Record<string, string> }) {
-  const [key, setKey] = useState<HeatKey>(() => heatKeys.find(k => k === initial.mapa) ?? "frecuencia");
-  const group = Object.entries(heatGroups).find(([, keys]) => keys.some(id => id === key))!;
+/** Where the explorer shows the parts of a map: beside it, over it, below it and in the place card. */
+export type Slots = { panel: HTMLElement; stage: HTMLElement; controls: HTMLElement; card: HTMLElement };
+
+/** One map of Montevideo inside the explorer. A new `mapa` mounts a new copy. */
+export default function HeatTopic({ mapa: key, initial, slots, onUrl, onOpen, onSelected }: {
+  mapa: HeatKey; initial: Record<string, string>; slots: Slots;
+  onUrl: (params: Record<string, string>) => void; onOpen: (mapa: HeatKey, initial: Record<string, string>) => void;
+  onSelected: (selected: boolean) => void;
+}) {
   const [options, setOptions] = useState<HeatFilters>();
   const saved = useRef(new Map<string, HeatFilters>());
   const [playing, setPlaying] = useState(false);
@@ -187,12 +187,6 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
     setPlaying(false); setList(false); setFocus({ ...stop }); select(stop.id);
   }
 
-  function choose(next: HeatKey) {
-    initialZone.current = "";
-    setPlaying(false); setList(false); select(null); setFocus(null);
-    setOptions((isReport(next) || next === "microzonas") && filters?.franja ? { franja: filters.franja } : {});
-    setKey(next);
-  }
   function change(patch: HeatFilters) {
     if (filters?.servicio && patch.servicio && patch.servicio !== filters.servicio) {
       saved.current.set(filters.servicio, { modelo: filters.modelo, minutos: filters.minutos });
@@ -221,11 +215,11 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
   }, [row, zoneId]);
   useEffect(() => {
     if (!filters) return;
-    const params = new URLSearchParams({ mapa: key });
-    for (const [k, v] of Object.entries(filters)) if (k !== "vista") params.set(k, String(v));
-    if (zoneId) params.set("zona", zoneId);
-    window.history.replaceState(null, "", "/calor?" + params);
-  }, [key, filters, zoneId]);
+    onUrl({ ...Object.fromEntries(Object.entries(filters).filter(([k, v]) => k !== "vista" && v !== undefined).map(([k, v]) => [k, String(v)])),
+      ...(zoneId && { zona: zoneId }) });
+  }, [filters, zoneId, onUrl]);
+  const open = !!row && !list;
+  useEffect(() => { onSelected(open); }, [open, onSelected]);
 
   const adjusted = filters && key === "inversion" && !options && Object.entries(initial).filter(([k, v]) =>
     ["servicio","modelo","minutos","ahorro","orden","base","zona"].includes(k) &&
@@ -234,25 +228,9 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
   const timeline = filters && ((showClock && filters.hora !== undefined) || periods);
   const failure = (census && !census.data) || (file && !data) || (geo && !geo.data);
   const currentLabel = periods ? month(periods[index]) : hour(index);
-  return <main className={styles.workspace}>
-    <aside className={styles.panel} data-security={isSecurity(key)} data-investment={!!investment}>
-      <h1>Mapas de calor</h1>
-      <nav aria-label="Mapas de calor">
-        <div className={styles.groups}>{Object.entries(heatGroups).map(([name, keys]) =>
-          <button key={name} aria-pressed={name === group[0]} onClick={() => { if (name !== group[0]) choose(keys[0]); }}>{name}</button>
-        )}</div>
-        {group[1].map(id => {
-          const Icon = icons[id];
-          return <button key={id} onClick={() => choose(id)} aria-pressed={key === id}>
-            <Icon size={18}/>{heatLabels[id]}{key === id && <Check size={16}/>}
-          </button>;
-        })}
-      </nav>
-      <select className={styles.picker} value={key} aria-label="Mapa de calor" onChange={e => choose(e.target.value as HeatKey)}>
-        {Object.entries(heatGroups).map(([name, keys]) => <optgroup key={name} label={name}>
-          {keys.map(id => <option key={id} value={id}>{heatLabels[id]}</option>)}
-        </optgroup>)}
-      </select>
+  return <>
+    {geo?.data && <HeatMapLayers existing={existing} geo={geo.data} census={census?.data} view={needsZones && !census?.data ? undefined : mapView} onSelect={select} selected={key === "inversion" && !row ? null : selected} focus={focus} />}
+    {createPortal(<div className={styles.panel} data-investment={!!investment}>
       {adjusted && adjusted.length > 0 && <p className={styles.warning} role="alert">Algunos valores del enlace no se podían usar y los cambiamos: {adjusted.map(([k]) => k).join(", ")}.</p>}
         {filters && inventory && <InvestmentControls base={(view.cobertura as {base?: FirstSite}).base}
           missing={(data as Urban).unmatched[inventory.clave]} filters={filters} inventory={inventory} change={change}
@@ -270,17 +248,16 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
             <a href={path} download><ArrowDownToLine size={15}/> Descargar datos</a>
           </div>
         </div>}</>}
-    </aside>
-    <div className={styles.stage}>
-      <section className={styles.canvas} aria-label={heatLabels[key] + " en Montevideo"}>
-        {geo?.data && <HeatMap existing={existing} geo={geo.data} census={census?.data} view={needsZones && !census?.data ? undefined : mapView} onSelect={select} selected={key === "inversion" && !row ? null : selected} focus={focus} />}
+    </div>, slots.panel)}
+    {createPortal(<>
         {view && <button className={styles.toggle} onClick={() => { setList(!list); setPlaying(false); }}>
           {list ? <><MapIcon size={16}/> Mapa</> : <><List size={16}/> Lista</>}
         </button>}
         {failure ? <div className={styles.message} role="alert">No se pudieron cargar los datos. <button onClick={() => location.reload()}>Reintentar</button></div>
           : (!view || !geo?.data || (needsZones && !census?.data)) && <div className={styles.message} role="status">Cargando datos…</div>}
         {view && list && <RecordList key={investment ? JSON.stringify(filters) : key} view={view} noun={rowNoun(key, needsZones)} choose={showStop} />}
-        {view && row && !list && <section className={styles.info} data-investment={!!row.sitio} aria-label="Detalle del mapa">
+    </>, slots.stage)}
+    {view && row && !list && createPortal(<section className={styles.info} data-investment={!!row.sitio} aria-label="Detalle del mapa">
           <button aria-label={row.sitio ? "Volver a explorar" : "Cerrar detalle"} onClick={() => select(null)}><X size={17}/></button>
           <h2>{row.puesto && "#" + number.format(row.puesto) + " · "}{row.nombre}</h2>
           {row.sitio && <small>{row.calle}</small>}
@@ -313,7 +290,7 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
               const dia = h < 5 ? days[(days.indexOf(filters!.dia!) + 1) % 7] : filters!.dia!;
               const active = row.horas!.includes(h);
               return <button key={h} title={dia + " " + slot(h)} onClick={() => {
-                choose("frecuencia"); setOptions({ dia, hora: h }); select(row.id);
+                onOpen("frecuencia", { dia, hora: String(h), zona: row.id });
               }}>{hour(h)} <b>{active ? "Con ómnibus" : "Sin ómnibus"}</b></button>;
             })}</div>
           </>}
@@ -324,9 +301,8 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
           {row.residentes !== undefined && <p>{number.format(row.residentes)} personas · {number.format(row.superficieKm2!)} km²</p>}
           {key === "frecuencia" && !row.paradas && <p>Parada {row.id} · {filters!.dia} {slot(index)}</p>}
           {row.esquinas && !row.paradas && !row.horas && !row.cercano && <small>Cuadrado {row.id}</small>}
-        </section>}
-      </section>
-      {view && filters && !investment && <div className={styles.controls}>
+        </section>, slots.card)}
+    {view && filters && !investment && createPortal(<div className={styles.controls}>
         {key === "microzonas" && <select className={styles.crimePicker} aria-label="Tipo de denuncia" value={filters.indicador}
           onChange={e => change({ indicador: e.target.value })}>
           <option value="todos">Las tres categorías</option>
@@ -381,10 +357,6 @@ export default function HeatExplorer({ initial }: { initial: Record<string, stri
         {key === "poblacion" && <>Censo {[2011, 2023].map(y => <button key={y} aria-pressed={filters.anio === y}
           onClick={() => change({ anio: y })}>{y}</button>)}</>}
         {key !== "veredas" && key !== "alumbrado-100m" && key !== "siniestros" && key !== "multas" && !timeline && !filters.franja && !filters.servicio && !filters.radio && !filters.anio && !filters.dia && !filters.edad && <span>{view.fecha} · {number.format(view.filas.length)} {rowNoun(key, needsZones)}</span>}
-      </div>}
-      {view && !investment && <details className={styles.mobileAbout}><summary>Cómo se calcula · {view.fecha}</summary>
-        <p>{mapView?.detalle}</p>{needsZones && <p>Usamos el Censo 2023 por zona. La suma de las zonas puede no coincidir con el total del barrio. Las zonas sin datos suficientes quedan sin color.</p>}<a href={"/fuentes#calor-" + key}>Fuentes y datos</a>
-      </details>}
-    </div>
-  </main>;
+      </div>, slots.controls)}
+  </>;
 }

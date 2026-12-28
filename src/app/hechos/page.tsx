@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import Facts from "@/components/facts";
+import Explorer from "@/components/explorer/explorer";
+import { fromEarlier } from "@/lib/explorar";
+import { single, type SearchParams } from "@/lib/params";
 import { pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
@@ -8,6 +10,6 @@ export const metadata: Metadata = pageMetadata({
   path: "/hechos",
 });
 
-export default function HechosPage() {
-  return <Facts />;
+export default async function FactsPage({ searchParams }: { searchParams: SearchParams }) {
+  return <Explorer initial={fromEarlier("hechos", await single(searchParams))} />;
 }

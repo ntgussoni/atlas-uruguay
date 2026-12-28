@@ -12,7 +12,9 @@ import { days, heatFiles, heatKeys, heatView, type HeatData, type HeatFilters, t
 import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
-import { divisions, measures, nationalPath, nationalView, periodName, type National } from "./pais";
+import { hitValues, localityName, parcelHits, parcelShard, type ParcelHit, type ParcelsManifest } from "./catastro";
+import { divisions, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath, type National, type NationalZones } from "./pais";
+import { absoluteUrl, siteUrl } from "./site";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
@@ -44,7 +46,7 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos o seccionales usá consultar_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -230,29 +232,56 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("consultar_pais", {
-    description: "Datos de todo Uruguay por departamento o seccional policial: denuncias, homicidios, población, hogares y cantidad de lugares (escuelas, centros de salud, parques, supermercados y otros). Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
+    description: "Datos de todo Uruguay por departamento, seccional policial, localidad, barrio de Montevideo o zona censal: denuncias, homicidios, población, hogares, minutos a pie hasta cada servicio, valor catastral del terreno, año de construcción y cantidad de lugares (escuelas, centros de salud, parques, supermercados y otros). Sin indicador devuelve los indicadores, sus divisiones, períodos y las capas de lugares. Con indicador devuelve las filas ordenadas de mayor a menor. medida tasa divide por la población del Censo 2023; total devuelve el conteo. departamento deja solo las filas de ese departamento (RO o Rocha). zona acepta el código (RO, MO-01) o el nombre. Las ubicaciones se extraen con extraer_dataset y fuente pais-<capa>.",
     annotations, inputSchema: { indicador: text.optional(), division: z.enum(divisions).optional(), medida: z.enum(measures).optional(),
-      periodo: z.string().regex(/^(?:12m|actual|\d{4})$/).optional(), zona: text.optional(), ...page },
-  }, async ({ indicador, division, medida, periodo, zona, offset, limite }) => {
-    const data = await readPublicData<National>(nationalPath);
+      periodo: z.string().regex(/^(?:12m|actual|\d{4})$/).optional(), departamento: text.optional(), zona: text.optional(), ...page },
+  }, async ({ indicador, division, medida, periodo, departamento, zona, offset, limite }) => {
+    const base = await readPublicData<National>(nationalPath);
+    const data = division === "zona" || !indicador ? withZones(base, await readPublicData<NationalZones>(zonesPath)) : base;
     const metadata = { archivo: nationalPath, actualizado: data.generatedAt, calidad: data.calidad };
     if (!indicador) {
-      if (division || medida || periodo || zona) return failure("Elegí un indicador para usar los demás filtros.");
+      if (division || medida || periodo || departamento || zona) return failure("Elegí un indicador para usar los demás filtros.");
       return result({ ...metadata, temas: data.temas, lugares: data.lugares, ...paginate(data.indicadores.map(({ valores, ...item }) =>
         ({ ...item, divisiones: Object.keys(valores) })), offset, limite) });
     }
     const item = data.indicadores.find(({ id }) => id === indicador);
     if (!item) return failure("Indicador desconocido. Consultá consultar_pais sin filtros.");
-    if (division && !item.valores[division]) return failure("Ese indicador solo está por departamento.");
+    if (division && !item.valores[division]) return failure(`Ese indicador está por ${Object.keys(item.valores).join(", ")}.`);
+    const place = departamento ? data.areas.departamento.find(({ id, nombre }) => id === departamento.toUpperCase() || normalizeName(nombre) === normalizeName(departamento)) : undefined;
+    if (departamento && !place) return failure("Departamento desconocido.");
     if (medida === "tasa" && !item.por) return failure("Ese indicador no tiene tasa por habitante.");
     if (periodo && !item.periodos.some(({ id }) => id === periodo)) return failure("Período fuera de cobertura. Consultá consultar_pais sin filtros.");
-    const { filas, ...view } = nationalView(data, { indicador, division, medida, periodo });
+    const { filas, ...view } = nationalView(data, { indicador, division, medida, periodo, departamento: place?.id });
     const records = zona ? filas.filter(({ id, nombre }) => id === zona.toUpperCase() || normalizeName(nombre) === normalizeName(zona)) : filas;
     if (zona && !records.length) return failure("Zona desconocida para esa división.");
     return result({ ...metadata, indicador: item.id, etiqueta: item.etiqueta, nota: item.nota, division: view.division, medida: view.medida, unidad: view.unidad,
       periodo: { ...view.periodo, nombre: periodName(view.periodo) }, periodos: item.periodos.map(({ id }) => id),
-      fuente: data.fuentes.find(({ id }) => id === item.fuente), geografia: `/data/pais/${view.division === "departamento" ? "departamentos" : "seccionales"}.geojson`,
+      fuente: data.fuentes.find(({ id }) => id === item.fuente), geografia: view.division === "zona" ? "/data/pais/zonas-<departamento>.geojson" : shapesPath(view.division), departamento: view.departamento,
       ...paginate(records, offset, limite) });
+  });
+
+  server.registerTool("consultar_padron", {
+    description: "Busca un padrón urbano o rural en todo Uruguay. El mismo número se repite en muchas localidades, así que devuelve una fila por cada una, con ubicación, superficie, valor catastral y año de construcción. Podés filtrar por departamento (código o nombre). El valor catastral sirve para impuestos y no es un precio de venta.",
+    annotations, inputSchema: { padron: z.string().regex(/^\d{1,9}$/), departamento: text.optional(), ...page },
+  }, async ({ padron, departamento, offset, limite }) => {
+    const [manifest, { areas }] = await Promise.all([readPublicData<ParcelsManifest>("/data/pais/padrones.json"), readPublicData<National>(nationalPath)]);
+    const place = departamento ? areas.departamento.find(({ id, nombre }) => id === departamento.toUpperCase() || normalizeName(nombre) === normalizeName(departamento)) : undefined;
+    if (departamento && !place) return failure("Departamento desconocido.");
+    let shard: Record<string, ParcelHit[]>;
+    try {
+      const response = await fetch(new URL(parcelShard(Number(padron)), siteUrl + "/"), { signal: AbortSignal.timeout(8000) });
+      if (!response.ok) throw new Error();
+      shard = await response.json();
+    } catch {
+      return failure("El archivo de padrones no está disponible en este momento. No se interpreta como un padrón inexistente.");
+    }
+    const filas = parcelHits(shard, Number(padron)).filter(([id]) => !place || id === place.id).map((hit) => {
+      const [id, loc, lon, lat] = hit;
+      return { padron: Number(padron), departamento: areas.departamento.find((area) => area.id === id)!.nombre, localidad: loc ? localityName(manifest, id, loc) : null,
+        tipo: loc ? "urbano" : "rural", coordenadas: [lon, lat], ...hitValues(manifest, hit), mapa: absoluteUrl(`/?mapa=valor-terreno&lugar=${id}&padron=${id}.${loc || "r"}.${Number(padron)}`) };
+    });
+    const { departamentos, localidades, ...metadata } = manifest;
+    return result({ ...metadata, unidades: "terreno y edificado en m², ha en hectáreas, valores en pesos uruguayos, coordenadas EPSG:4326 (longitud, latitud)", ...paginate(filas, offset, limite) });
   });
 
   server.registerTool("extraer_dataset", {
@@ -369,7 +398,9 @@ export function createAtlasMcp() {
     }
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
-    if (source.file === nationalPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
+    if (fuente === "pais-padrones") return failure("Usá consultar_padron para buscar un padrón de todo el país.");
+    if (fuente === "pais-omnibus-directos") return result({ fuente: source, archivo: source.file, ...await readPublicData<object>(source.file) });
+    if (source.file === nationalPath || source.file === zonesPath) return failure("Usá consultar_pais para extraer los valores de este conjunto.");
     if (source.file.endsWith(".geojson")) {
       const data = await readPublicData<{ features: { properties: { kind?: string } }[] }>(source.file);
       const kind = acceso && (acceso === "publico" ? "Público" : "Uso exclusivo para taxis");

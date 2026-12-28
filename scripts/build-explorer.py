@@ -135,18 +135,41 @@ def national_sources(root):
 
     for ident, title, source, description in [
             ("departamentos", "Límites de los departamentos", "police-precincts", "El contorno simplificado de los 19 departamentos. Se forma uniendo sus seccionales policiales."),
-            ("seccionales", "Seccionales policiales de todo el país", "police-precincts", "El contorno simplificado de cada seccional policial.")]:
+            ("seccionales", "Seccionales policiales de todo el país", "police-precincts", "El contorno simplificado de cada seccional policial."),
+            ("barrios", "Barrios de Montevideo para el mapa del país", "montevideo-neighborhoods", "El contorno simplificado de los 62 barrios."),
+            ("localidades", "Localidades de todo el país", "census-areas", "El contorno simplificado de cada localidad del Censo 2023.")]:
         names.append(f"pais/{ident}.geojson")
         checked = official[source]["revisado"][:10]
         add(ident, title, "Todo el país", source, description, f"/data/pais/{ident}.geojson", checked, checked, f"extraer_dataset · fuente pais-{ident}")
+    checked = official["census-areas"]["revisado"][:10]
+    names.append("pais/zonas.json")
+    add("zonas", "Zonas censales de todo el país", "Todo el país", "census-areas",
+        "Población, minutos a pie y valor del terreno de cada segmento del Censo 2023. Los contornos están en un archivo por departamento, /data/pais/zonas-<departamento>.geojson.",
+        "/data/pais/zonas.json", checked, checked, "consultar_pais · division zona")
+    checked = official["intercity-stops"]["revisado"][:10]
+    names.append("pais/fichas.json")
+    add("omnibus-directos", "Ómnibus directos entre departamentos", "Todo el país", "intercity-stops",
+        "Servicios semanales que paran en dos departamentos, y rapiñas y lesiones denunciadas según la hora.", "/data/pais/fichas.json", checked, checked, "extraer_dataset · fuente pais-omnibus-directos")
+    parcels = load(root, "pais/padrones.json")
+    names.append("pais/padrones.json")
+    add("padrones", "Padrones de todo el país", "Todo el país", "cadastre",
+        f"{parcels['total']:,} padrones urbanos y rurales con superficie, valor catastral y año de construcción.".replace(",", "."),
+        "/data/pais/padrones.json", parcels["periodo"], parcels["periodo"], "consultar_padron")
     titles = {
-        "crime-reports": ("delitos", "Delitos denunciados en todo el país", "Denuncias por departamento y seccional, por año y en los últimos 12 meses."),
+        "crime-reports": ("delitos", "Delitos denunciados en todo el país", "Denuncias por departamento, seccional y barrio de Montevideo, por año y en los últimos 12 meses."),
         "homicides": ("homicidios", "Homicidios por departamento", "Víctimas de homicidio por departamento, por año y en los últimos 12 meses."),
-        "water-main-breaks": ("roturas-agua", "Roturas de cañerías de agua", "Roturas en la red de agua potable por departamento, por año y en los últimos 12 meses."),
-        "census-areas": ("poblacion", "Población por departamento y seccional", "Personas censadas y densidad. La población de cada seccional suma los segmentos del censo que tienen la mayor parte de su superficie en ella."),
-        "census-people": ("censo", "Personas y hogares por departamento", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
+        "water-main-breaks": ("roturas-agua", "Roturas de cañerías de agua", "Roturas en la red de agua potable por departamento y localidad, por año y en los últimos 12 meses."),
+        "census-areas": ("poblacion", "Población de cada lugar", "Personas censadas y densidad. La población de cada seccional suma los segmentos del censo que tienen la mayor parte de su superficie en ella."),
+        "cadastre": ("catastro", "Valor del terreno y año de construcción", "Mediana del valor catastral por metro cuadrado y del año de construcción de los padrones urbanos en propiedad común."),
+        "census-people": ("censo", "Personas y hogares por departamento y localidad", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
     }
-    series = [item for item in data["indicadores"] if item["tema"] != "lugares"]
+    # Walking times join the streets, the addresses and each kind of place, so they are one source.
+    walks = [item for item in data["indicadores"] if item["tema"] == "cercania"]
+    if walks:
+        checked = walks[0]["periodos"][0]["hasta"]
+        add("caminata", "Minutos a pie hasta cada servicio", "Todo el país", "streets", "Mediana de los minutos a pie desde las viviendas hasta el lugar más cercano, por las calles de todo el país.",
+            "/data/pais/mapa.json", checked, checked, "consultar_pais · indicador " + ", ".join(item["id"] for item in walks))
+    series = [item for item in data["indicadores"] if item["tema"] not in ("lugares", "cercania")]
     for source in dict.fromkeys(item["fuente"] for item in series):
         own = [item for item in series if item["fuente"] == source]
         ident, title, description = titles[source]

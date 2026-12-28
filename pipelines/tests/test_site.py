@@ -47,12 +47,13 @@ class Site(unittest.TestCase):
 
     def test_a_point_far_from_its_department_is_left_out(self):
         db = self.database()
-        db.execute("CREATE TABLE features (source VARCHAR, kind VARCHAR, id VARCHAR, name VARCHAR, address VARCHAR, locality VARCHAR, lon DOUBLE, lat DOUBLE, geometry BLOB, properties JSON, department VARCHAR, police_precinct VARCHAR)")
+        db.execute("CREATE TABLE features (source VARCHAR, kind VARCHAR, id VARCHAR, name VARCHAR, address VARCHAR, locality VARCHAR, lon DOUBLE, lat DOUBLE, geometry BLOB, properties JSON, department VARCHAR, police_precinct VARCHAR, neighborhood VARCHAR)")
         for ident, name, lon in (("1", "Frog Frog 24", 0.5), ("2", "Sin Cadena Isla", 1.1), ("3", "Lejos", 3), ("4", None, None)):
-            db.execute("INSERT INTO features VALUES ('s', 'k', ?, ?, NULL, NULL, ?, 0.5, NULL, '{}', 'MO', NULL)", [ident, name, lon])
-        layer, missing = site.feature_layer(db, ("x", "", "s", ("k",), "", "Lugar", "", "", None, None, None), {"MO": shapely.box(0, 0, 1, 1)})
+            db.execute("INSERT INTO features VALUES ('s', 'k', ?, ?, NULL, NULL, ?, 0.5, NULL, '{}', 'MO', NULL, '7')", [ident, name, lon])
+        layer, missing, inside = site.feature_layer(db, ("x", "", "s", ("k",), "", "Lugar", "", "", None, None, None), {"MO": shapely.box(0, 0, 1, 1)})
         self.assertEqual([f["properties"]["title"] for f in layer["features"]], ["Frog 24", "Isla"])
         self.assertEqual(missing, 2)
+        self.assertEqual(inside, {"7": 2})
 
     def test_a_loss_of_coverage_stops_the_update(self):
         def files(total, last):
@@ -64,6 +65,24 @@ class Site(unittest.TestCase):
             for worse in (files(40, "2026-12"), files(100, "2026-06")):
                 with self.assertRaises(SourceError):
                     site.review(worse, folder)
+
+    def test_hours_are_shown_only_where_nearly_every_report_has_one(self):
+        db = self.database()
+        db.execute("INSERT INTO observations VALUES ('crime-reports', 'theft', 'department', 'RO', '2025-12', 1)")
+        db.execute("CREATE TABLE crime_reports_by_hour (year INTEGER, department VARCHAR, offense VARCHAR, weekday INTEGER, hour INTEGER, attempted BOOLEAN, reports INTEGER)")
+        db.executemany("INSERT INTO crime_reports_by_hour VALUES (2025, 'RO', ?, 1, ?, false, ?)",
+                       [("theft", 3, 5), ("theft", None, 95), ("robbery", 22, 19), ("robbery", None, 1)])
+        db.execute("CREATE TABLE intercity_stops_calls (stop VARCHAR, service VARCHAR, days_a_week INTEGER)")
+        db.execute("CREATE TABLE features (source VARCHAR, id VARCHAR, department VARCHAR)")
+        db.execute("CREATE TABLE sources (id VARCHAR, checked_at VARCHAR)")
+        db.execute("INSERT INTO sources VALUES ('intercity-stops', '2026-01-02T00:00')")
+        db.executemany("INSERT INTO features VALUES ('intercity-stops', ?, ?)", [("a", "RO"), ("b", "MO"), ("c", "MO")])
+        db.executemany("INSERT INTO intercity_stops_calls VALUES (?, 's1', 7)", [("a",), ("b",), ("c",)])
+        cards = site.cards(db)
+        self.assertEqual(list(cards["horas"]["valores"]["RO"]), ["rapinas"])
+        self.assertEqual(cards["horas"]["valores"]["RO"]["rapinas"][22], 19)
+        # Two stops of one service in the same department are still one connection.
+        self.assertEqual(cards["omnibus"]["servicios"], {"MO": [("RO", 7)], "RO": [("MO", 7)]})
 
 
 if __name__ == "__main__":

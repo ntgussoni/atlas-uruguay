@@ -1,22 +1,15 @@
 import type { Metadata } from "next";
-import ExplorerNav from "@/components/explorer-nav";
+import Explorer from "@/components/explorer/explorer";
+import { fromEarlier } from "@/lib/explorar";
+import { single, type SearchParams } from "@/lib/params";
 import { pageMetadata } from "@/lib/site";
-import NationalExplorer from "./national-explorer";
-import styles from "./pais.module.css";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Mapa de Uruguay por departamento y seccional",
-  description: "Compará los 19 departamentos y las seccionales policiales de Uruguay: denuncias, homicidios, población, hogares, parques, escuelas, centros de salud y otros servicios públicos.",
+  title: "Mapa de Uruguay por departamento, localidad y seccional",
+  description: "Compará los 19 departamentos de Uruguay y acercate a sus localidades, seccionales, zonas y padrones: denuncias, homicidios, valor del terreno, hogares y minutos a pie hasta escuelas, centros de salud y parques.",
   path: "/pais",
 });
 
-export default async function NationalPage({ searchParams }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const initial = Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  return <div className={styles.shell}>
-    <ExplorerNav active="pais" />
-    <NationalExplorer initial={initial} />
-  </div>;
+export default async function NationalPage({ searchParams }: { searchParams: SearchParams }) {
+  return <Explorer initial={fromEarlier("pais", await single(searchParams))} />;
 }

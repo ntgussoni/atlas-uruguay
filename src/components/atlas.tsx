@@ -674,7 +674,7 @@ export default function Atlas() {
               </span>
             </button>
             <button className="stm-launcher" aria-pressed={finder.enabled} onClick={toggleBuses}><BusFront size={17} /> Ómnibus</button>
-            {!finder.enabled && <Link className="stm-launcher" href="/pais"><MapIcon size={17} /> Todo el país</Link>}
+            {!finder.enabled && <Link className="stm-launcher" href="/"><MapIcon size={17} /> Todo el país</Link>}
             {!finder.enabled && <span className="view-caption">
               <DatasetIcon
                 name={

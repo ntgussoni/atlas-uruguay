@@ -2,18 +2,32 @@ import type { FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 import type { DatasetIconName } from "./dataset-icons";
 
 export const nationalPath = "/data/pais/mapa.json";
-export const divisions = ["departamento", "seccional"] as const;
+export const zonesPath = "/data/pais/zonas.json";
+export const cardsPath = "/data/pais/fichas.json";
+export const divisions = ["departamento", "seccional", "barrio", "localidad", "zona"] as const;
 export const measures = ["tasa", "total"] as const;
 export type Division = typeof divisions[number];
 export type Measure = typeof measures[number];
-export const divisionNames: Record<Division, { plural: string; archivo: string }> = {
-  departamento: { plural: "departamentos", archivo: "/data/pais/departamentos.geojson" },
-  seccional: { plural: "seccionales", archivo: "/data/pais/seccionales.geojson" },
+export const divisionNames: Record<Division, { singular: string; plural: string }> = {
+  departamento: { singular: "departamento", plural: "departamentos" },
+  seccional: { singular: "seccional policial", plural: "seccionales" },
+  barrio: { singular: "barrio", plural: "barrios" },
+  localidad: { singular: "localidad", plural: "localidades" },
+  zona: { singular: "zona censal", plural: "zonas censales" },
 };
+/** Census zones are many, so each department has its own outlines. */
+export function shapesPath(division: Division, departamento?: string | null) {
+  if (division === "zona") {
+    if (!departamento) throw new Error("Las zonas censales se piden por departamento");
+    return `/data/pais/zonas-${departamento.toLowerCase()}.geojson`;
+  }
+  return `/data/pais/${{ departamento: "departamentos", seccional: "seccionales", barrio: "barrios", localidad: "localidades" }[division]}.geojson`;
+}
 /** Fewer residents than this make a rate jump with a single case. */
 export const minResidents = 500;
 
-export type NationalArea = { id: string; nombre: string; departamento: string; km2: number; poblacion: number };
+export type NationalArea = { id: string; nombre: string; departamento: string; km2: number; poblacion: number;
+  centro?: [number, number]; seccional?: string; barrio?: string; localidad?: string };
 type Period = { id: string; desde: string; hasta: string };
 export type NationalIndicator = {
   id: string; tema: string; fuente: string; etiqueta: string; unidad: string; por: number | null; nota: string | null;
@@ -25,7 +39,7 @@ export type PlaceLayer = {
 };
 export type National = {
   version: number; generatedAt: string; release: string; temas: Record<string, string>; por: Record<string, string>;
-  areas: Record<Division, NationalArea[]>;
+  areas: Record<Exclude<Division, "zona">, NationalArea[]> & { zona?: NationalArea[] };
   calidad: { denunciasSinSeccional: number; poblacionRepartida: number; poblacionSinSeccional: number };
   indicadores: NationalIndicator[]; lugares: PlaceLayer[];
   fuentes: { id: string; titulo: string; organismo: string; url: string; licencia: string; limites: string | null; revisado: string; actualizado: string }[];
@@ -34,7 +48,12 @@ export type NationalShapes = FeatureCollection<Polygon | MultiPolygon, { id: str
 export type NationalPlaces = FeatureCollection<Point | Polygon | MultiPolygon, {
   id: string; title: string; detail: string; center: [number, number]; departamento: string | null; seccional: string | null;
 }>;
-export type NationalFilters = { indicador?: string; division?: Division; medida?: Measure; periodo?: string };
+export type NationalZones = { areas: NationalArea[]; valores: Record<string, Record<string, (number | null)[]>> };
+export type NationalCards = {
+  horas: { anio: number; valores: Record<string, Record<string, number[]>> };
+  omnibus: { consultado: string; servicios: Record<string, [string, number][]> };
+};
+export type NationalFilters = { departamento?: string; indicador?: string; division?: Division; medida?: Measure; periodo?: string };
 export type NationalRow = { id: string; nombre: string; departamento: string; poblacion: number; total: number | null; valor: number | null; puesto: number | null };
 
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
@@ -44,32 +63,88 @@ export function periodName({ id, desde, hasta }: Period) {
   return id === "actual" ? /^\d{4}-\d{2}/.test(hasta) ? `Consultado en ${monthName(hasta)}` : hasta : id;
 }
 
+/** The census zones travel in their own file. This joins them with the rest of the country. */
+export function withZones(data: National, { areas, valores }: NationalZones): National {
+  return { ...data, areas: { ...data.areas, zona: areas }, indicadores: data.indicadores.map((item) =>
+    valores[item.id] ? { ...item, valores: { ...item.valores, zona: valores[item.id] } } : item) };
+}
+
+/** Indicators that also have values by census zone, known before that file loads. */
+export const zoneIndicators = (id: string) => id === "poblacion" || id === "densidad" || id.startsWith("a-pie-") || id === "valor-terreno" || id === "anio-construccion";
+/** Divisions to choose from in a place, from the finest to the widest. */
+export function divisionsAt(indicator: NationalIndicator, departamento?: string | null): Division[] {
+  const has = (division: Division) => division === "zona" ? !!departamento && zoneIndicators(indicator.id)
+    : !!indicator.valores[division] && (division !== "barrio" || departamento === "MO") && (division !== "localidad" || departamento !== "MO");
+  return (["zona", "barrio", "seccional", "localidad", "departamento"] as const).filter(has);
+}
+/** The finest detail of an indicator anywhere, as a reader would say it. */
+export function detailOf(indicator: NationalIndicator) {
+  if (indicator.id === "valor-terreno" || indicator.id === "anio-construccion") return "hasta padrón";
+  if (zoneIndicators(indicator.id)) return "hasta zona censal";
+  if (indicator.valores.seccional) return "hasta seccional";
+  return indicator.valores.localidad ? "hasta localidad" : "por departamento";
+}
+
+const decimalsOf = (indicator: NationalIndicator, medida: Measure) => indicator.id === "valor-terreno" || indicator.id === "anio-construccion" ? 0
+  : medida === "tasa" || indicator.unidad.startsWith("%") || indicator.id === "densidad" || indicator.id.startsWith("a-pie-") ? 1 : 0;
+const unitOf = (data: National, indicator: NationalIndicator, medida: Measure) =>
+  medida === "tasa" ? `${indicator.unidad} ${data.por[String(indicator.por)]}` : indicator.unidad;
+const rate = (indicator: NationalIndicator, medida: Measure, total: number | null, poblacion: number) =>
+  medida === "total" || total === null ? total : poblacion < minResidents ? null : total * indicator.por! / poblacion;
+
+export type AreaRef = { division: Division; id: string };
+export const areaOf = (data: National, { division, id }: AreaRef) => data.areas[division]?.find((area) => area.id === id);
+/** The value of a place, or of the closest wider place that has one. The ranking compares areas of the same department. */
+export function reading(data: National, indicador: string, places: AreaRef[], filters: { periodo?: string; medida?: Measure } = {}) {
+  const indicator = data.indicadores.find((item) => item.id === indicador);
+  if (!indicator) return;
+  const medida: Measure = indicator.por ? filters.medida ?? "tasa" : "total";
+  const periodo = indicator.periodos.find((item) => item.id === filters.periodo) ?? indicator.periodos[0];
+  for (const place of places) {
+    const { division } = place, areas = data.areas[division], values = indicator.valores[division]?.[periodo.id];
+    const index = areas?.findIndex((area) => area.id === place.id) ?? -1;
+    if (!areas || !values || index < 0) continue;
+    const area = areas[index], valor = rate(indicator, medida, values[index], area.poblacion);
+    // A wider place can still have the value.
+    if (valor === null && place !== places.at(-1)) continue;
+    const others = areas.flatMap((item, i) => {
+      const value = division === "departamento" || item.departamento === area.departamento ? rate(indicator, medida, values[i], item.poblacion) : null;
+      return value === null ? [] : [value];
+    });
+    return { indicador: indicator, area, division, periodo, medida, total: values[index], valor, de: others.length,
+      puesto: valor === null ? null : 1 + others.filter((value) => value > valor).length,
+      unidad: unitOf(data, indicator, medida), decimales: decimalsOf(indicator, medida) };
+  }
+}
+export type Reading = NonNullable<ReturnType<typeof reading>>;
+
 /** One map of the country. Unknown filters throw. A division the indicator lacks falls back to departments. */
 export function nationalView(data: National, filters: NationalFilters = {}) {
   const indicator = data.indicadores.find((item) => item.id === (filters.indicador ?? data.indicadores[0].id));
   if (!indicator) throw new Error("Indicador desconocido");
   const wanted = filters.division ?? "departamento";
-  const division: Division = indicator.valores[wanted] ? wanted : "departamento";
+  const division: Division = indicator.valores[wanted] && data.areas[wanted] ? wanted : "departamento";
   const periodo = indicator.periodos.find((item) => item.id === (filters.periodo ?? indicator.periodos[0].id));
   if (!periodo) throw new Error("Período fuera de cobertura");
   const medida: Measure = indicator.por ? filters.medida ?? "tasa" : "total";
   const values = indicator.valores[division]![periodo.id];
-  const rows: NationalRow[] = data.areas[division].map(({ id, nombre, departamento, poblacion }, i) => {
+  const all: NationalRow[] = data.areas[division]!.map(({ id, nombre, departamento, poblacion }, i) => {
     const total = values[i];
-    const valor = medida === "total" || total === null ? total
-      : poblacion < minResidents ? null : total * indicator.por! / poblacion;
-    return { id, nombre, departamento, poblacion, total, valor, puesto: null };
-  }).sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1) || a.nombre.localeCompare(b.nombre, "es-UY", { numeric: true }));
-  const decimales = medida === "tasa" || indicator.unidad.startsWith("%") || indicator.id === "densidad" ? 1 : 0;
+    return { id, nombre, departamento, poblacion, total, valor: rate(indicator, medida, total, poblacion), puesto: null };
+  });
+  // Colors use the whole country, so two departments can be compared. The ranking stays inside the chosen one.
+  const inside = filters.departamento && division !== "departamento" ? filters.departamento : null;
+  const rows = all.filter((row) => !inside || row.departamento === inside).sort((a, b) => (b.valor ?? -1) - (a.valor ?? -1) || a.nombre.localeCompare(b.nombre, "es-UY", { numeric: true }));
+  const decimales = decimalsOf(indicator, medida);
   let place = 0;
   rows.forEach((row, i) => {
     if (row.valor === null) return;
     if (!i || rows[i - 1].valor !== row.valor) place = i + 1;
     row.puesto = place;
   });
-  return { indicador: indicator, division, medida, periodo, filas: rows, decimales,
-    cortes: cuts(rows.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
-    unidad: medida === "tasa" ? `${indicator.unidad} ${data.por[String(indicator.por)]}` : indicator.unidad };
+  return { indicador: indicator, departamento: inside, division, medida, periodo, filas: rows, decimales,
+    cortes: cuts(all.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
+    unidad: unitOf(data, indicator, medida) };
 }
 export type NationalView = ReturnType<typeof nationalView>;
 
@@ -88,10 +163,3 @@ export function cuts(values: number[], classes = 5) {
 export const classOf = ({ cortes, decimales }: Pick<NationalView, "cortes" | "decimales">, value: number) =>
   cortes.filter((bound) => shownValue(value, decimales) >= bound).length - 1;
 
-/** The same crime in the neighborhood map of Montevideo. */
-const neighborhoodLayers: Record<string, string> = { hurtos: "theft", rapinas: "robbery", lesiones: "injuries", "violencia-domestica": "domestic-violence" };
-export function neighborhoodUrl({ indicador, periodo }: NationalView) {
-  const layer = neighborhoodLayers[indicador.id];
-  if (!layer) return indicador.id === "poblacion" ? "/calor?mapa=poblacion" : "/";
-  return `/?layers=${layer}:1&year=${periodo.hasta.slice(0, 4)}`;
-}

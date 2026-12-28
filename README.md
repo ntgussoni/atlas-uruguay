@@ -155,11 +155,15 @@ MCP returns `valor` for the chosen measure and all three separate values, sorted
 
 ## National map
 
-`/pais` compares the 19 departments and the police precincts: reports, homicides, population, homes and 30 kinds of places, from public schools to supermarkets. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release. The home page keeps the neighborhood detail of Montevideo, and the two are linked.
+The home page is one map of the whole country. You choose what to look at (reports, minutes on foot to a service, land value, population, homes or places) and where: the country, a department, a precinct, locality, neighborhood or census zone, and down to each parcel. The card of a place gathers its summary, its yearly facts and its connections. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release.
 
+- `/pais`, `/calor`, `/hechos` and `/grafo` open the same map at the right view, so earlier links keep working. The view stays in the URL.
+- Maps that use data only Montevideo publishes say so in the list. `/montevideo` keeps the live buses, the bus finder and the combined layers.
+- Walking times go along the streets of the country, at 80 meters per minute, from the official addresses. Two hours is the maximum.
+- The parcel files (`public/data/catastro`, about 130 MB) are not in Git. `python -m atlas_data parcels` writes them. Set `NEXT_PUBLIC_CATASTRO_URL` to serve them from another host. Without them the map works, but parcels do not appear.
 - Rates divide by the residents of the 2023 census in every year. Areas with fewer than 500 residents have no rate.
 - Reports that the source does not place in a precinct count only for their department.
-- The MCP serves the same values with `consultar_pais` and the places with `extraer_dataset` and `fuente: pais-<layer>`.
+- The MCP serves the same values with `consultar_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
 
 ## Neighborhood profiles and comparison
 

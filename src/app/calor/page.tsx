@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import ExplorerNav from "@/components/explorer-nav";
-import HeatExplorer from "./heat-explorer";
-import styles from "./heat.module.css";
+import Explorer from "@/components/explorer/explorer";
+import { fromEarlier } from "@/lib/explorar";
+import { single, type SearchParams } from "@/lib/params";
 import { pageMetadata } from "@/lib/site";
 
 export const metadata: Metadata = pageMetadata({
@@ -10,13 +10,6 @@ export const metadata: Metadata = pageMetadata({
   path: "/calor",
 });
 
-export default async function HeatPage({ searchParams }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const params = await searchParams;
-  const initial = Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  return <div className={styles.shell}>
-    <ExplorerNav active="calor" />
-    <HeatExplorer initial={initial} />
-  </div>;
+export default async function HeatPage({ searchParams }: { searchParams: SearchParams }) {
+  return <Explorer initial={fromEarlier("calor", await single(searchParams))} />;
 }

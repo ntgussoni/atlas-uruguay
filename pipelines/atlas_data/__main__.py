@@ -1,4 +1,4 @@
-"""Command line: python -m atlas_data run | validate | status."""
+"""Command line: python -m atlas_data run | validate | site | parcels | status."""
 import argparse
 import json
 import sys
@@ -122,6 +122,7 @@ def main():
     commands.add_parser("validate", help="check the catalog files")
     commands.add_parser("compare", help="compare crime and complaints with the live site")
     commands.add_parser("site", help="write the files of the national map from the latest release")
+    commands.add_parser("parcels", help="write the map tiles and the search index of every parcel")
     commands.add_parser("status", help="show the state of every source")
     args = parser.parse_args()
     if args.command == "validate":
@@ -140,6 +141,15 @@ def main():
             print(error, file=sys.stderr)
             return 1
         print(f"Release {entry['version']}: {len(files)} files, {sum(files.values()) / 1e6:.1f} MB")
+        return 0
+    if args.command == "parcels":
+        from .parcels import publish
+        try:
+            manifest = publish(open_store())
+        except fetch.SourceError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"{manifest['total']:,} parcels, register of {manifest['periodo']}")
         return 0
     if args.command == "status":
         status()

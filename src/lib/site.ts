@@ -10,9 +10,9 @@ export const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL
 export const indexable = !process.env.VERCEL_ENV || process.env.VERCEL_ENV === "production";
 
 export const siteName = "Atlas Uruguay";
-export const siteTagline = "Datos abiertos de Montevideo";
+export const siteTagline = "Datos abiertos de Uruguay";
 export const siteDescription =
-  "Mapa interactivo de datos abiertos de Montevideo: delitos denunciados, reclamos municipales, ómnibus, catastro y población en los 62 barrios, con fuentes oficiales y descargas.";
+  "Mapa interactivo de datos abiertos de Uruguay: denuncias, servicios a pie, padrones, población y hogares de los 19 departamentos, con más detalle en los barrios de Montevideo, fuentes oficiales y descargas.";
 export const repositoryUrl = "https://github.com/ntgussoni/atlas-uruguay";
 
 /** Site-wide share card from src/app/opengraph-image.tsx. Explicit images override file-based ones, so routes with their own card pass it in. */

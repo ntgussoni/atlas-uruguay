@@ -4,8 +4,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   outputFileTracingIncludes: {
-    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/pais/*", "./public/data/padrones/*.json", "./public/data/avaluos/*.json", "./public/data/stm/*.json"],
-    "/grafo": ["./public/data/graph.json"],
+    "/mcp": ["./public/data/*.json", "./public/data/*.geojson", "./public/data/pais/*.json", "./public/data/pais/*.geojson", "./public/data/padrones/*.json", "./public/data/avaluos/*.json", "./public/data/stm/*.json"],
     "/accion": ["./public/data/action.json", "./public/data/neighborhoods.geojson"],
     "/barrios/*": ["./public/data/profiles.json"],
     "/comparar": ["./public/data/profiles.json"],

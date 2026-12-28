@@ -1,0 +1,118 @@
+import { heatKeys, heatLabels, type HeatKey } from "./heatmaps";
+import { areaOf, detailOf, divisions, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
+
+/** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
+export type Topic = { id: string; grupo: string; etiqueta: string; detalle: string } &
+  ({ indicador: NationalIndicator; mvd?: never } | { mvd: HeatKey | "accion"; indicador?: never });
+
+const montevideo: Record<string, (HeatKey | "accion")[]> = {
+  Seguridad: ["delitos", "arrebatos", "rapinas-peatones", "rapinas-motociclistas", "homicidios", "microzonas"],
+  "Cerca de casa": ["caminata", "servicios", "brechas", "inversion", "salud", "educacion", "caif", "espacios", "reciclaje"],
+  Población: ["poblacion", "cambio"],
+  Catastro: ["suelo"],
+  Ciudad: ["reclamos", "tendencias", "accion", "alumbrado", "alumbrado-100m", "veredas", "recoleccion"],
+  "Transporte y tránsito": ["frecuencia", "nocturno", "lineas", "paradas", "transporte", "siniestros", "multas", "fallecidos"],
+};
+export const topicGroups = ["Seguridad", "Cerca de casa", "Catastro", "Población", "Hogares y agua", "Ciudad", "Transporte y tránsito", "Lugares"];
+export const mvdId = (key: string) => `mvd-${key}`;
+export const actionLabel = "Reclamos que se repiten";
+/** The same place names in the list and in the messages. */
+export const mvdLabel = (key: HeatKey | "accion") => key === "accion" ? actionLabel : heatLabels[key];
+
+export function topics(data: National): Topic[] {
+  return topicGroups.flatMap((grupo) => [
+    ...data.indicadores.filter((item) => data.temas[item.tema] === grupo).map((indicador): Topic =>
+      ({ id: indicador.id, grupo, etiqueta: indicador.etiqueta, detalle: detailOf(indicador), indicador })),
+    ...(montevideo[grupo] ?? []).map((mvd): Topic => ({ id: mvdId(mvd), grupo, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd })),
+  ]);
+}
+
+export type ParcelRef = { departamento: string; loc: string | 0; padron: number };
+export type Tab = "resumen" | "hechos" | "conexiones";
+export type Place = {
+  mapa: string; lugar: string | null; area: AreaRef | null; padron: ParcelRef | null;
+  lugares: string[]; ver: Tab; ampliar: boolean; barrio?: string; tema?: string; linea?: string;
+  /** Filters of the topic itself, such as the period or the hour. */
+  filtros: Record<string, string>;
+};
+
+const own = new Set(["mapa", "lugar", "area", "padron", "lugares", "ver", "ampliar", "barrio", "tema", "linea"]);
+const tabs: Tab[] = ["resumen", "hechos", "conexiones"];
+
+export function parsePlace(params: Record<string, string>): Place {
+  const [division, id] = (params.area ?? "").split(/\.(.*)/s);
+  const area = divisions.includes(division as Division) && id ? { division: division as Division, id } : null;
+  const parcel = /^([A-Z]{2})\.([A-Z0-9]+)\.(\d{1,9})$/i.exec(params.padron ?? "");
+  const padron = parcel ? { departamento: parcel[1].toUpperCase(), loc: parcel[2] === "r" ? 0 as const : parcel[2], padron: Number(parcel[3]) } : null;
+  const inside = area && (area.division === "barrio" ? "MO" : area.id.slice(0, 2));
+  const mapa = /^[a-z0-9-]+$/.test(params.mapa ?? "") ? params.mapa : "hurtos";
+  return {
+    mapa, area: area?.division === "departamento" ? null : area, padron,
+    lugar: padron?.departamento ?? inside ?? (/^[A-Z]{2}$/.test(params.lugar ?? "") ? params.lugar : null),
+    lugares: (params.lugares ?? "").split(",").filter(Boolean), ver: tabs.find((tab) => tab === params.ver) ?? "resumen", ampliar: params.ampliar === "1",
+    barrio: params.barrio, tema: params.tema, linea: params.linea,
+    filtros: Object.fromEntries(Object.entries(params).filter(([key]) => !own.has(key))),
+  };
+}
+
+export function placeUrl(place: Place) {
+  const params = new URLSearchParams({ mapa: place.mapa });
+  if (place.lugar) params.set("lugar", place.lugar);
+  if (place.area) params.set("area", `${place.area.division}.${place.area.id}`);
+  if (place.padron) params.set("padron", `${place.padron.departamento}.${place.padron.loc || "r"}.${place.padron.padron}`);
+  if (place.lugares.length) params.set("lugares", place.lugares.join(","));
+  if (place.ver !== "resumen") params.set("ver", place.ver);
+  if (place.ampliar) {
+    params.set("ampliar", "1");
+    for (const key of ["barrio", "tema", "linea"] as const) if (place[key]) params.set(key, place[key]);
+  }
+  for (const [key, value] of Object.entries(place.filtros)) if (!own.has(key)) params.set(key, value);
+  return `/?${params}`;
+}
+
+/** A place and the wider ones around it, from the finest. A census zone belongs to a neighborhood or a town, and to a precinct. */
+export function around(data: National, { area, lugar }: Pick<Place, "area" | "lugar">): AreaRef[] {
+  const found = area && areaOf(data, area);
+  const parents = found && area.division === "zona" ? (["barrio", "localidad", "seccional"] as const).flatMap((division): AreaRef[] =>
+    found[division] && !(division === "localidad" && found.barrio) ? [{ division, id: found[division] }] : []) : [];
+  return [...(area ? [area] : []), ...parents, ...(lugar ? [{ division: "departamento" as const, id: lugar }] : [])];
+}
+
+/** Links to the first map of Montevideo, with its layers, bus stops and live buses. They keep working in their own page. */
+const cityOnly = ["layers", "overlays", "parada", "omnibus", "gtfs", "buses", "cargadores", "padrones", "status", "destino"];
+export const isCityLink = (params: Record<string, string>) => cityOnly.some((key) => key in params) || (!!params.linea && !params.ver);
+
+/** Turns the links of the earlier pages into a view of the single map. */
+export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pais", params: Record<string, string>): Record<string, string> {
+  if (page === "calor") {
+    if (params.mapa?.startsWith("mvd-")) return params;
+    return { ...params, mapa: mvdId(heatKeys.find((key) => key === params.mapa) ?? "frecuencia"), lugar: "MO" };
+  }
+  if (page === "hechos") return { mapa: "hurtos", lugar: "MO", ...params, ver: "hechos", ampliar: "1", ...(/^\d+$/.test(params.barrio ?? "") && { area: `barrio.${params.barrio}` }) };
+  if (page === "grafo") return { mapa: "hurtos", lugar: "MO", ...params, ver: "conexiones", ampliar: "1", ...(/^\d+$/.test(params.barrio ?? "") && { area: `barrio.${params.barrio}` }) };
+  if (page === "pais") {
+    const { indicador, zona, division, ...rest } = params;
+    return { ...rest, ...(indicador && { mapa: indicador }), ...(division === "seccional" && { division }), ...(zona && (zona.includes("-") ? { area: `seccional.${zona}` } : { lugar: zona })) };
+  }
+  if (/^\d+$/.test(params.area ?? "")) return { mapa: "hurtos", lugar: "MO", area: `barrio.${params.area}` };
+  return params;
+}
+
+type Ring = number[][];
+type Shape = { type: "Polygon"; coordinates: Ring[] } | { type: "MultiPolygon"; coordinates: Ring[][] };
+function inRing([x, y]: [number, number], ring: Ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+export function contains(shape: Shape, point: [number, number]) {
+  const polygons = shape.type === "Polygon" ? [shape.coordinates] : shape.coordinates;
+  return polygons.some(([outer, ...holes]) => inRing(point, outer) && !holes.some((hole) => inRing(point, hole)));
+}
+export function boundsOf(shape: Shape): [number, number, number, number] {
+  const points = (shape.type === "Polygon" ? shape.coordinates : shape.coordinates.flat()).flat();
+  return points.reduce<[number, number, number, number]>(([w, s, e, n], [x, y]) => [Math.min(w, x), Math.min(s, y), Math.max(e, x), Math.max(n, y)], [180, 90, -180, -90]);
+}
