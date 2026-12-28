@@ -22,6 +22,8 @@ function where(item: Value, data: National) {
   return `Puesto ${whole.format(item.puesto!)} de ${whole.format(item.de!)} ${name}, de mayor a menor`;
 }
 export type CardProps = {
+  /** Opens the panel on a phone, whatever the person chose. */
+  shown: boolean;
   data: National; place: Place; topic: Topic; view: NationalView | null; manifest?: ParcelsManifest; parcel: Parcel | null;
   heatSlot: (element: HTMLElement | null) => void; heatSelected: boolean;
   onTab: (tab: Tab) => void; onTopic: (id: string) => void; onArea: (area: AreaRef) => void; onDepartment: (id: string) => void;
@@ -29,7 +31,7 @@ export type CardProps = {
 };
 
 export default function PlaceCard(props: CardProps) {
-  const { data, place, topic, view, heatSelected } = props;
+  const { data, place, topic, view, heatSelected, shown } = props;
   const [open, setOpen] = useState(place.ver === "conexiones");
   const { area: at, lugar } = place;
   const chain = useMemo(() => around(data, { area: at, lugar }), [data, at, lugar]);
@@ -38,7 +40,7 @@ export default function PlaceCard(props: CardProps) {
   const title = place.padron ? `Padrón ${place.padron.padron}` : area?.nombre ?? "Uruguay";
   const kind = place.padron ? "Padrón" : !area ? "Todo el país" : chain[0].division === "departamento" ? "Departamento" : `${divisionNames[chain[0].division].singular[0].toUpperCase()}${divisionNames[chain[0].division].singular.slice(1)}`;
   const people = area ?? { poblacion: data.areas.departamento.reduce((sum, item) => sum + item.poblacion, 0), km2: data.areas.departamento.reduce((sum, item) => sum + item.km2, 0) };
-  return <section className={styles.card} data-tour="lugar" data-open={open || heatSelected} aria-label="Lugar elegido">
+  return <section className={styles.card} data-tour="lugar" data-open={open || heatSelected || shown} aria-label="Lugar elegido">
     <button className={styles.grip} aria-expanded={open} onClick={() => setOpen(!open)}>
       <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
     </button>

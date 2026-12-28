@@ -29,6 +29,7 @@ import PlaceCard from "./place-card";
 import PlaceLayers from "./place-layers";
 import PlaceSearch from "./place-search";
 import { groupIcons, TopicIcon } from "./topic-icons";
+import type { TourView } from "./tour";
 import TopicList from "./topic-list";
 import { useFile } from "./use-file";
 import styles from "./explorer.module.css";
@@ -130,6 +131,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   const [group, setGroup] = useState<string | null>(null);
   const [filters, setFilters] = useState(false);
   const [tour, setTour] = useState(false);
+  const [panel, setPanel] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [links, setLinks] = useState<MapLinks>(null);
   const [hover, setHover] = useState<Hover>(null);
@@ -171,7 +173,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
 
   const update = useCallback((patch: Partial<Place>) => setPlace((state) => ({ ...state, ...patch })), []);
   const filter = (patch: Record<string, string>) => setPlace((state) => ({ ...state, filtros: { ...state.filtros, ...patch } }));
-  useEffect(() => { window.history.replaceState(null, "", placeUrl(place)); }, [place]);
+  // The views of the tour are not where someone is. The address waits until it ends.
+  useEffect(() => { if (!tour) window.history.replaceState(null, "", placeUrl(place)); }, [place, tour]);
   useEffect(() => { document.title = `${topic.etiqueta} en ${place.lugar ? areaOf(national, { division: "departamento", id: place.lugar })!.nombre : "Uruguay"} · Atlas Uruguay`; }, [topic, place.lugar, national]);
 
   // --- Moving between places ---
@@ -317,10 +320,27 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   const ready = zoom > 0;
   // Until someone finishes it or closes it, and never over a view that someone shared.
   useEffect(() => {
-    try { if (first && !localStorage.getItem(tourSeen)) setTour(true); } catch { /* Without storage it would start on every visit. */ }
+    try { if (first && !localStorage.getItem(tourSeen)) { before.current = parsePlace({}); setTour(true); } } catch { /* Without storage it would start on every visit. */ }
   }, [first]);
+  const moveTo = (next: Place) => {
+    setHeatSelected(false); setGroup(null); setList(false); setFilters(false); setPending(null); setHover(null);
+    setHeatStart((state) => ({ key: state.key + 1, filtros: next.filtros }));
+    goal.current = next.area && !next.padron ? next.area.id : null;
+    setPlace(next);
+    // The same outline does not arrive twice, so an area that is already here is framed now.
+    if (!next.area) fit(departmentBounds(next.lugar));
+    else if (outline?.properties.id === next.area.id) { goal.current = null; fit(boundsOf(outline.geometry)); }
+  };
+  /** Where the person was before the tour, to go back when it ends. */
+  const before = useRef<Place | null>(null);
+  const show = useRef(moveTo);
+  useEffect(() => { show.current = moveTo; });
+  const startTour = () => { before.current = place; setTour(true); };
+  const tourView = useCallback(({ panel = false, ...view }: TourView) => { setPanel(panel); show.current({ ...parsePlace({}), ...view }); }, []);
   const endTour = useCallback(() => {
-    setTour(false);
+    setTour(false); setPanel(false);
+    if (before.current) show.current(before.current);
+    before.current = null;
     try { localStorage.setItem(tourSeen, "1"); } catch { /* Nothing to remember it with. */ }
   }, []);
   /** Shows both ends of the connections, and goes back to the place when that view closes. */
@@ -345,7 +365,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   };
   return <div className={styles.shell}>
     <header className={styles.header}>
-      <button className={`map-brand ${styles.brand}`} aria-label="Ver todo el país" onClick={() => toDepartment(null)}><AtlasBrand /></button>
+      <button className={`map-brand ${styles.brand}`} data-tour="inicio" aria-label="Ver todo el país" onClick={() => toDepartment(null)}><AtlasBrand /></button>
       <nav className={styles.crumbs} aria-label="Lugar">
         <button aria-current={!place.lugar ? "location" : undefined} onClick={() => toDepartment(null)}>Uruguay</button>
         {place.lugar && <><ChevronRight size={14} /><button aria-current={!place.area && !place.padron ? "location" : undefined} onClick={() => toDepartment(place.lugar)}>{lugarName}</button></>}
@@ -363,11 +383,11 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         const Icon = groupIcons[name];
         return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
       })}
-        <button className={styles.help} onClick={() => { setGroup(null); setList(false); setTour(true); }}><CircleHelp size={21} aria-hidden="true" /><span>Ayuda</span></button>
+        <button className={styles.help} onClick={startTour}><CircleHelp size={21} aria-hidden="true" /><span>Ayuda</span></button>
         <button className={styles.connect} data-tour="conectar" aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
       </nav>
       {connecting && <Modal wide title="Conectar tu asistente de IA" lead="Preguntale por los datos del Atlas. Es gratis, sin cuenta y de solo lectura." onClose={() => setConnecting(false)}><McpGuide /></Modal>}
-      {tour && <Tour onEnd={endTour} />}
+      {tour && <Tour onView={tourView} onEnd={endTour} />}
       <div className={styles.stage}>
         {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
@@ -388,7 +408,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
           {view && <div className={styles.boxActions}><button onClick={() => setList(!list)}>{list ? <><MapIcon size={15} /> Ver mapa</> : <><List size={15} /> Ver lista</>}</button>
             {scale && place.lugar && parcels && zoom < parcelZoom && !list && <button onClick={toParcels}><ZoomIn size={15} /> Ver cada padrón</button>}</div>}
         </section>
-        <section className={styles.canvas} aria-label={`${topic.etiqueta} en ${lugarName}`}>
+        <section className={styles.canvas} data-tour="mapa" aria-label={`${topic.etiqueta} en ${lugarName}`}>
           <Boundary>
             {base === undefined ? <div className={styles.message} role="status">Cargando mapa…</div> :
               <BaseMap ref={map} theme="light" blank={!base} styles={base ? { light: base } : undefined}
@@ -420,7 +440,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
             choose={(id) => division === "departamento" ? toDepartment(id) : toArea({ division, id })} />}
         </section>
       </div>
-      <PlaceCard data={data} place={place} topic={topic} view={view} manifest={manifest} parcel={parcel && place.padron && parcel.ref.padron === place.padron.padron && parcel.ref.loc === place.padron.loc ? parcel.datos : null}
+      <PlaceCard shown={panel} data={data} place={place} topic={topic} view={view} manifest={manifest} parcel={parcel && place.padron && parcel.ref.padron === place.padron.padron && parcel.ref.loc === place.padron.loc ? parcel.datos : null}
         heatSlot={slot.card} heatSelected={heatSelected} onTab={(ver: Tab) => update({ ver })} onTopic={choose} onArea={toArea} onDepartment={toDepartment} onLinks={setLinks}
         onClear={() => { update(place.padron ? { padron: null } : { area: null }); setPending(null); }}
         onExpand={(ver) => update({ ver, ampliar: true, barrio: place.area?.division === "barrio" ? place.area.id : undefined, tema: undefined, linea: undefined })} />

@@ -17,8 +17,8 @@ export const rampOf = (view: Pick<NationalView, "indicador" | "cortes">, index: 
 const empty = { type: "FeatureCollection" as const, features: [] };
 /** Below this zoom the map names the departments. From here on it names towns, so no name shows twice. */
 const townZoom = 8;
-/** From this zoom on, a place shows its icon instead of a dot. */
-const iconZoom = 11.5;
+/** From this zoom on, every place shows its icon. Before, the ones without room for it stay as dots. */
+const iconZoom = 13;
 const placeLayers = ["place-icons", "place-points", "place-areas"];
 export type Link = { id: string; desde: [number, number]; hasta: [number, number]; activo: boolean };
 export type Hover = { title: string; detail: string } | null;
@@ -47,14 +47,15 @@ export function CountryLayers({ departments, lugar, outline, places, links, onHo
     map.addLayer({ id: "links", source: "links", type: "line", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" },
       paint: { "line-color": ["case", active, "#b8500f", "#5946a0"], "line-width": ["case", active, 4, 1.4], "line-opacity": ["case", active, 0.95, 0.5] } });
     map.addLayer({ id: "link-ends", source: "links", type: "circle", filter: ["==", ["geometry-type"], "Point"],
-      paint: { "circle-color": ["case", active, "#b8500f", "#5946a0"], "circle-radius": ["case", active, 7, 3.5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 } });
+      paint: { "circle-color": ["case", active, "#b8500f", "#5946a0"], "circle-radius": ["case", active, 8, 5], "circle-stroke-color": "#fff", "circle-stroke-width": 1.2 } });
     map.addLayer({ id: "place-areas", source: "places", type: "fill", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": color, "fill-opacity": 0.55, "fill-outline-color": color } });
     map.addLayer({ id: "place-points", source: "places", type: "circle", filter: ["==", ["geometry-type"], "Point"], maxzoom: iconZoom,
       paint: { "circle-color": color, "circle-stroke-color": "#fff", "circle-opacity": 0.9,
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 2, 10, 4, 15, 8],
-        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0.3, 11, 1] } });
-    map.addLayer({ id: "place-icons", source: "places", type: "symbol", minzoom: iconZoom, filter: ["==", ["geometry-type"], "Point"],
-      layout: { "icon-image": ["get", "marker"], "icon-allow-overlap": true, "icon-size": ["interpolate", ["linear"], ["zoom"], iconZoom, 0.55, 15, 1] } });
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5.5, 3.5, 8, 5, 13, 6],
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6, 0.6, 11, 1.2] } });
+    map.addLayer({ id: "place-icons", source: "places", type: "symbol", filter: ["==", ["geometry-type"], "Point"],
+      layout: { "icon-image": ["get", "marker"], "icon-allow-overlap": ["step", ["zoom"], false, iconZoom, true], "icon-padding": 1,
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 5.5, 0.82, 9, 0.9, 15, 1.1] } });
     map.addLayer({ id: "outline", source: "outline", type: "line", paint: { "line-color": "#10234a", "line-width": 3 } });
     if (map.getStyle().glyphs) {
       for (const layer of map.getStyle().layers) if ("source-layer" in layer && layer["source-layer"] === "place") {
