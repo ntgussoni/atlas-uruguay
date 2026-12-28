@@ -17,6 +17,9 @@ export const metadata: Metadata = pageMetadata({
   image: pageCard("barrios"),
 });
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export default async function NeighborhoodsPage() {
   const data = await loadProfiles();
   const areas = data.areas.map(({ id, slug, name }) => ({ id, slug, name, residents: data.census[2023][id] }))

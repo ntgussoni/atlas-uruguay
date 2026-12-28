@@ -19,6 +19,7 @@ import { breaks, farFrom, needsPath, type Needs } from "./needs";
 import { areaOf, divisions, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath, type AreaRef, type National, type NationalZones } from "./pais";
 import { absoluteUrl, siteUrl } from "./site";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
+import { hasDatabase, limits as queryLimits, queryDatabase, QueryError } from "./database";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
 import { localizeDataset } from "./spanish";
@@ -49,12 +50,50 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios o zonas censales usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
     description: "Devuelve el catálogo completo, con organismo, período, licencia y enlaces a los archivos públicos.", annotations,
   }, async () => result(await loadCatalog()));
+
+  const askDatabase = async (query: () => Promise<Record<string, unknown>>) => {
+    if (!hasDatabase()) return failure("La base no está disponible en esta copia del Atlas.");
+    try { return result(await query()); }
+    catch (error) {
+      if (error instanceof QueryError) return failure(error.message);
+      console.error(error);
+      return failure("La base no responde. Probá de nuevo en unos minutos.");
+    }
+  };
+
+  server.registerTool("explorar_base", {
+    description: "Muestra qué hay en la base de datos completa del Atlas (DuckDB), la misma que alimenta el mapa. Sin tabla, lista las tablas con su fuente, descripción y cantidad de filas; buscar filtra por nombre, título o descripción (los de las fuentes nacionales están en inglés). Con tabla, devuelve sus columnas, tres filas de ejemplo y los límites de la fuente. Usala antes de consultar_base.",
+    annotations, inputSchema: { tabla: z.string().regex(/^[a-z][a-z0-9_]{0,80}$/).optional(), buscar: text.optional(), ...page },
+  }, async ({ tabla, buscar, offset, limite }) => askDatabase(async () => {
+    const { filas: tables, edicion, publicada } = await queryDatabase(`
+      SELECT t.table_name AS tabla, t.estimated_size AS filas, any_value(s.description) AS descripcion,
+        list(DISTINCT c.title ORDER BY c.title) FILTER (c.title IS NOT NULL) AS fuentes
+      FROM duckdb_tables() t LEFT JOIN source_tables s ON s.relation = t.table_name LEFT JOIN sources c ON c.id = s.source
+      WHERE t.database_name = 'atlas' GROUP BY ALL ORDER BY tabla`);
+    if (!tabla) {
+      const query = buscar ? normalizeName(buscar) : "";
+      return { edicion, publicada, ...paginate(tables.filter((table) => !query || normalizeName(JSON.stringify(table)).includes(query)), offset, limite) };
+    }
+    const table = tables.find((item) => item.tabla === tabla);
+    if (!table) throw new QueryError("Tabla desconocida. Usá explorar_base sin tabla para ver la lista.");
+    const [sample, sources] = await Promise.all([
+      queryDatabase(`SELECT * FROM "${tabla}" LIMIT 3`),
+      queryDatabase(`SELECT c.id, c.title, c.publisher, c.coverage, c.limits, c.license, c.url, c.checked_at, c.latest_period
+        FROM sources c JOIN (SELECT DISTINCT source FROM source_tables WHERE relation = $tabla) s ON s.source = c.id ORDER BY c.id`, { values: { tabla } }),
+    ]);
+    return { edicion, publicada, ...table, columnas: sample.columnas, ejemplo: sample.filas, fuentes: sources.filas };
+  }));
+
+  server.registerTool("consultar_base", {
+    description: `Ejecuta una consulta SQL de solo lectura (dialecto DuckDB) sobre la base completa del Atlas: todas las fuentes nacionales y cada capa del mapa. Una sola sentencia SELECT o WITH, hasta ${queryLimits.seconds} segundos y ${queryLimits.rows} filas; truncado avisa si hay más. Mirá antes las tablas con explorar_base. places tiene los lugares (departamentos como MO, seccionales como MO-04, barrios, localidades), features los puntos y polígonos con lon y lat, observations los totales por lugar y período, indicators sus nombres y sources las fuentes. Las tablas mapa_ tienen las capas de Montevideo y los resultados que muestra el sitio. En observations, una fila que falta en una serie de denuncias o reclamos significa cero. Citá la fuente y el período.`,
+    annotations, inputSchema: { sql: z.string().trim().min(1).max(queryLimits.characters), limite: z.number().int().min(1).max(queryLimits.rows).default(200) },
+  }, async ({ sql, limite }) => askDatabase(() => queryDatabase(sql, { rows: limite })));
 
   server.registerTool("listar_indicadores", {
     description: "Lista los indicadores mensuales y sus identificadores. Podés filtrar por fuente (crime o sur) o buscar por nombre.",

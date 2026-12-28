@@ -4,6 +4,9 @@ import { placePath, towns } from "@/lib/lugares";
 import { nationalPath, type National } from "@/lib/pais";
 import { absoluteUrl } from "@/lib/site";
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [catalog, profiles, national] = await Promise.all([loadCatalog(), loadProfiles(), readPublicData<National>(nationalPath)]);
   const data = new Date(catalog.generatedAt);

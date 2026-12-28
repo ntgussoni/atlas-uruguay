@@ -6,7 +6,10 @@ moves last, so the site never mixes a half-uploaded edition with the previous on
 """
 import gzip
 import hashlib
+import hmac
 import json
+import os
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,6 +20,7 @@ from .store import ROOT, read_json, work_dir, write_json
 from .tables import add_site_tables
 
 DATA = ROOT / "public/data"
+SITE = "https://atlas-uruguay.vercel.app"
 LATEST = "site/latest.json"
 PACKED = {".json", ".geojson"}
 # The parcels of the whole country have their own editions in `catastro/`.
@@ -125,3 +129,16 @@ def pull(store, root=DATA):
     with ThreadPoolExecutor(12) as pool:
         list(pool.map(bring, entry["files"].items()))
     return entry
+
+
+def announce(store, site=SITE):
+    """Ask the site to renew what it has cached. Its servers can take a minute to see the new edition, so wait before calling."""
+    entry = read_json(store, LATEST)
+    if not entry:
+        raise SourceError("Nothing is published yet")
+    edition = entry["edition"]
+    signature = hmac.new(os.environ["AWS_SECRET_ACCESS_KEY"].encode(), f"edicion:{edition}".encode(), hashlib.sha256).hexdigest()
+    request = urllib.request.Request(f"{site}/api/edicion", data=edition.encode(), method="POST",
+                                     headers={"X-Atlas-Signature": signature, "Content-Type": "text/plain", "User-Agent": "atlas-pipelines"})
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        return json.load(answer)["edicion"]

@@ -31,6 +31,6 @@ export async function GET(request: NextRequest) {
       caption: view && (topic.indicador.id === "cambio-poblacion" ? "Azul: creció. Naranja: bajó." : `Más oscuro: ${topic.indicador.id === "anio-construccion" ? "más nuevo" : "valor más alto"}`),
     });
   })();
-  card.headers.set("Cache-Control", "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800");
+  card.headers.set("Cache-Control", "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400");
   return card;
 }

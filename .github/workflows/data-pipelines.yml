@@ -119,6 +119,13 @@ jobs:
         shell: bash
         working-directory: pipelines
         run: python -m atlas_data publish 2>&1 | tee -a run.log
+      - name: Avisar al sitio
+        id: aviso
+        # Si el aviso falla, el sitio muestra la edición nueva al día siguiente.
+        continue-on-error: true
+        working-directory: pipelines
+        # Los servidores del sitio tardan hasta un minuto en ver la edición nueva.
+        run: sleep 75 && python -m atlas_data announce
       - name: Resumen
         if: always()
         working-directory: pipelines
@@ -136,6 +143,7 @@ jobs:
           PLAN_VEREDAS: ${{ steps.mapa.outputs.plan_veredas }}
           PAIS: ${{ steps.mapa.outputs.pais }}
           PADRONES: ${{ steps.mapa.outputs.padrones }}
+          AVISO: ${{ steps.aviso.outcome }}
         run: |
           status=0
           report() { echo "::error title=$1::$2"; status=1; }
@@ -148,4 +156,5 @@ jobs:
           [[ "$PLAN_VEREDAS" != "failure" ]] || report "Plan Veredas" "No se pudo revisar y se conserva la edición anterior."
           [[ "$PAIS" != "failure" ]] || report "Mapa del país" "No se pudo actualizar y se conserva la edición anterior."
           [[ "$PADRONES" != "failure" ]] || report "Padrones del país" "No se pudieron actualizar y se conserva la edición anterior."
+          [[ "$AVISO" != "failure" ]] || report "Aviso al sitio" "La edición se publicó, pero el sitio puede tardar un día en mostrarla."
           exit "$status"

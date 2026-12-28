@@ -14,34 +14,35 @@ export type CardMap = {
 const box = { width: 500, height: 520 }, margin = 8;
 export const mapSize = box;
 
-const drawings = new Map<CardMap["division"], Promise<{ areas: { id: string; d: string }[]; project: (point: number[]) => [number, number] }>>();
-function drawing(division: CardMap["division"]) {
-  const known = drawings.get(division);
+type Drawing = { areas: { id: string; d: string }[]; project: (point: number[]) => [number, number] };
+/** Kept for as long as the outlines come from the same edition. */
+const drawings = new WeakMap<NationalShapes, Drawing>();
+async function drawing(division: CardMap["division"]): Promise<Drawing> {
+  const outlines = await readPublicData<NationalShapes>(shapesPath(division));
+  const known = drawings.get(outlines);
   if (known) return known;
-  const result = readPublicData<NationalShapes>(shapesPath(division)).then(({ features }) => {
-    const shapes = features.map(({ properties, geometry }) => ({ id: properties.id, rings: geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates.flat() }));
-    // A cylindrical projection true at the latitude of the map is enough for a drawing this size.
-    const lat = shapes[0].rings[0][0][1], flat = ([x, y]: number[]) => [x * Math.cos(lat * Math.PI / 180), -y];
-    let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const { rings } of shapes) for (const ring of rings) for (const point of ring) {
-      const [x, y] = flat(point);
-      west = Math.min(west, x); east = Math.max(east, x); north = Math.min(north, y); south = Math.max(south, y);
+  const shapes = outlines.features.map(({ properties, geometry }) => ({ id: properties.id, rings: geometry.type === "Polygon" ? geometry.coordinates : geometry.coordinates.flat() }));
+  // A cylindrical projection true at the latitude of the map is enough for a drawing this size.
+  const lat = shapes[0].rings[0][0][1], flat = ([x, y]: number[]) => [x * Math.cos(lat * Math.PI / 180), -y];
+  let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { rings } of shapes) for (const ring of rings) for (const point of ring) {
+    const [x, y] = flat(point);
+    west = Math.min(west, x); east = Math.max(east, x); north = Math.min(north, y); south = Math.max(south, y);
+  }
+  const scale = Math.min((box.width - 2 * margin) / (east - west), (box.height - 2 * margin) / (south - north));
+  const left = (box.width - (east - west) * scale) / 2, top = (box.height - (south - north) * scale) / 2;
+  const project = (point: number[]): [number, number] => { const [x, y] = flat(point); return [left + (x - west) * scale, top + (y - north) * scale]; };
+  const line = (ring: number[][]) => {
+    const kept: [number, number][] = [];
+    for (const point of ring.map(project)) {
+      const last = kept.at(-1);
+      // Steps shorter than a pixel only make the image slower to draw.
+      if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) >= 0.8) kept.push(point);
     }
-    const scale = Math.min((box.width - 2 * margin) / (east - west), (box.height - 2 * margin) / (south - north));
-    const left = (box.width - (east - west) * scale) / 2, top = (box.height - (south - north) * scale) / 2;
-    const project = (point: number[]): [number, number] => { const [x, y] = flat(point); return [left + (x - west) * scale, top + (y - north) * scale]; };
-    const line = (ring: number[][]) => {
-      const kept: [number, number][] = [];
-      for (const point of ring.map(project)) {
-        const last = kept.at(-1);
-        // Steps shorter than a pixel only make the image slower to draw.
-        if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) >= 0.8) kept.push(point);
-      }
-      return kept.length < 3 ? "" : `M${kept.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}Z`;
-    };
-    return { areas: shapes.map(({ id, rings }) => ({ id, d: rings.map(line).join("") })), project };
-  }).catch((error: unknown) => { drawings.delete(division); throw error; });
-  drawings.set(division, result);
+    return kept.length < 3 ? "" : `M${kept.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}Z`;
+  };
+  const result: Drawing = { areas: shapes.map(({ id, rings }) => ({ id, d: rings.map(line).join("") })), project };
+  drawings.set(outlines, result);
   return result;
 }
 
