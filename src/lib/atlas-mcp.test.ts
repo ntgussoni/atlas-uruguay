@@ -712,6 +712,16 @@ describe("heatmaps through a read-only MCP client", () => {
     expect((await request("reclamos", { indicador: "dump-sites", mes: "2016-11" })).isError).toBe(true);
   });
 
+  it("maps any type of the complete series, not only the usual ones", async () => {
+    const atlas = read("atlas.json"), area = read("profiles.json").areas[0];
+    for (const [mapa, indicador] of [["reclamos", "waste"], ["reclamos", "sur-101-641"], ["delitos", "robbery-motociclista"]] as const) {
+      expect((await request(mapa, { indicador, mes: "2025-02" })).structuredContent)
+        .toMatchObject({ archivo: "/data/atlas.json", filas: [{ id: area.id, valor: atlas.values[indicador]["2025-02"][area.id] ?? 0 }] });
+    }
+    expect((await request("delitos", { indicador: "waste" })).isError).toBe(true);
+    expect((await request("reclamos", { indicador: "nada" })).isError).toBe(true);
+  });
+
   it("groups regular service by the busiest stop, keeping the whole stop inventory available", async () => {
     const times = read("frequency.json");
     const page = await request("frecuencia", { dia: "lunes", hora: 2, vista: "zonas", limite: 100 });

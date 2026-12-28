@@ -32,7 +32,7 @@
 .switch input { width: 18px; height: 18px; accent-color: var(--brand); }
 .timeline { flex: 1 1 100%; display: flex; gap: 6px; align-items: center; }
 .timeline input { flex: 1; width: 0; min-width: 65px; cursor: pointer; accent-color: var(--brand); height: 32px; }
-.timeline output { font: 700 19px var(--display-font); min-width: 85px; text-align: right; font-variant-numeric: tabular-nums; }
+.timeline output { font: 700 16px var(--display-font); min-width: 70px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .timeline button { width: 30px; padding: 0; }
 .timeline button:first-child { color: white; background: var(--brand); width: 38px; border-radius: 50%; }
 .records { position: absolute; inset: 0; background: white; padding: 16px 16px 16px 318px; overflow: auto; z-index: 2; }
@@ -48,7 +48,6 @@
   .controls { gap: 6px; }
   .controls select { max-width: 100%; }
   .timeline { gap: 3px; }
-  .timeline output { font-size: 16px; min-width: 70px; }
 }
 
 .hint { color: var(--text); line-height: 1.45; margin-top: 10px; }

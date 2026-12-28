@@ -3,7 +3,8 @@ import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { hasBucket, readBucket } from "@/lib/bucket";
-import { currentEdition, editionTag } from "@/lib/edition";
+import { currentEdition } from "@/lib/edition";
+import { editionHeaders } from "@/lib/edition-headers";
 
 /**
  * Every public file at `/data/...`, from the current edition in the bucket. next.config.ts sends those addresses here
@@ -24,11 +25,7 @@ export default async function handler(request: NextApiRequest, response: NextApi
   if (!edition) return fail(502, "El almacenamiento no responde");
 
   // Browsers ask every time and usually get a 304. The hosting network keeps the file until /api/edicion announces a new edition, or a day if nobody does.
-  const cache = () => {
-    response.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
-    response.setHeader("Vercel-CDN-Cache-Control", "public, max-age=86400, stale-while-revalidate=86400, stale-if-error=604800");
-    response.setHeader("Vercel-Cache-Tag", editionTag);
-  };
+  const cache = () => { for (const [header, value] of Object.entries(editionHeaders)) response.setHeader(header, value); };
   const name = [request.query.path].flat().join("/");
   // The list of files, for whoever wants a copy of everything. See scripts/pull-data.mjs.
   if (name === "edicion.json") {

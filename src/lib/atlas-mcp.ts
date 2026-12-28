@@ -8,7 +8,7 @@ import { z } from "zod";
 import { actionPath, filterCases, type ActionData } from "./action";
 import { factPath, factTopics, factView, filterFacts, type Release } from "./facts";
 import { ageKeys, facilities, factors, investmentFile, metricKeys, modelKeys } from "./urban";
-import { days, heatFiles, heatKeys, heatView, type HeatData, type HeatFilters, type HeatKey } from "./heatmaps";
+import { days, heatFiles, heatKeys, heatReports, heatView, type HeatData, type HeatFilters, type HeatKey } from "./heatmaps";
 import type { Dataset } from "./data";
 import { normalizeName } from "./data";
 import { routesAt } from "./explorer";
@@ -21,7 +21,8 @@ import { absoluteUrl, siteUrl } from "./site";
 import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcels";
 import { hasDatabase, limits as queryLimits, queryDatabase, QueryError } from "./database";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
-import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes } from "./profiles";
+import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes, type ProfileData } from "./profiles";
+import { reportOf } from "./report-types";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
 import { busIndexPath, busLinePath, clock, passesOn, type BusIndex, type BusLineTimes } from "./bus-times";
@@ -223,12 +224,18 @@ export function createAtlasMcp() {
   const inventoryView = (filters: HeatFilters) => filters.vista === "puntos" || filters.vista === "excluidos";
   async function heatPage(mapa: HeatKey, filters: HeatFilters, offset: number, limit: number, zona?: string) {
     const archivo = mapa === "inversion" ? investmentFile(filters) : heatFiles[mapa];
-    const [catalog, data] = await Promise.all([loadCatalog(), readPublicData<HeatData>(archivo)]);
+    const [catalog, file] = await Promise.all([loadCatalog(), readPublicData<HeatData>(archivo)]);
+    // The file of the map has the usual types. Any other comes from the complete series.
+    let data = file, series: string | undefined;
+    if ((mapa === "reclamos" || mapa === "delitos") && filters.indicador && !heatReports(file, mapa).some(r => r.id === filters.indicador)) {
+      const profiles = file as ProfileData, report = reportOf(await loadAtlas(), filters.indicador, profiles.areas.map(({ id }) => id));
+      if (report) { data = { ...profiles, reports: [...profiles.reports, report] }; series = "/data/atlas.json"; }
+    }
     const fuente = catalog.sources.find(s => s.id === "calor-" + mapa);
     try {
       const { filas, ...view } = heatView(mapa, data, filters);
       const records = zona ? filas.filter(row => row.id === zona) : filas;
-      return result({ ...view, ...(zona && { zona }), fuente, archivo, mapa, consulta: "consultar_calor",
+      return result({ ...view, ...(zona && { zona }), fuente, archivo: series ?? archivo, mapa, consulta: "consultar_calor",
         geografia: mapa === "microzonas" ? "/data/microzonas.geojson · id de microzona" :
           mapa === "alumbrado-100m" ? "Cuadros de 100 m · esquinas en EPSG:4326 · longitud, latitud" :
           mapa === "siniestros" || mapa === "multas" ? "Cuadrados de 500 m · esquinas en EPSG:4326 · longitud, latitud" :
@@ -243,7 +250,7 @@ export function createAtlasMcp() {
   }
 
   server.registerTool("consultar_calor", {
-    description: `Mapas de calor de Montevideo. Seguridad cubre 12 meses de delitos. arrebatos, rapinas-peatones y rapinas-motociclistas aceptan zona por barrio y franja todo o noche (22:00–04:59). microzonas acepta la misma franja, indicador (todos o uno de esos tres mapas) y zona por id de microzona. homicidios acepta zona por número de seccional y devuelve valor nulo y rango para 1 a 4 víctimas. En Alumbrado, alumbrado acepta zona por barrio y alumbrado-100m acepta indicador (reclamos o meses) y zona por id de cuadro. En Tránsito, siniestros (con lesionados o fallecidos, último año publicado) acepta indicador todos o graves, multas (todos los años publicados) acepta indicador inspectores, estacionar o camaras, y ambos zona por id de cuadrado de 500 m; fallecidos (suma de los años publicados) acepta zona por barrio. veredas devuelve el estado de cada vereda relevada (valor de 0, sin vereda, a 4, aceptable), acepta indicador (todas, ${Object.keys(sidewalkStates).join(", ")}) y zona por id de vereda. frecuencia acepta dia, hora local (0–23) y vista paradas (predeterminada) o zonas (máximo por parada en cuadros de unos 400 m), nocturno acepta dia de inicio, servicios y lineas radio en metros, delitos y reclamos indicador y mes, poblacion anio. tendencias acepta indicador SUR, mes final y meses (3, 6, 12). transporte y brechas aceptan dia y hora, brechas permite factores. inversion acepta servicio, modelo (general a pie, primaria para salud, lunes8 o domingo22 para paradas, vehiculo para policia, bomberos o cargadores), minutos (1–15 a pie, 1–5 en vehículo), ahorro (1–5 min), orden (acceso, mejora, tiempo) y base (zona censal del primer sitio para calcular el aporte marginal de un segundo). Vista puntos devuelve el inventario conectado y excluidos los puntos omitidos con motivo y distancia al eje. caminata estima 15 min por calles y acepta edad (ninos de 5 a 10, adultos de 20 a 59, mayores de 60 a 79, 80 para 80 o más), que cambia los metros por minuto; cobertura.alcance cuenta residentes de todas las edades con cada servicio a ese paso y al paso adulto. Con veredas=true, caminata suma tiempo por las veredas relevadas en mal estado (cobertura.recargo; el de las malas es un supuesto) y deja fuera las zonas con menos de la mitad del recorrido relevado (cobertura.residentesSinRelevar). En brechas, transporte, caminata e inversion se puede pasar zona (código censal), en tendencias el id de barrio. Sin filtros devuelve la cobertura y la vista inicial.`,
+    description: `Mapas de calor de Montevideo. Seguridad cubre 12 meses de delitos. arrebatos, rapinas-peatones y rapinas-motociclistas aceptan zona por barrio y franja todo o noche (22:00–04:59). microzonas acepta la misma franja, indicador (todos o uno de esos tres mapas) y zona por id de microzona. homicidios acepta zona por número de seccional y devuelve valor nulo y rango para 1 a 4 víctimas. En Alumbrado, alumbrado acepta zona por barrio y alumbrado-100m acepta indicador (reclamos o meses) y zona por id de cuadro. En Tránsito, siniestros (con lesionados o fallecidos, último año publicado) acepta indicador todos o graves, multas (todos los años publicados) acepta indicador inspectores, estacionar o camaras, y ambos zona por id de cuadrado de 500 m; fallecidos (suma de los años publicados) acepta zona por barrio. veredas devuelve el estado de cada vereda relevada (valor de 0, sin vereda, a 4, aceptable), acepta indicador (todas, ${Object.keys(sidewalkStates).join(", ")}) y zona por id de vereda. frecuencia acepta dia, hora local (0–23) y vista paradas (predeterminada) o zonas (máximo por parada en cuadros de unos 400 m), nocturno acepta dia de inicio, servicios y lineas radio en metros, delitos y reclamos indicador (cualquier id de listar_indicadores de su fuente, crime o sur) y mes, poblacion anio. tendencias acepta indicador SUR, mes final y meses (3, 6, 12). transporte y brechas aceptan dia y hora, brechas permite factores. inversion acepta servicio, modelo (general a pie, primaria para salud, lunes8 o domingo22 para paradas, vehiculo para policia, bomberos o cargadores), minutos (1–15 a pie, 1–5 en vehículo), ahorro (1–5 min), orden (acceso, mejora, tiempo) y base (zona censal del primer sitio para calcular el aporte marginal de un segundo). Vista puntos devuelve el inventario conectado y excluidos los puntos omitidos con motivo y distancia al eje. caminata estima 15 min por calles y acepta edad (ninos de 5 a 10, adultos de 20 a 59, mayores de 60 a 79, 80 para 80 o más), que cambia los metros por minuto; cobertura.alcance cuenta residentes de todas las edades con cada servicio a ese paso y al paso adulto. Con veredas=true, caminata suma tiempo por las veredas relevadas en mal estado (cobertura.recargo; el de las malas es un supuesto) y deja fuera las zonas con menos de la mitad del recorrido relevado (cobertura.residentesSinRelevar). En brechas, transporte, caminata e inversion se puede pasar zona (código censal), en tendencias el id de barrio. Sin filtros devuelve la cobertura y la vista inicial.`,
     annotations, inputSchema: { mapa: z.enum(heatKeys), edad: z.enum(ageKeys).optional(), veredas: z.boolean().optional(), franja: z.enum(["todo", "noche"]).optional(), vista: z.enum(["zonas", "paradas", "puntos", "excluidos"]).optional(), dia: z.enum(days).optional(), hora: z.number().int().min(0).max(23).optional(),
       base: z.string().regex(/^\d{10}$/).optional(), zona: z.string().regex(/^(?:\d{1,10}|\d{1,2}-\d{1,2}|\d{6}-\d{7}|\d{4}-\d{5}|\d{1,5}[A-Z]|[A-Z]\d{1,5})$/).optional(),
       modelo: z.enum(modelKeys).optional(), orden: z.enum(metricKeys).optional(),
