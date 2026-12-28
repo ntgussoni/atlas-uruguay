@@ -1,5 +1,5 @@
 import { ranked, signed, whole, type Value } from "../components/explorer/format";
-import { around, parsePlace, topics, type Topic } from "./explorar";
+import { around, currentPlace, parsePlace, topics, type Topic } from "./explorar";
 import { profile } from "./lugares";
 import { areaOf, countryReading, periodName, reading, type AreaRef, type National, type NationalArea, type Reading } from "./pais";
 
@@ -42,7 +42,7 @@ const valueOf = (item: Value) => item.unidad === "año" ? signed(item) : `${sign
 const shared = ["mapa", "lugar", "area", "padron", "ver", "periodo", "medida"] as const;
 /** What someone sees when they open a shared map. Nothing for the plain map or for an address that names nothing known. */
 export function sharedView(data: National, params: Record<string, string>) {
-  const place = parsePlace(params), topic = topics(data).find(({ id }) => id === place.mapa);
+  const place = currentPlace(data, parsePlace(params)), topic = topics(data).find(({ id }) => id === place.mapa);
   const refs = around(data, place).filter((ref) => areaOf(data, ref));
   const ref = refs[0], where = ref ? placeName(data, ref) : place.padron ? "" : "Uruguay";
   if (!topic || !where || (!ref && (topic.mvd || !params.mapa))) return;

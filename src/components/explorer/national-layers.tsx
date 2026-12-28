@@ -145,7 +145,7 @@ export function NationalLayers({ shapes, departments, view, lugar, faded, onHove
       const { view, format } = latest.current;
       const row = area && view.filas.find((item) => item.id === area.properties.id);
       map.getCanvas().style.cursor = row ? "pointer" : "";
-      onHover(row ? { title: row.nombre, detail: row.valor === null ? "Sin dato" : `${format(row.valor)} ${view.unidad}` } : null);
+      onHover(row ? { title: row.nombre, detail: row.valor === null ? "Sin dato" : `${format(row.valor)} ${view.unidad}${row.padrones ? ` · ${row.padrones} padrones` : ""}` } : null);
     };
     map.on("mousemove", move);
     setReady(true);
@@ -176,5 +176,9 @@ export function NationalLayers({ shapes, departments, view, lugar, faded, onHove
   useEffect(() => {
     if (ready && map) map.setPaintProperty("area-fill", "fill-opacity", ["interpolate", ["linear"], ["zoom"], 13.5, 0.74, 14.5, faded ? 0 : 0.35]);
   }, [ready, map, faded]);
+  useEffect(() => {
+    // From afar, the lines of the squares would cover their colors.
+    if (ready && map) map.setPaintProperty("area-borders", "line-opacity", view.division === "cuadro" ? ["interpolate", ["linear"], ["zoom"], 11, 0, 13, 0.45] : 0.45);
+  }, [ready, map, view.division]);
   return null;
 }

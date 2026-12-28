@@ -48,13 +48,14 @@ export default function PlaceCard(props: CardProps) {
   const people = area ?? { poblacion: data.areas.departamento.reduce((sum, item) => sum + item.poblacion, 0), km2: data.areas.departamento.reduce((sum, item) => sum + item.km2, 0) };
   return <section className={styles.card} data-tour="lugar" data-open={expanded} aria-label="Lugar elegido">
     <button className={styles.grip} aria-expanded={expanded} onClick={() => stop ? setFolded(expanded ? stop : null) : setOpen(!open)}>
-      <span><b>{stop ?? title}</b>{!stop && main && main.valor !== null && <small>{topic.etiqueta}{place.padron && main.area ? ` en ${main.division === "zona" ? "su zona" : main.area.nombre}` : ""}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
+      <span><b>{stop ?? title}</b>{!stop && main && main.valor !== null && <small>{topic.etiqueta}{place.padron && main.area ? ` en ${main.division === "zona" ? "su zona" : main.division === "cuadro" ? "su cuadrado" : main.area.nombre}` : ""}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
     </button>
     <div className={styles.cardBody}>
       {!stop && <header>
         <small>{kind}</small><h2 aria-live="polite">{title}</h2>
         {(place.area || place.padron) && <button aria-label="Cerrar este lugar" onClick={props.onClear}><X size={17} /></button>}
-        {!place.padron && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
+        {!place.padron && area?.padrones !== undefined && <p>{whole.format(area.padrones)} padrones con valor</p>}
+        {!place.padron && area?.padrones === undefined && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
         {!place.padron && chain.length > 1 && <p className={styles.parents}>{chain.slice(1).map((ref) => {
           const parent = areaOf(data, ref);
           return parent && <button key={ref.division} onClick={() => ref.division === "departamento" ? props.onDepartment(ref.id) : props.onArea(ref)}>{parent.nombre}</button>;
@@ -96,7 +97,7 @@ function Data({ data, place, topic, view, manifest, parcel, chain, main, onTopic
       <History item={current} data={data} cards={cards} lugar={place.lugar} />
     </div>}
     {view && !place.lugar && <Top view={view} choose={(id) => view.division === "departamento" ? onDepartment(id) : onArea({ division: view.division, id })} />}
-    {finest && <p className={styles.key}><i className={styles.track}><em style={{ left: "75%" }} /></i>El punto compara con {finest === "departamento" ? "los otros departamentos" : `${finest === "barrio" ? "los otros" : "las otras"} ${divisionNames[finest].plural} del departamento`}: a la derecha, los valores más altos.</p>}
+    {finest && <p className={styles.key}><i className={styles.track}><em style={{ left: "75%" }} /></i>El punto compara con {finest === "departamento" ? "los otros departamentos" : `${finest === "barrio" || finest === "cuadro" ? "los otros" : "las otras"} ${divisionNames[finest].plural} del departamento`}: a la derecha, los valores más altos.</p>}
     {groups.map(({ grupo, rows: all }) => {
       const list = all.filter((item) => !wide.includes(item)), Icon = groupIcons[grupo];
       // The unit that most lines share is said once, in the heading.

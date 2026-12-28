@@ -1,5 +1,5 @@
 import { heatKeys, heatLabels, type HeatKey } from "./heatmaps";
-import { areaOf, detailOf, divisions, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
+import { areaOf, detailOf, divisions, hasSquares, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
 
 /** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
 export type Topic = { id: string; grupo: string; etiqueta: string; detalle: string } &
@@ -26,9 +26,14 @@ export function topics(data: National): Topic[] {
   return topicGroups.flatMap((grupo) => [
     ...indicators.filter((item) => data.temas[item.tema] === grupo).map((indicador): Topic =>
       ({ id: indicador.id, grupo, etiqueta: indicador.etiqueta, detalle: detailOf(indicador), indicador })),
-    ...(montevideo[grupo] ?? []).map((mvd): Topic => ({ id: mvdId(mvd), grupo, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd })),
+    // The squares of the whole country include the ones of Montevideo.
+    ...(montevideo[grupo] ?? []).filter((mvd) => mvd !== "suelo" || !hasSquares(data)).map((mvd): Topic => ({ id: mvdId(mvd), grupo, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd })),
   ]);
 }
+
+/** The land value of Montevideo was a subject of its own. Its links open the same squares in the national one. */
+export const currentPlace = (data: National, place: Place): Place => place.mapa === mvdId("suelo") && hasSquares(data)
+  ? { ...place, mapa: "valor-terreno", lugar: place.lugar ?? "MO", filtros: { division: "cuadro" } } : place;
 
 export type ParcelRef = { departamento: string; loc: string | 0; padron: number };
 export type Tab = "datos" | "conexiones";
@@ -72,10 +77,10 @@ export function placeUrl(place: Place) {
   return `/?${params}`;
 }
 
-/** A place and the wider ones around it, from the finest. A census zone belongs to a neighborhood or a town, and to a precinct. */
+/** A place and the wider ones around it, from the finest. A census zone or a square belongs to a neighborhood or a town, and to a precinct. */
 export function around(data: National, { area, lugar }: Pick<Place, "area" | "lugar">): AreaRef[] {
   const found = area && areaOf(data, area);
-  const parents = found && area.division === "zona" ? (["barrio", "localidad", "seccional"] as const).flatMap((division): AreaRef[] =>
+  const parents = found && (area.division === "zona" || area.division === "cuadro") ? (["zona", "barrio", "localidad", "seccional"] as const).flatMap((division): AreaRef[] =>
     found[division] && !(division === "localidad" && found.barrio) ? [{ division, id: found[division] }] : []) : [];
   return [...(area ? [area] : []), ...parents, ...(lugar ? [{ division: "departamento" as const, id: lugar }] : [])];
 }
