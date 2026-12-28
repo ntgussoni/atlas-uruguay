@@ -9,11 +9,13 @@ import { availableProfileTopics, cityLabel, profileArea, profileCsv, profilePopu
 import { loadProfiles } from "@/lib/public-data";
 import styles from "../barrios/profiles.module.css";
 import { pageMetadata } from "@/lib/site";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Comparar barrios de Montevideo",
   description: "Compará hasta tres barrios de Montevideo lado a lado: denuncias, reclamos, transporte y población en el mismo período, con la referencia de toda la ciudad.",
   path: "/comparar",
+  image: pageCard("barrios"),
 });
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ barrio?: string | string[]; anio?: string; tema?: string }> }) {

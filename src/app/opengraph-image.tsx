@@ -1,13 +1,15 @@
-import { ogCard, ogSize } from "@/lib/og-card";
+import { ogSize } from "@/lib/og-card";
+import { summaryCard } from "@/lib/summary-card";
 
-export const alt = "Atlas Uruguay: datos abiertos de Uruguay";
+export const alt = "Atlas Uruguay: el mapa de datos públicos de Uruguay";
 export const size = ogSize;
 export const contentType = "image/png";
 
 export default function Image() {
-  return ogCard({
-    eyebrow: "Atlas Uruguay",
-    title: "Datos abiertos de Uruguay",
-    subtitle: "Denuncias, servicios a pie, padrones y población de los 19 departamentos, con fuentes oficiales.",
+  return summaryCard({
+    eyebrow: "Datos abiertos",
+    title: "Uruguay en un mapa",
+    subtitle: "Seguridad, servicios, hogares, catastro y ómnibus de los 19 departamentos, con fuentes oficiales.",
+    division: "departamento",
   });
 }

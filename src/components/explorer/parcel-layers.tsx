@@ -6,7 +6,7 @@ import type { ExpressionSpecification, FilterSpecification, MapLibreEvent } from
 import { useMap } from "@/components/ui/map";
 import { parcelsBase, type Parcel, type ParcelKind, type ParcelsManifest } from "@/lib/catastro";
 import type { ParcelRef } from "@/lib/explorar";
-import { rampColor } from "./national-layers";
+import { rampColor } from "@/lib/map-colors";
 
 let protocol: Protocol | undefined;
 const kinds: ParcelKind[] = ["rural", "urbano"];

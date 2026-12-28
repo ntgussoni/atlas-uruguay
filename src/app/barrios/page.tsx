@@ -8,11 +8,13 @@ import { compareNames } from "@/lib/explorer";
 import { loadProfiles } from "@/lib/public-data";
 import styles from "./profiles.module.css";
 import { pageMetadata } from "@/lib/site";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Barrios de Montevideo: datos de los 62 barrios",
   description: "Fichas de los 62 barrios estadísticos de Montevideo con seguridad, servicios urbanos, transporte y población, a partir de datos públicos oficiales.",
   path: "/barrios",
+  image: pageCard("barrios"),
 });
 
 export default async function NeighborhoodsPage() {

@@ -6,11 +6,13 @@ import { profileDataPath } from "@/lib/profiles";
 import { loadProfiles } from "@/lib/public-data";
 import styles from "../profiles.module.css";
 import { pageMetadata } from "@/lib/site";
+import { pageCard } from "@/lib/og-pages";
 
 export const metadata: Metadata = pageMetadata({
   title: "Método de las fichas de barrio",
   description: "Cómo Atlas Uruguay calcula conteos, tasas por 1.000 residentes, cambios interanuales e inventarios de cada barrio de Montevideo, con archivos y hashes para reproducirlo.",
   path: "/barrios/metodo",
+  image: pageCard("barrios"),
 });
 
 export default async function ProfileMethodPage() {

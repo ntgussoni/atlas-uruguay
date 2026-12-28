@@ -1,7 +1,7 @@
 import { ArrowDownToLine, CircleHelp } from "lucide-react";
 import { classOf, minResidents, nationalPath, periodName, zonesPath, type National, type NationalView } from "@/lib/pais";
 import { decimal, formatter, whole } from "./format";
-import { rampOf } from "./national-layers";
+import { rampOf } from "@/lib/map-colors";
 import styles from "./explorer.module.css";
 
 export function Legend({ view }: { view: NationalView }) {

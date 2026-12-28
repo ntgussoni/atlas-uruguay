@@ -1,5 +1,10 @@
 .shell { height: 100dvh; display: flex; flex-direction: column; background: white; }
 .loading { height: 100dvh; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--text); }
+.opening { flex-direction: column; padding: 24px; text-align: center; }
+.opening h1 { font-size: 28px; }
+.opening p { max-width: 46ch; line-height: 1.5; }
+.opening nav { display: flex; gap: 20px; font-weight: 600; color: var(--brand); }
+.opening div { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted); }
 .loading button { color: var(--brand); font-weight: 650; }
 
 .header { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 18px; border-bottom: 1px solid var(--line); }

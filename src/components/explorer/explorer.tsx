@@ -18,6 +18,7 @@ import { normalizeName } from "@/lib/data";
 import { areaOf, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, withZones, zonesPath,
   type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalView, type NationalZones } from "@/lib/pais";
 import { boundsOf, contains, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
+import { siteDescription, siteName } from "@/lib/site";
 import ActionTopic from "./action-topic";
 import type { MapLinks } from "./connections";
 import { formatter, whole } from "./format";
@@ -108,7 +109,10 @@ export default function Explorer({ initial, first = false }: { initial: Record<s
   const departments = useFile<NationalShapes>(shapesPath("departamento"));
   const failed = national.failed || departments.failed;
   if (failed) return <main className={styles.loading} role="alert">No se pudieron cargar los datos. <button onClick={() => location.reload()}>Reintentar</button></main>;
-  if (!national.data || !departments.data) return <main className={styles.loading} role="status"><span className="loader" /> Cargando el mapa del país…</main>;
+  if (!national.data || !departments.data) return <main className={`${styles.loading} ${styles.opening}`}>
+    <h1>{siteName}</h1><p>{siteDescription}</p>
+    <nav aria-label="Secciones"><Link href="/lugares">Lugares</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link></nav>
+    <div role="status"><span className="loader" /> Cargando el mapa del país…</div></main>;
   return <Workspace initial={initial} first={first} national={national.data} departments={departments.data} />;
 }
 
