@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
+import originals
+
 ROOT = Path(__file__).resolve().parents[1]
 WFS = "https://montevideo.gub.uy/app/geoserver/ows?"
 LAYER = "mapstore-tematicas:acc_veredas_accesibles"
@@ -127,7 +129,8 @@ def main():
     layers = survey_layers(fetch(CAPABILITIES).decode())
     if LAYER not in layers:
         raise ValueError("La Intendencia ya no publica la capa de veredas")
-    source = json.loads(fetch(SOURCE))
+    body = fetch(SOURCE)
+    source = json.loads(body)
     features = source["features"]
     if not features or len(features) != source["numberMatched"] or len({f["properties"]["ID_VEREDA"] for f in features}) != len(features):
         raise ValueError("La Intendencia devolvió una capa de veredas incompleta")
@@ -135,6 +138,7 @@ def main():
         data = {**previous, "checkedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         print("Veredas: sin cambios en la capa oficial")
     else:
+        originals.keep_bytes(SOURCE, "veredas.geojson", body)
         data = build(args.data, features)
         if previous:
             check_coverage(previous, data)

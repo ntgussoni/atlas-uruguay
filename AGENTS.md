@@ -26,7 +26,7 @@ Verify coverage by discovering the dataset and retrieving representative records
 
 ## Regular updates for public data
 
-Every public dataset Atlas exposes must update on a schedule. When adding a dataset, connect it to `scripts/refresh.py` in the same change, so the weekly workflow (`.github/workflows/refresh-data.yml`) checks the official source.
+Every public dataset Atlas exposes must update on a schedule. When adding a dataset, connect it to `scripts/refresh.py` in the same change, so the weekly workflow (`.github/workflows/data-pipelines.yml`) checks the official source. Add its table to `pipelines/atlas_data/tables.py` as well, so the database holds everything the map shows.
 
 - Discover new releases from the source's catalog or feed. Do not pin the script to the years or files that exist today.
 - For sources that publish rarely, check every week and rebuild only when a file was added or replaced.

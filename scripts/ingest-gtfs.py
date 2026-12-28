@@ -18,6 +18,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+import originals
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("ATLAS_DATA_CACHE", ROOT / ".data-cache"))
 PUBLIC = ROOT / "public/data"
@@ -51,6 +53,7 @@ def download_archive(path):
             if archive.testzip() is not None:
                 raise ValueError("El GTFS tiene archivos dañados")
         temporary.replace(path)
+        originals.keep(f"{BASE}/buses/gtfs/static/latest/google_transit.zip", path)
     finally:
         temporary.unlink(missing_ok=True)
 

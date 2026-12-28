@@ -23,6 +23,8 @@ from pyproj import Transformer
 from shapely.geometry import Point, mapping, shape
 from shapely.strtree import STRtree
 
+import originals
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("ATLAS_DATA_CACHE", str(ROOT / ".data-cache")))
 PUBLIC = ROOT / "public/data"
@@ -98,6 +100,9 @@ def download(url, filename, offline, *, use_ranges=False):
         return target
     if offline:
         raise RuntimeError(f"Missing cached source: {target}")
+    if originals.restore(url, target):
+        print(f"Read {filename} from the store", flush=True)
+        return target
     print(f"Downloading {filename}", flush=True)
     temporary = target.with_suffix(target.suffix + ".part")
     for attempt in range(3):
@@ -105,6 +110,7 @@ def download(url, filename, offline, *, use_ranges=False):
             with temporary.open("wb") as out:
                 stream_file(url, out, use_ranges=use_ranges or filename == "crime.csv")
             temporary.replace(target)
+            originals.keep(url, target)
             break
         except (OSError, TimeoutError):
             if attempt == 2:

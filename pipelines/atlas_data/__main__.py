@@ -1,4 +1,4 @@
-"""Command line: python -m atlas_data run | validate | site | parcels | status."""
+"""Command line: python -m atlas_data run | validate | site | parcels | pull | publish | status."""
 import argparse
 import json
 import sys
@@ -123,6 +123,8 @@ def main():
     commands.add_parser("compare", help="compare crime and complaints with the live site")
     commands.add_parser("site", help="write the files of the national map from the latest release")
     commands.add_parser("parcels", help="write the map tiles and the search index of every parcel")
+    commands.add_parser("pull", help="bring the published site files to public/data")
+    commands.add_parser("publish", help="publish public/data and the database as the edition that the site reads")
     commands.add_parser("status", help="show the state of every source")
     args = parser.parse_args()
     if args.command == "validate":
@@ -150,6 +152,20 @@ def main():
             print(error, file=sys.stderr)
             return 1
         print(f"{manifest['total']:,} parcels, register of {manifest['periodo']}")
+        return 0
+    if args.command == "pull":
+        from .editions import pull
+        entry = pull(open_store())
+        print(f"Edition {entry['edition']}: {len(entry['files'])} files" if entry else "Nothing is published yet. The files stay as they are.")
+        return 0
+    if args.command == "publish":
+        from .editions import publish
+        try:
+            entry, tables = publish(open_store())
+        except fetch.SourceError as error:
+            print(error, file=sys.stderr)
+            return 1
+        print(f"Published edition {entry['edition']}: {len(entry['files'])} files, {len(tables)} map tables, {entry['database_bytes'] / 1e6:.1f} MB database")
         return 0
     if args.command == "status":
         status()

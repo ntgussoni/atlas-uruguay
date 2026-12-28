@@ -1,5 +1,6 @@
 """Refresh public report aggregates, context snapshots, and Hechos."""
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -88,6 +89,13 @@ def main():
     run("build-facts.py")
     run("build-sidewalk-facts.py")
     run("urban.py", *source_args)
+    if not args.offline:
+        # urban.json records the revision of urban.py, so its two sources are saved from here.
+        import originals
+        import urban
+        for name in urban.LAYERS:
+            layer = json.loads((urban.ROOT / f"public/data/urban-{name}.geojson").read_text(encoding="utf-8"))
+            originals.keep(layer["resourceUrl"], urban.CACHE / f"urban-{name}.json")
     run("build-explorer.py")
     run("build-profiles.py")
 
