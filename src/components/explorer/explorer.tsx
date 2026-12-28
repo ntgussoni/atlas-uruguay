@@ -38,7 +38,7 @@ const country: Bounds = [-58.5, -35.05, -53.05, -30.05];
 /** The groups of topics, with the short name of their button. */
 const groups: Record<string, string> = { Seguridad: "Seguridad", "Cerca de casa": "Cerca", Catastro: "Catastro", Población: "Población", "Hogares y agua": "Hogares", Ciudad: "Ciudad", "Transporte y tránsito": "Transporte" };
 const Tour = dynamic(() => import("./tour"), { ssr: false });
-const tourSeen = "atlas-recorrido";
+const tourSeen = "atlas-tour";
 /** From this zoom on, a parcel is large enough to tell it from its neighbors. */
 const parcelZoom = 14;
 const narrow = () => window.innerWidth <= 820;
@@ -315,15 +315,14 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
     return desde ? links.hacia.flatMap((ref) => { const hasta = at(ref); return hasta ? [{ id: ref.id, desde, hasta, activo: links.activo }] : []; }) : [];
   }, [links, place.ver, national]);
   const ready = zoom > 0;
-  // Once per browser, and never over a view that someone shared.
+  // Until someone finishes it or closes it, and never over a view that someone shared.
   useEffect(() => {
-    if (!first || !ready) return;
-    try {
-      if (localStorage.getItem(tourSeen)) return;
-      localStorage.setItem(tourSeen, "1");
-    } catch { return; }
-    setTour(true);
-  }, [first, ready]);
+    try { if (first && !localStorage.getItem(tourSeen)) setTour(true); } catch { /* Without storage it would start on every visit. */ }
+  }, [first]);
+  const endTour = useCallback(() => {
+    setTour(false);
+    try { localStorage.setItem(tourSeen, "1"); } catch { /* Nothing to remember it with. */ }
+  }, []);
   /** Shows both ends of the connections, and goes back to the place when that view closes. */
   const joined = useRef(false);
   useEffect(() => {
@@ -368,7 +367,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         <button className={styles.connect} data-tour="conectar" aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
       </nav>
       {connecting && <Modal wide title="Conectar tu asistente de IA" lead="Preguntale por los datos del Atlas. Es gratis, sin cuenta y de solo lectura." onClose={() => setConnecting(false)}><McpGuide /></Modal>}
-      {tour && <Tour onEnd={() => setTour(false)} />}
+      {tour && <Tour onEnd={endTour} />}
       <div className={styles.stage}>
         {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">

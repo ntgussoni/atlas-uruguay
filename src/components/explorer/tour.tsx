@@ -32,10 +32,15 @@ function Card({ step, currentStep, totalSteps, nextStep, prevStep, skipTour }: C
   </div>;
 }
 
-function Start() {
-  const { startNextStep } = useNextStep();
-  const start = useRef(startNextStep);
+/** Starts the tour, and tells when it is over in any way, such as the back button of the browser. */
+function Run({ onEnd }: { onEnd: () => void }) {
+  const { startNextStep, isNextStepVisible } = useNextStep();
+  const start = useRef(startNextStep), shown = useRef(false);
   useEffect(() => { start.current("mapa"); }, []);
+  useEffect(() => {
+    if (isNextStepVisible) shown.current = true;
+    else if (shown.current) onEnd();
+  }, [isNextStepVisible, onEnd]);
   return null;
 }
 
@@ -45,5 +50,5 @@ export default function Tour({ onEnd }: { onEnd: () => void }) {
   const steps = useMemo(() => stepsFor(window.matchMedia("(max-width: 820px)").matches), []);
   // The cards are drawn at the end of the page. What stays here must not take a place in the layout.
   return <div hidden><NextStepProvider><NextStep steps={steps} cardComponent={Card} cardTransition={transition} shadowRgb="16,35,74" shadowOpacity="0.55" displayArrow={false}
-    disableConsoleLogs noInViewScroll scrollToTop={false} onComplete={onEnd} onSkip={onEnd}><Start /></NextStep></NextStepProvider></div>;
+    disableConsoleLogs noInViewScroll scrollToTop={false}><Run onEnd={onEnd} /></NextStep></NextStepProvider></div>;
 }
