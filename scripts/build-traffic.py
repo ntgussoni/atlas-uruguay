@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+import originals
+
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / ".data-cache/traffic"
 DAG = "Licencia de Datos Abiertos de Uruguay"
@@ -95,6 +97,7 @@ def fetch(name, entry):
         temp = path.with_suffix(".part")
         subprocess.run([*CURL, "-o", str(temp), entry["url"]], check=True)
         temp.replace(path)
+        originals.keep(entry["url"], path)
     return path
 
 

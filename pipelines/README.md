@@ -2,7 +2,7 @@
 
 Each public source has one catalog file in `sources/`. A run looks for new files, saves every original, turns it into checked Parquet tables and joins them in one DuckDB file. Git holds the code and the catalog, never the data.
 
-The live site reads `public/data`. Only the `site` and `parcels` commands write there, in `public/data/pais` and `public/data/catastro`, for the national map.
+Every Sunday [one workflow](../.github/workflows/data-pipelines.yml) updates the database, builds the files of the map from it and from the Montevideo builders in `scripts/`, checks them, and publishes both together as an *edition*.
 
 ## Commands
 
@@ -16,6 +16,8 @@ python -m atlas_data run crime-reports      # one source and the ones it needs
 python -m atlas_data run --offline --force  # rebuild from the saved originals
 python -m atlas_data site                   # files of the national map, from the latest release
 python -m atlas_data parcels                # map tiles and search files of every parcel
+python -m atlas_data pull                   # bring the published site files to public/data
+python -m atlas_data publish                # publish public/data and the database as the current edition
 python -m atlas_data status                 # state of every source
 python -m atlas_data compare                # crime and complaints against the live site
 python -m unittest discover -s tests
@@ -41,6 +43,11 @@ By default everything goes to `.data-store/` in the repository, which Git ignore
 | `state/<source>.json` | The last good version, the last check and the last error |
 | `releases/<date>-<version>/` | The DuckDB file of each release |
 | `latest.json` | The current release |
+| `raw/site/` | Originals of the Montevideo builders in `scripts/`, saved when they are downloaded |
+| `site/files/` | Files of the map, named after their content |
+| `site/databases/<edition>.duckdb` | The release plus the `mapa_*` tables |
+| `site/editions/<edition>.json` | The files and the database of each edition |
+| `site/latest.json` | The current edition |
 
 ## What is in the database
 
@@ -67,6 +74,12 @@ Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometri
 
 After running it, run `python scripts/build-explorer.py --catalog-only` from the repository to update the source catalog.
 
+## Editions
+
+`publish` takes the latest release, adds one table for each dataset of the map (`mapa_*`, in `atlas_data/tables.py`), uploads the files that changed and moves `site/latest.json` last. An edition is not published if a needed file is missing, if it has fewer than 90% of the previous files, or if the national map comes from another release.
+
+To go back, copy an earlier `site/editions/<edition>.json` over `site/latest.json`.
+
 ## When something goes wrong
 
 - A source that fails, loses columns, drops more than 10% of its rows or ends earlier than before keeps its last good version. The others continue and the run ends in error.
@@ -75,7 +88,7 @@ After running it, run `python scripts/build-explorer.py --catalog-only` from the
 
 ## Privacy
 
-Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The originals can hold personal data, so the bucket must stay private.
+Columns are chosen one by one, so names, telephones and emails are not copied. A column whose name looks personal stops the build. Domestic violence, sexual offenses, homicides and road deaths are published only as totals. The database of an edition answers public queries, so `protect` in `editions.py` removes the coordinates of reports about people who sleep in the street. The originals can hold personal data, so the bucket must stay private.
 
 ## Very large files
 

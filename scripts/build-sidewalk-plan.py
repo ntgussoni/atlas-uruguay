@@ -16,6 +16,8 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import unquote, urljoin
 
+import originals
+
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = "https://montevideo.gub.uy/plan-veredas"
 WFS = "https://montevideo.gub.uy/app/geoserver/ows"
@@ -130,6 +132,7 @@ def main():
 
         stages, lists = {}, []
         for stage, url, body in files:
+            originals.keep_bytes(url, "plan-veredas.pdf", body)
             numbers = parcel_numbers("\n".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages))
             modified = re.findall(r"(?im)^last-modified:\s*(.+?)\s*$", fetch(url, "--head").decode())
             lists.append({"etapa": stage, "url": url, "padrones": len(numbers),

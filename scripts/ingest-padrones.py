@@ -19,6 +19,8 @@ from shapely import STRtree, make_valid, union_all
 from shapely.geometry import box, shape
 from shapely.ops import transform
 
+import originals
+
 SOURCE = "https://montevideo.gub.uy/app/geoserver/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=mapstore-base%3Acb_v_mdg_parcelas_citim&outputFormat=application%2Fjson&srsName=EPSG%3A4326"
 METADATA = "https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74"
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +40,7 @@ def main():
     if args.refresh or not raw.exists():
         with urlopen(SOURCE, timeout=240) as response:
             raw.write_bytes(response.read())
+        originals.keep(SOURCE, raw)
     data = json.loads(raw.read_text())
     features = data["features"]
     expected = data["numberMatched"]
