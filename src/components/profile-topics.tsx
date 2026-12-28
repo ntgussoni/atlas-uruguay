@@ -4,6 +4,7 @@ import DatasetIcon from "./dataset-icon";
 import { metricNumber, metricRate, ReportDetail, SourceAnchor } from "./profile-data";
 import { formatCount } from "@/lib/data";
 import { pointIcon } from "@/lib/dataset-icons";
+import { layerTopic } from "@/lib/explorar";
 import { availableProfileTopics, profilePopulation, seriesCoverage, snapshotForArea, topicIncludes, type ProfileArea, type ProfileData, type ProfileSeries } from "@/lib/profiles";
 import styles from "@/app/barrios/profiles.module.css";
 
@@ -36,7 +37,7 @@ export function TopicOverview({ data, area, series }: Props) {
   );
 }
 
-export function TopicDetails({ data, area, series, map }: Props & { map: string }) {
+export function TopicDetails({ data, area, series }: Props) {
   const snapshots = data.snapshots.map((item) => snapshotForArea(item, area.id));
   const population = profilePopulation(data, area);
 
@@ -76,7 +77,7 @@ export function TopicDetails({ data, area, series, map }: Props & { map: string 
               )}
               <div className={styles.links}>
                 <SourceAnchor id={item.source} sources={data.sources} />
-                <Link className="explorer-link" href={`${map}&overlays=${item.source}`}>Mapa <ArrowRight size={13} /></Link>
+                {layerTopic(item.source) && <Link className="explorer-link" href={`/?mapa=${layerTopic(item.source)}&area=barrio.${area.id}`}>Mapa <ArrowRight size={13} /></Link>}
               </div>
             </li>
           ))}

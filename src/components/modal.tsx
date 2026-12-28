@@ -6,7 +6,6 @@ export default function Modal({
   title,
   children,
   onClose,
-  panel = false,
   wide = false,
   lead,
   footer,
@@ -14,7 +13,6 @@ export default function Modal({
   title: string;
   children: ReactNode;
   onClose: () => void;
-  panel?: boolean;
   wide?: boolean;
   /** One line under the title. */
   lead?: ReactNode;
@@ -28,7 +26,7 @@ export default function Modal({
   return (
     <dialog
       ref={ref}
-      className={`modal ${panel ? "layer-panel" : ""} ${footer ? "modal-with-footer" : ""} ${wide ? "modal-wide" : ""}`}
+      className={`modal ${footer ? "modal-with-footer" : ""} ${wide ? "modal-wide" : ""}`}
       aria-labelledby="modal-title"
       onCancel={onClose}
       onClick={(event) => {

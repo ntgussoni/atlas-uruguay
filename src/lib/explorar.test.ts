@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { around, contains, fromEarlier, isCityLink, parsePlace, placeUrl, topics } from "./explorar";
+import { around, busesUrl, contains, fromEarlier, layerTopic, parsePlace, placeUrl, topics } from "./explorar";
 import { heatKeys } from "./heatmaps";
 import { withZones, type National, type NationalZones } from "./pais";
 
@@ -34,15 +34,47 @@ describe("explorer links", () => {
     expect(to("grafo", { linea: "149" })).toMatchObject({ ver: "conexiones", ampliar: true, linea: "149" });
     expect(to("pais", { indicador: "rapinas", division: "seccional", zona: "MO-01", periodo: "2024" })).toMatchObject({ mapa: "rapinas", area: { division: "seccional", id: "MO-01" }, filtros: { periodo: "2024", division: "seccional" } });
     expect(to("inicio", { area: "5", year: "2025" }).area).toEqual({ division: "barrio", id: "5" });
-    expect(isCityLink({ parada: "123", overlays: "bus-stops" })).toBe(true);
-    expect(isCityLink(query(placeUrl(to("grafo", { linea: "149" }))))).toBe(false);
   });
 });
 
 it("lists every national indicator and every map of Montevideo once", () => {
   const ids = topics(data).map((topic) => topic.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 1);
+  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 2);
+});
+
+describe("links to buses and places of the first map", () => {
+  const open = (url: string) => parsePlace(fromEarlier("inicio", query(url)));
+  it("opens stops, lines and live buses in the single map", () => {
+    const at = (filtros: Record<string, string>) => ({ mapa: "mvd-omnibus", lugar: "MO", ampliar: false, filtros });
+    expect(open("/?omnibus=1")).toMatchObject(at({}));
+    expect(open("/?parada=123&overlays=bus-stops")).toMatchObject(at({ parada: "123" }));
+    expect(open("/?year=2025&layers=theft:1&omnibus=1&parada=123&linea=149&destino=PORTONES")).toMatchObject(at({ parada: "123", recorrido: "149", destino: "PORTONES" }));
+    expect(open("/?linea=149&buses=1")).toMatchObject(at({ recorrido: "149", vivo: "1" }));
+  });
+
+  it("does not read its own links again", () => {
+    const url = busesUrl({ parada: "123", recorrido: "149", destino: "PORTONES" });
+    expect(query(placeUrl(open(url)))).toEqual(query(url));
+  });
+
+  it("opens every earlier layer in a subject that exists", () => {
+    const ids = new Set(topics(data).map((topic) => topic.id));
+    const { overlays } = JSON.parse(readFileSync("public/data/atlas.json", "utf8")) as { overlays: { id: string }[] };
+    expect(overlays.filter(({ id }) => !ids.has(layerTopic(id) ?? "")).map(({ id }) => id)).toEqual(["rain"]);
+    expect(open("/?area=10&overlays=schools")).toMatchObject({ mapa: "lugares-escuelas", area: { division: "barrio", id: "10" } });
+    expect(open("/?area=5")).toMatchObject({ mapa: "hurtos", area: { division: "barrio", id: "5" } });
+  });
+
+  it("opens the first colored layer of the first map", () => {
+    const old = (params: Record<string, string>) => parsePlace(fromEarlier("montevideo", params));
+    expect(old({ year: "2025", month: "03", layers: "theft:2,waste:1", area: "10" })).toMatchObject({ mapa: "mvd-delitos", area: { division: "barrio", id: "10" }, filtros: { indicador: "theft", mes: "2025-03" } });
+    expect(old({ year: "2025", layers: "potholes:1", status: "open" })).toMatchObject({ mapa: "mvd-reclamos", lugar: "MO", filtros: { indicador: "potholes" } });
+    expect(old({ layers: "cattle-theft:1" })).toMatchObject({ mapa: "abigeato", lugar: "MO" });
+    expect(old({ layers: "waste:1", padrones: "1" })).toMatchObject({ mapa: "valor-terreno", lugar: "MO" });
+    expect(old({ layers: "" })).toMatchObject({ mapa: "hurtos", lugar: "MO" });
+    expect(old({})).toMatchObject({ mapa: "hurtos", lugar: "MO" });
+  });
 });
 
 it("goes from a census zone to the places around it", () => {

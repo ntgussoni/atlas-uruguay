@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, PaddingOptions } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
 import { useMap } from "@/components/ui/map";
 import type { BusMapData } from "@/lib/use-bus-finder";
@@ -22,9 +22,12 @@ export function busStopAt(map: MapLibreMap, { x, y }: { x: number; y: number }) 
   return near.sort((a, b) => offset(a) - offset(b))[0]?.properties as { id: string; name: string; lines: string } | undefined;
 }
 
-export default function BusMapLayer({ data }: { data: BusMapData }) {
+/** `padding` says which part of the map the panels leave free. */
+export default function BusMapLayer({ data, padding }: { data: BusMapData; padding: (map: MapLibreMap) => PaddingOptions }) {
   const { map, isLoaded } = useMap();
   const focused = useRef("");
+  const free = useRef(padding);
+  useEffect(() => { free.current = padding; }, [padding]);
 
   useEffect(() => {
     if (!map || !isLoaded) return;
@@ -42,10 +45,12 @@ export default function BusMapLayer({ data }: { data: BusMapData }) {
     map.addLayer({ id: "bus-finder-selected", type: "circle", source: "bus-finder-stops", filter: ["==", ["get", "id"], ""], paint: {
       "circle-radius": 9, "circle-color": "#1b4fe0", "circle-stroke-color": "#fff", "circle-stroke-width": 3 } });
     map.addLayer({ id: "bus-finder-buses", type: "circle", source: "bus-finder-buses", paint: {
-      "circle-radius": 14, "circle-color": "#0b7a4b", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
-    map.addLayer({ id: "bus-finder-bus-lines", type: "symbol", source: "bus-finder-buses", layout: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["get", "main"], 11, 3], 14, 14], "circle-color": "#0b7a4b", "circle-stroke-color": "#fff",
+      "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 11, ["case", ["get", "main"], 2, 0.5], 14, 2] } });
+    // The plain map that shows without the background has no letters.
+    if (map.getStyle().glyphs) map.addLayer({ id: "bus-finder-bus-lines", type: "symbol", source: "bus-finder-buses", layout: {
       "text-field": ["get", "line"], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-allow-overlap": true, "text-ignore-placement": true },
-      paint: { "text-color": "#fff" } });
+      paint: { "text-color": "#fff", "text-opacity": ["step", ["zoom"], ["case", ["get", "main"], 1, 0], 13.2, 1] } });
     return () => {
       for (const id of [...layers].reverse()) if (map.getLayer(id)) map.removeLayer(id);
       for (const source of sources) if (map.getSource(source)) map.removeSource(source);
@@ -65,13 +70,17 @@ export default function BusMapLayer({ data }: { data: BusMapData }) {
 
   useEffect(() => {
     if (!map || !isLoaded || !data.focus.length || focused.current === data.focusKey) return;
-    focused.current = data.focusKey;
-    const lngs = data.focus.map(([lng]) => lng), lats = data.focus.map(([, lat]) => lat);
-    const { clientWidth, clientHeight } = map.getContainer();
-    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
-      maxZoom: 16, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450,
-      padding: clientWidth <= 700 ? { top: 80, bottom: Math.round(clientHeight * 0.58) + 20, left: 35, right: 60 } : { top: 60, bottom: 60, left: 410, right: 80 },
-    });
-  }, [map, isLoaded, data.focus, data.focusKey]);
+    const { focus, focusKey } = data;
+    // The card of the stop opens first, because it changes the size of the map on a phone.
+    const timer = setTimeout(() => {
+      const lngs = focus.map(([lng]) => lng), lats = focus.map(([, lat]) => lat);
+      focused.current = focusKey;
+      map.resize();
+      map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], {
+        maxZoom: 16, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450, padding: free.current(map),
+      });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [map, isLoaded, data.focusKey]); // eslint-disable-line react-hooks/exhaustive-deps -- The key says when the focus changes.
   return null;
 }

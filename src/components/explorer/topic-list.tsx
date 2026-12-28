@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { normalizeName } from "@/lib/data";
 import type { Topic } from "@/lib/explorar";
 import { TopicIcon } from "./topic-icons";
@@ -24,9 +23,6 @@ export default function TopicList({ group, topics, active, lugar, onChoose, onCl
       <input placeholder="Buscar en todos los temas" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     {!list.length && <p>{search ? "No hay temas con ese nombre." : "Estos datos solo se publican en Montevideo."}</p>}
     {national.length > 0 && <ul>{national.map(row)}</ul>}
-    {city.length > 0 && <><h3>Solo en Montevideo</h3><ul>{city.map(row)}
-      {!search && group === "Transporte y tránsito" && <li><Link href="/montevideo?omnibus=1"><span>Próximos ómnibus en una parada</span><ArrowRight size={15} /></Link></li>}
-      {!search && group === "Ciudad" && <li><Link href="/montevideo"><span>Combinar reclamos y sumar datos propios</span><ArrowRight size={15} /></Link></li>}
-    </ul></>}
+    {city.length > 0 && <><h3>Solo en Montevideo</h3><ul>{city.map(row)}</ul></>}
   </section>;
 }

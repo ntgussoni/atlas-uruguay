@@ -6,6 +6,7 @@ import ExplorerNav from "@/components/explorer-nav";
 import { ProfileYearOptions } from "@/components/profile-data";
 import { TopicDetails, TopicOverview } from "@/components/profile-topics";
 import { formatCount } from "@/lib/data";
+import { layerTopic } from "@/lib/explorar";
 import { loadProfiles } from "@/lib/public-data";
 import { profileArea, profileCsv, profileSeries, profileYear, profileYears, snapshotCsv } from "@/lib/profiles";
 import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/site";
@@ -91,7 +92,7 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
           </div>
         </section>
 
-        <TopicDetails data={data} area={area} series={series} map={map} />
+        <TopicDetails data={data} area={area} series={series} />
 
         <section className={styles.profileSection} aria-labelledby="connections">
           <div className={styles.sectionHead}><div><h2 id="connections">Barrios que lindan con {area.name}</h2><p>Tramos de límite compartido en la cartografía publicada.</p></div></div>
@@ -105,7 +106,7 @@ export default async function NeighborhoodPage({ params, searchParams }: Props) 
           </ul>
           <div className={styles.actions}>
             <Link className={styles.secondary} href={`/grafo?barrio=${area.id}`}><Network size={16} /> Ver conexiones del grafo</Link>
-            <Link className={styles.secondary} href={`${map}&overlays=bus-stops`}><BusFront size={16} /> Explorar paradas</Link>
+            <Link className={styles.secondary} href={`/?mapa=${layerTopic("bus-stops")}&area=barrio.${area.id}`}><BusFront size={16} /> Explorar paradas</Link>
           </div>
         </section>
         <footer className={styles.links}>

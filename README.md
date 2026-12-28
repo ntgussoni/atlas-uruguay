@@ -19,21 +19,12 @@ Open http://localhost:3000. The files in `public/data/`, which Git ignores, are 
 ## Features
 
 - An interactive **mapcn** map (shadcn-compatible React components) powered by **MapLibre** and **OpenFreeMap / OpenStreetMap**, with official INE neighborhood polygons, labels, pan/zoom, boundaries and selection.
-- **260 selectable report layers across 14 categories**, preserving broad totals and original issue types: full/broken containers, waste outside containers, illegal dumps, potholes, drains, trees, buses, sanitation and more. Crime includes five offense families and the published theft/robbery victim categories. Broad totals are automatically replaced when their detailed issues are selected, preventing parent/child double-counting.
-- Neighborhood shading uses a single blue ramp. The legend shows actual values for one layer and the weighted 0–100 index for multiple layers. Grey indicates missing data.
-- Adjustable layer weights, shared observation periods, neighborhood search and keyboard-accessible detail selection.
-- Source and methodology dialogs, with observation dates distinct from snapshot-generation dates.
-- Shareable URLs for built-in layers, weights, dates and selected neighborhood.
-- JSON export of the selected view, including source information and all neighborhood values.
-- Browser-only CSV import for additional aggregated neighborhood layers. Uploaded data is kept in memory, not persisted or sent to a server. Reloading clears uploads. Links cannot reproduce uploaded data; JSON exports preserve its resulting values.
-- Map-first layout with a responsive Layers panel, a compact date picker, and keyboard-accessible neighborhood and padrón search.
-- Dataset labels and street-level context markers share the [SVG sprite](public/icons/datasets.svg). Context layers use compact dots at wider zoom levels.
-- **Histórico** opens month by month for the current year, with a year picker and annual view. Unpublished months appear as gaps. Annual partial totals appear as hollow points. Crime layers can also show estimated reports per 1,000 residents.
+- **260 monthly report series across 14 categories** in `atlas.json`, preserving broad totals and original issue types. The maps and neighborhood profiles show 20 of them, and the MCP returns every one with `consultar_serie`.
 - **Hechos** shows each comparison's hypothesis, practical use, limitations, coverage, descriptive Spearman correlation, plot, CSV inputs and sources. The hypothesis changes with the unit of analysis. Readers can compare neighborhoods or monthly changes and revisit the preceding 12-month window where available. The [review record](docs/hechos-review.md) explains how the Luna panel screened the comparisons. The generator checks the [plan](scripts/hechos.json) before calculating results and retains weak or contrary findings.
 - **Servicios urbanos** covers trees, waste and street maintenance. **Seguridad** covers reported crimes. At `/hechos?tema=noche`, the neighborhood view pairs all lighting reports in the same 12 months with snatch thefts, pedestrian robberies or robberies of motorcyclists occurring from 22:00 through 04:59. The security snapshot covers one window. In version 4 of `facts.json` these comparisons omit `monthly` and `cross.previous`. The `allHours` reference includes the night counts. Reports do not establish lighting conditions at the time of an incident.
 - **Tránsito** compares traffic fines and injury crashes by area and explores severe crashes by hour. Its data is published separately in `traffic.json` and available through `extraer_dataset` with `fuente` set to `hechos-transito`. The weekly refresh checks the official catalogs with `python3 scripts/build-traffic.py --refresh`.
 - **Veredas** (`/hechos?tema=veredas`) looks up a padrón in the Intendencia's [Plan Veredas](https://montevideo.gub.uy/plan-veredas) list and maps it, then summarizes the sidewalk survey and the complaints about roots and sidewalks. `scripts/build-sidewalk-plan.py --refresh` checks the plan page every week, reads every parcel list it links (PDFs with numbers only) and adds outlines from the cadastre. It rebuilds only when the page's lists change, and keeps the published file and ends the workflow in error if the format changes. `scripts/build-sidewalk-facts.py` counts from published files only. Both are available through `extraer_dataset` with `fuente` set to `plan-veredas` (optional `padron`) or `hechos-veredas`. The list has no stated reuse license.
-- **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Search by padrón number or enable it under **Layers → Places & boundaries** and zoom in. Public area and property-regime attributes appear when you select a parcel. Parcel geometry and neighborhood report counts are separate.
+- **208,583 Montevideo cadastral parcel boundaries** from the [Intendencia's official Padrones layer](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). They stay published as files. The map shows the national cadastre.
 
 ## Deploy on Vercel
 
@@ -44,7 +35,7 @@ Open http://localhost:3000. The files in `public/data/`, which Git ignores, are 
 
 The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. Live STM buses use the two server-only credentials described below. No paid add-ons are required. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
 
-The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/geo-map.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. Neighborhood and parcel search remain available without WebGL. Web fonts are loaded by CSS with system fallbacks.
+The browser loads OpenFreeMap vector tiles and glyphs based on OpenStreetMap data. No map API key is required. Attribution is displayed by the map style. The basemap URL is in `src/components/explorer/explorer.tsx`. The mapcn component source is copied into `src/components/ui/map.tsx`, following the shadcn model, with a bundled same-origin MapLibre worker. Tailwind 4 and `components.json` are configured. See `THIRD_PARTY.md` for licenses and local component changes. Neighborhood and parcel search remain available without WebGL. Web fonts are loaded by CSS with system fallbacks.
 
 ## How data reaches the site
 
@@ -63,18 +54,9 @@ The MCP tools `explorar_base` and `consultar_base` query the DuckDB file of the 
 
 `npm run build` saves the `httpfs` extension of DuckDB in `.duckdb/`. If that download fails, the first query downloads it. For development, `ATLAS_DATABASE=/path/to/atlas.duckdb` uses a local file.
 
-## How aggregation works
+## Report counts
 
-For each enabled layer, the app sums records over the **intersection of available months**. For neighborhood `i` and layer `l`:
-
-```text
-normalized(i,l) = count(i,l) / max_neighborhood_count(l)
-index(i) = 100 × sum(weight(l) × normalized(i,l)) / sum(weight(l))
-```
-
-A completely zero layer contributes zero. Missing observations produce **no composite index**, rather than being interpreted as zero. Built-in layers declare `completeCoverage: true` and store only nonzero counts. Missing keys within a declared covered month decode as zero. A layer starts at its first matched recorded month; this does not prove that its coding or collection practices were unchanged through time. Imported CSVs must include zero rows to establish that same coverage. All neighborhoods contribute to normalization even when the sidebar search filters the list.
-
-This is a relative **report-volume index**, not a safety score, risk prediction or population-adjusted rate. Population, visitors, access to reporting, reporting practices and service demand affect counts. Weights express a user's exploration preference, not an empirically validated causal model. Values are not comparable across different layer/period configurations. Totals across sources are not deduplicated and are not counts of unique people or necessarily unique physical problems.
+Layers in `atlas.json` declare `completeCoverage: true` and store only nonzero counts. Missing keys within a declared covered month decode as zero. A layer starts at its first matched recorded month; this does not prove that its coding or collection practices were unchanged through time. Counts are not a safety score or a risk prediction. Population, visitors, access to reporting and reporting practices affect them.
 
 ## Source catalog, graph, and MCP
 
@@ -176,7 +158,7 @@ MCP returns `valor` for the chosen measure and all three separate values, sorted
 The home page is one map of the whole country. You choose what to look at (reports, minutes on foot to a service, land value, population, homes or places) and where: the country, a department, a precinct, locality, neighborhood or census zone, and down to each parcel. The card of a place has two views: its data, and the buses that connect it with other places. It reads `public/data/pais`, which [the data pipelines](pipelines/README.md#the-national-map) write from their latest release.
 
 - `/pais`, `/calor`, `/hechos` and `/grafo` open the same map at the right view, so earlier links keep working. The view stays in the URL.
-- Maps that use data only Montevideo publishes say so in the list. `/montevideo` keeps the live buses, the bus finder and the combined layers.
+- Maps that use data only Montevideo publishes say so in the list. `/montevideo`, the first map, is gone. Its links open the matching topic: buses, places, or the first of its colored layers.
 - Walking times go along the streets of the country, at 80 meters per minute, from the official addresses. Two hours is the maximum.
 - `/lugares` lists every department, town and neighborhood, with a page for each one that compares it with others. `/accion` shows where people live more than 30 minutes on foot from a service and which towns have broken water pipes every month, plus the repeated complaints of Montevideo.
 - Connections come from the timetables of the Ministry of Transport (intercity and suburban buses) and from the STM lines in Montevideo.
@@ -231,9 +213,9 @@ The map also offers dated context markers, independent of the historical period 
 - **835 dry recycling reception points**, without verified opening hours or public-access guarantees.
 - **16 rainfall stations**, latest validated observation per station; values are not summed or interpolated and are not flood warnings.
 - **EV charging locations** from the UTE Ruta Eléctrica map embedded on [MIEM’s charging network page](https://www.gub.uy/ministerio-industria-energia-mineria/politicas-y-gestion/precios-red-carga). The [GeoJSON](https://atlas-uruguay.vercel.app/data/ev-chargers.geojson) counts one point per Montevideo site and excludes driving routes. It preserves the published power and connector descriptions, including multi-connector stations. Coverage is partial. The date is the retrieval date, and live availability is unknown. The map export specifies no reuse license. Use MCP `extraer_dataset` with `{"fuente":"ev-chargers","acceso":"publico"}` for public access, `"taxis"` for taxi-only locations, or omit `acceso` for both. The Transporte profiles show neighborhood totals by access.
-- **4,923 urban STM bus stops linked to 142 lines** in the initial snapshot. Enable them under **Capas → Lugares y límites**, filter by line, or search for a stop by street name or code. Each stop lists the lines in the official inventory and links to Cómo Ir for arrivals and schedules.
+- **4,923 urban STM bus stops linked to 142 lines** in the initial snapshot. **Transporte → Próximos ómnibus** shows them on the map.
 
-Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every overlay's actual source timestamp or fetch date is visible in the sidebar and source dialog. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
+Counts above describe the initial snapshot and will change on refresh. All files are downloadable under `public/data/`. Every dataset's source timestamp or fetch date is visible in **Fuentes**. Fetched dates do not establish that each asset was physically rechecked that day. Both metric and overlay imports are reproducible through `scripts/refresh.py`; caches can be redirected with `ATLAS_DATA_CACHE`.
 
 Additional source URLs:
 
@@ -251,11 +233,11 @@ Atlas uses the dated UTE inventory published by MIEM and links to [UTE Mueve](ht
 
 ### Official STM GTFS and live buses
 
-The **Ómnibus** map control (also under **Capas → Próximos ómnibus**) answers which buses pass near a place and when. Start from your location, a corner, a place, a line number or a tap on the map. The closest stop lists each line with its destination and next two passes. Choosing a line shows the route from that stop, the following stops with times, the last pass of the day and the nearest stop for the opposite direction. Your location stays in the browser. Share links store the stop, line and destination with `omnibus=1`, `parada`, `linea` and `destino`. Links from the previous explorer (`gtfs=1`) open the new view.
+**Transporte → Próximos ómnibus** on the map answers which buses pass near a place and when. Start from your location, a corner, a place, a line number or a tap on the map. The closest stop lists each line with its destination and next two passes. Choosing a line shows the route from that stop, the following stops with times, the last pass of the day and the nearest stop for the opposite direction. Your location stays in the browser. Share links use `mapa=mvd-omnibus` with `parada`, `recorrido` (the line), `destino` and `vivo=1` (every live bus). Earlier links (`omnibus=1`, `gtfs=1`, `parada`, `linea`, `buses=1`) open the same view.
 
 Times come from the Intendencia's open [timetable by stop](https://ckan.montevideo.gub.uy/dataset/horarios-de-omnibus-urbanos-por-parada-stm), which needs no credentials. `scripts/ingest-stop-times.py` joins its variant codes to the GTFS `shape_id` for the line, destination and geometry, and writes `public/data/stm/index.json` plus one file per line. The source's day type is the calendar day of each pass, and rows marked `*` happen on the Monday after a Sunday. On Mondays before dawn, those rows replace the weekday ones. If a refresh fails, the published edition stays and the panel keeps showing its date. The panel warns on January 1, May 1, July 18, August 25, and December 24, 25 and 31, when service differs.
 
-“Visto por GPS” gives the distance along the route to the closest bus with the same line and destination, up to 3 km before the stop and within 120 m of the route. It does not predict an arrival time. **Ómnibus en vivo**, under **Capas**, still shows the whole fleet. Positions refresh every 30 seconds while the page is visible, are dropped after five minutes and are cleared when the service fails.
+“Visto por GPS” gives the distance along the route to the closest bus with the same line and destination, up to 3 km before the stop and within 120 m of the route. It does not predict an arrival time. A chosen line shows its live buses, and **Ver todos los ómnibus en vivo** shows the whole fleet. Positions refresh every 30 seconds while the page is visible, are dropped after five minutes and are cleared when the service fails.
 
 Transport sources are discoverable through MCP `listar_fuentes`. Use `extraer_dataset` with `fuente: "stm-live"`, optional `linea`, `offset` and `limite` to retrieve the same recent fleet and timestamps as the map. Use `fuente: "stm-gtfs"` with `tipo_gtfs: "recorridos"`, `"paradas"` or `"lineas"` for the published shapes and inventory. Use `fuente: "stm-horarios"` with `parada`, `dia` and optional `linea` for every scheduled pass at a stop, with only `linea` for its routes, ordered stops and trips, or without filters for the stops. Use `fuente: "stm-line-details"` for variants, stop IDs and 168 hourly departure counts by line and variant, or `fuente: "stm-corridors"` for the corridor cells and their distinct lines. Both new datasets support the `linea` filter and pagination. `consultar_calor` with `mapa: "frecuencia"`, `vista: "paradas"`, `dia` and `hora` returns departures per stop and hour. Responses preserve provenance, feed validity and bulk file links. A live-service failure is returned as an error rather than an empty fleet.
 
@@ -287,7 +269,7 @@ The importer also writes `stm-line-details.json` and `stm-corridors.geojson` usi
 
 ### Education, CAIF and emergency-service locations
 
-Enable these inventories under **Capas → Lugares y límites**. They also appear in neighborhood profiles, the comparison view, the source catalog and the read-only MCP.
+These inventories appear in neighborhood profiles, the comparison view, the source catalog and the read-only MCP.
 
 | Inventory | Published locations | Source reference date |
 | --- | ---: | --- |
@@ -316,9 +298,9 @@ To regenerate the census match, extract `P_6_MVD_BARRIOS.xls` from the official 
 
 ### Cadastral parcel snapshot
 
-The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct padrón numbers. Intendencia de Montevideo Servicio de Catastro y Avalúo publishes the layer for free reuse under resolution 640/10. Its metadata revision was November 16, 2026. The app serves a PMTiles archive of vector tiles from zoom 14 and fetches one search-index file only when someone looks up a padrón. The archive contains geometry, identifiers, area and property-regime fields from the official layer. The map is for reference.
+The December 11, 2026 snapshot contains 208,583 geometries and 208,527 distinct padrón numbers. Intendencia de Montevideo Servicio de Catastro y Avalúo publishes the layer for free reuse under resolution 640/10. Its metadata revision was November 16, 2026. The files are a PMTiles archive of vector tiles and a search index. The archive contains geometry, identifiers, area and property-regime fields from the official layer. The map is for reference.
 
-The parcel card also shows the official fiscal values for eligible urban common-property parcels. The November 2026 [DNC release](https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales) matched 162,343 mapped parcels. `scripts/ingest-valuations.py` verifies the Montevideo cadastral locality, common-property regime, unique parcel number and matching cadastral area (within 1 m²). The card shows the land, improvements and total in UYU. DNC publishes horizontal-property values for individual units. The monthly cadastral refresh also updates the fiscal-value shards.
+The files also include the official fiscal values for eligible urban common-property parcels. The November 2026 [DNC release](https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales) matched 162,343 mapped parcels. `scripts/ingest-valuations.py` verifies the Montevideo cadastral locality, common-property regime, unique parcel number and matching cadastral area (within 1 m²). They give the land, improvements and total in UYU. DNC publishes horizontal-property values for individual units. The monthly cadastral refresh also updates the fiscal-value shards.
 
 Refresh this layer with `.venv-data/bin/python scripts/ingest-padrones.py --refresh`. Pass `--source-revision YYYY-MM-DD` after checking the [official metadata](https://geoweb.montevideo.gub.uy/geonetwork/geonetwork/api/records/6b49748c-6fb7-41e4-9540-29656de8ad74). Review the generated manifest and remove superseded archives before publishing. Raw downloads stay in the ignored data cache.
 
@@ -366,17 +348,7 @@ The optional Vercel AI SDK step uses Claude Haiku 5.5 to draft one Spanish quest
 
 ## Add a layer
 
-Use **Add your own layer** to read a UTF-8 CSV in your browser:
-
-```csv
-barrio,fecha,valor
-Centro,2025-01,12
-Cordón,2025-01,8
-```
-
-These are illustrative values for the file format. `barrio` accepts a boundary ID or normalized neighborhood name, `fecha` uses `YYYY-MM`, and `valor` is nonnegative. The earlier `neighborhood,date,value` headers also work. The UI offers a template containing all 62 neighborhood names and explicit zeroes.
-
-For a permanent published layer, add its ingestion mapping and metadata to `scripts/ingest.py` and regenerate the snapshots. Keep source provenance, date coverage and missing-value meaning explicit.
+Add its ingestion mapping and metadata to `scripts/ingest.py` and regenerate the snapshots. Keep source provenance, date coverage and missing-value meaning explicit.
 
 ## Checks
 
@@ -386,4 +358,4 @@ npm test
 npm run build
 ```
 
-Tests cover normalization, layer weighting, missing values versus zeroes, intersected periods and CSV validation. There is deliberately no backend ingestion during a Vercel function request.
+There is deliberately no backend ingestion during a Vercel function request.

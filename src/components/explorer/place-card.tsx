@@ -26,13 +26,19 @@ export type CardProps = {
   shown: boolean;
   data: National; place: Place; topic: Topic; view: NationalView | null; manifest?: ParcelsManifest; parcel: Parcel | null;
   heatSlot: (element: HTMLElement | null) => void; heatSelected: boolean;
+  /** The bus stop or line that takes the card while it is open. */
+  stop: string | null; onLine: (line: string) => void;
   onTab: (tab: Tab) => void; onTopic: (id: string) => void; onArea: (area: AreaRef) => void; onDepartment: (id: string) => void;
   onClear: () => void; onExpand: (tab: Tab) => void; onLinks: (links: MapLinks) => void;
 };
 
 export default function PlaceCard(props: CardProps) {
-  const { data, place, topic, view, heatSelected, shown } = props;
+  const { data, place, topic, view, heatSelected, shown, stop } = props;
   const [open, setOpen] = useState(place.ver === "conexiones");
+  // Each stop opens the card, and on a phone it can close again to see the route.
+  const [folded, setFolded] = useState<string | null>(null);
+  if (!stop && folded) setFolded(null);
+  const expanded = stop ? folded !== stop : open || heatSelected || shown;
   const { area: at, lugar } = place;
   const chain = useMemo(() => around(data, { area: at, lugar }), [data, at, lugar]);
   const area = chain[0] && areaOf(data, chain[0]);
@@ -40,12 +46,12 @@ export default function PlaceCard(props: CardProps) {
   const title = place.padron ? `Padrón ${place.padron.padron}` : area?.nombre ?? "Uruguay";
   const kind = place.padron ? "Padrón" : !area ? "Todo el país" : chain[0].division === "departamento" ? "Departamento" : `${divisionNames[chain[0].division].singular[0].toUpperCase()}${divisionNames[chain[0].division].singular.slice(1)}`;
   const people = area ?? { poblacion: data.areas.departamento.reduce((sum, item) => sum + item.poblacion, 0), km2: data.areas.departamento.reduce((sum, item) => sum + item.km2, 0) };
-  return <section className={styles.card} data-tour="lugar" data-open={open || heatSelected || shown} aria-label="Lugar elegido">
-    <button className={styles.grip} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}{place.padron && main.area ? ` en ${main.division === "zona" ? "su zona" : main.area.nombre}` : ""}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
+  return <section className={styles.card} data-tour="lugar" data-open={expanded} aria-label="Lugar elegido">
+    <button className={styles.grip} aria-expanded={expanded} onClick={() => stop ? setFolded(expanded ? stop : null) : setOpen(!open)}>
+      <span><b>{stop ?? title}</b>{!stop && main && main.valor !== null && <small>{topic.etiqueta}{place.padron && main.area ? ` en ${main.division === "zona" ? "su zona" : main.area.nombre}` : ""}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
     </button>
     <div className={styles.cardBody}>
-      <header>
+      {!stop && <header>
         <small>{kind}</small><h2 aria-live="polite">{title}</h2>
         {(place.area || place.padron) && <button aria-label="Cerrar este lugar" onClick={props.onClear}><X size={17} /></button>}
         {!place.padron && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
@@ -53,14 +59,14 @@ export default function PlaceCard(props: CardProps) {
           const parent = areaOf(data, ref);
           return parent && <button key={ref.division} onClick={() => ref.division === "departamento" ? props.onDepartment(ref.id) : props.onArea(ref)}>{parent.nombre}</button>;
         })}</p>}
-      </header>
+      </header>}
       <div ref={props.heatSlot} className={styles.heatDetail} />
-      <div className={styles.tabs} role="tablist" aria-label="Qué ver de este lugar">
+      {!stop && <><div className={styles.tabs} role="tablist" aria-label="Qué ver de este lugar">
         {(Object.keys(tabNames) as Tab[]).map((tab) => <button key={tab} role="tab" aria-selected={place.ver === tab} onClick={() => props.onTab(tab)}>{tabNames[tab]}</button>)}
       </div>
       {place.ver === "datos" ? <Data {...props} chain={chain} main={main ?? undefined} />
-        : <Connections key={chain.map((ref) => ref.id).join()} data={data} chain={chain} onArea={props.onArea} onDepartment={props.onDepartment} onLinks={props.onLinks}
-          onGraph={place.lugar === "MO" ? () => props.onExpand("conexiones") : undefined} />}
+        : <Connections key={chain.map((ref) => ref.id).join()} data={data} chain={chain} onArea={props.onArea} onDepartment={props.onDepartment} onLinks={props.onLinks} onLine={props.onLine}
+          onGraph={place.lugar === "MO" ? () => props.onExpand("conexiones") : undefined} />}</>}
     </div>
   </section>;
 }

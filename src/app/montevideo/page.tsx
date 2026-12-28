@@ -1,13 +1,8 @@
-import type { Metadata } from "next";
-import Atlas from "@/components/atlas";
-import { pageMetadata } from "@/lib/site";
-import { pageCard } from "@/lib/og-pages";
+import { permanentRedirect } from "next/navigation";
+import { fromEarlier } from "@/lib/explorar";
+import { single, type SearchParams } from "@/lib/params";
 
-export const metadata: Metadata = pageMetadata({
-  title: "Montevideo: ómnibus en vivo y capas combinadas",
-  description: "Buscá los próximos ómnibus de una parada, seguí una línea en el mapa y combiná reclamos, denuncias y tus propios datos por barrio de Montevideo.",
-  path: "/montevideo",
-  image: pageCard("montevideo"),
-});
-
-export default function Page() { return <Atlas />; }
+/** The first map of Montevideo. Its links open the matching view of the map of the whole country. */
+export default async function Page({ searchParams }: { searchParams: SearchParams }) {
+  permanentRedirect(`/?${new URLSearchParams(fromEarlier("montevideo", await single(searchParams)))}`);
+}

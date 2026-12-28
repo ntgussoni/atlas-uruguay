@@ -1,4 +1,4 @@
-import { Accessibility, Ambulance, Baby, Backpack, Bandage, Beef, Building2, BusFront, CalendarClock, Car, Construction, Droplet, Droplets, FlaskConical, Footprints, Globe, GraduationCap,
+import { Accessibility, Ambulance, Baby, Backpack, Bandage, Beef, Building2, BusFront, CalendarClock, Car, Clock3, Construction, Droplet, Droplets, FlaskConical, Footprints, Globe, GraduationCap,
   Grid3x3, HandCoins, HeartCrack, House, KeyRound, LandPlot, Laptop, Lightbulb, MapPinned, MessageSquareWarning, Moon, PersonStanding, Pill, Receipt, Recycle, Repeat2, Route, School, ShieldAlert,
   ShieldCheck, ShoppingCart, Siren, Stethoscope, Toilet, Trash2, Trees, TrendingUp, TriangleAlert, Users, UserX, Waves, Wifi, Wrench, BriefcaseBusiness, Bike, Cake, SignpostBig, type LucideIcon } from "lucide-react";
 
@@ -18,7 +18,7 @@ const icons: Record<string, LucideIcon> = {
   "mvd-caminata": Accessibility, "mvd-servicios": MapPinned, "mvd-brechas": TriangleAlert, "mvd-inversion": Construction, "mvd-salud": Stethoscope, "mvd-educacion": School, "mvd-caif": Baby,
   "mvd-espacios": Trees, "mvd-reciclaje": Recycle, "mvd-poblacion": Grid3x3, "mvd-cambio": TrendingUp, "mvd-suelo": LandPlot,
   "mvd-reclamos": MessageSquareWarning, "mvd-tendencias": TrendingUp, "mvd-accion": Repeat2, "mvd-alumbrado": Lightbulb, "mvd-alumbrado-100m": Lightbulb, "mvd-veredas": Footprints, "mvd-recoleccion": Trash2,
-  "mvd-frecuencia": BusFront, "mvd-nocturno": Moon, "mvd-lineas": Route, "mvd-paradas": SignpostBig, "mvd-transporte": BusFront, "mvd-siniestros": Ambulance, "mvd-multas": Receipt, "mvd-fallecidos": TriangleAlert,
+  "mvd-omnibus": Clock3, "mvd-frecuencia": BusFront, "mvd-nocturno": Moon, "mvd-lineas": Route, "mvd-paradas": SignpostBig, "mvd-transporte": BusFront, "mvd-siniestros": Ambulance, "mvd-multas": Receipt, "mvd-fallecidos": TriangleAlert,
 };
 export function TopicIcon({ id, grupo, size = 18 }: { id: string; grupo: string; size?: number }) {
   const Icon = icons[id] ?? groupIcons[grupo] ?? MapPinned;
