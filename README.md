@@ -39,7 +39,7 @@ Open http://localhost:3000. The files in `public/data/`, which Git ignores, are 
 
 1. Put the **contents of this directory** in a Git repository, keeping `package-lock.json`.
 2. Import that repository into Vercel. If using a larger repository, set its Root Directory to this project directory.
-3. Use the detected Next.js framework, Node.js 22, and the default build settings. Set `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `ATLAS_BUCKET_KEY_ID` and `ATLAS_BUCKET_SECRET`, with read access to the bucket. The build and the site read the published edition with them. Optional live STM buses require the server credentials described below.
+3. Use the detected Next.js framework, Node.js 22, and the default build settings. Set `ATLAS_BUCKET`, `ATLAS_BUCKET_ENDPOINT`, `ATLAS_BUCKET_KEY_ID` and `ATLAS_BUCKET_SECRET`, with read access to the bucket, for both Production and Preview. The build and the site read the published edition with them. Optional live STM buses require the server credentials described below.
 4. Deploy. New data needs no deployment: see [How data reaches the site](#how-data-reaches-the-site).
 
 The public deployment is hosted in the `nicols-torres-projects` Vercel Hobby workspace. The connected `ntgussoni/atlas-uruguay` repository deploys pushes to `main` to production. Live STM buses use the two server-only credentials described below. No paid add-ons are required. With an authenticated Vercel CLI, running `vercel` from this directory can create a preview deployment.
