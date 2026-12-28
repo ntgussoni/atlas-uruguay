@@ -1,16 +1,8 @@
 import type { NationalView } from "./pais";
 
-export const neighborhoodRamp = [
-  "#eef6ff",
-  "#c8e4ff",
-  "#89c5ff",
-  "#4a99fc",
-  "#235fe9",
-  "#17369c",
-];
 
 export const neighborhoodNoData = "#c9ced3";
-export const neighborhoodFillOpacity = 0.7;
+
 
 /** Colors of the map of the country, from the lowest class to the highest. */
 export const ramp = ["#dcecff", "#a5d0ff", "#5ba4fb", "#2563e2", "#17369c"];

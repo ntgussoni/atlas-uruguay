@@ -50,13 +50,5 @@ export function recentBuses(data: LiveBuses, now = Date.now()): LiveBuses {
   }) };
 }
 
-export const busStopsOverlayId = "bus-stops";
 
-type ContextPoint = ContextPoints["features"][number];
-export type BusStop = ContextPoint & {
-  properties: { stopId: string; lines: string[] };
-};
 
-export function isBusStop(point: ContextPoint): point is BusStop {
-  return "stopId" in point.properties && "lines" in point.properties;
-}

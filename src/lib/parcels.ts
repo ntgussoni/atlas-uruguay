@@ -12,25 +12,9 @@ export type ParcelManifest = {
   license: string;
   attribution: string;
 };
-export type ParcelSelection = {
-  padron: string;
-  areatot?: number;
-  areacat?: number;
-  ph?: number;
-  carpeta_ph?: number;
-  multiple?: boolean;
-};
-export type ParcelTarget = {
-  selection: ParcelSelection;
-  bounds: [number, number, number, number];
-};
-export type ParcelLookup = Record<
-  string,
-  [
-    ParcelTarget["bounds"],
-    [number | null, number | null, number | null, number | null] | null,
-  ]
->;
+
+
+
 
 export type CadastralValues = [
   land: number,

@@ -94,14 +94,22 @@ const earlierLayers: Record<string, string> = {
 /** Nothing for the layers that no subject shows, such as the rain stations. */
 export const layerTopic = (layer: string): string | undefined => earlierLayers[layer];
 
-/** Bus links of the first map. It also wrote its colored layers in the ones of a stop, where they say nothing. */
-const isBusLink = (params: Record<string, string>) => !params.mapa && (params.omnibus === "1" || params.gtfs === "1" || !!params.parada
-  || (!params.layers && (params.buses === "1" || (!!params.linea && !params.ver && !params.ampliar))));
-/** Links to the combined layers of the first map of Montevideo. They keep working in their own page. */
-export const isCityLink = (params: Record<string, string>) => !params.mapa && !isBusLink(params) && ["layers", "padrones", "status"].some((key) => key in params);
+const isBusLink = (params: Record<string, string>) => params.omnibus === "1" || params.gtfs === "1" || params.buses === "1" || !!params.parada
+  || (!!params.linea && !params.ver && !params.ampliar);
+
+/** The report types of the first map that have a subject of their own. */
+const earlierReports: Record<string, string> = { "robbery-motociclista": "mvd-rapinas-motociclistas", "theft-a-transeunte-arrebato": "mvd-arrebatos", "cattle-theft": "abigeato" };
+/** The first map added up several colored layers. This opens the first one, as `theft:1`, in its month. */
+function reportView(layers: string, year?: string, month?: string): Record<string, string> | undefined {
+  const id = layers.split(",")[0].split(":")[0];
+  if (!/^[a-z0-9-]+$/.test(id)) return;
+  if (earlierReports[id]) return { mapa: earlierReports[id] };
+  const mes = `${year}-${month}`;
+  return { mapa: mvdId(/^(theft|robbery|injuries|domestic-violence)/.test(id) ? "delitos" : "reclamos"), indicador: id, ...(/^\d{4}-\d{2}$/.test(mes) && { mes }) };
+}
 
 /** Turns the links of the earlier pages into a view of the single map. */
-export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pais", params: Record<string, string>): Record<string, string> {
+export function fromEarlier(page: "inicio" | "montevideo" | "calor" | "hechos" | "grafo" | "pais", params: Record<string, string>): Record<string, string> {
   if (page === "calor") {
     if (params.mapa?.startsWith("mvd-")) return params;
     return { ...params, mapa: mvdId(heatKeys.find((key) => key === params.mapa) ?? "frecuencia"), lugar: "MO" };
@@ -112,14 +120,18 @@ export function fromEarlier(page: "inicio" | "calor" | "hechos" | "grafo" | "pai
     const { indicador, zona, division, ...rest } = params;
     return { ...rest, ...(indicador && { mapa: indicador }), ...(division === "seccional" && { division }), ...(zona && (zona.includes("-") ? { area: `seccional.${zona}` } : { lugar: zona })) };
   }
+  if (page === "montevideo") return { mapa: "hurtos", lugar: "MO", ...fromEarlier("inicio", params) };
+  if (params.mapa) return params;
   const area = /^\d+$/.test(params.area ?? "") && { lugar: "MO", area: `barrio.${params.area}` };
   if (isBusLink(params)) {
     const { parada, linea, destino, buses } = params;
     return { mapa: mvdId("omnibus"), lugar: "MO", ...area, ...(parada && { parada }), ...(linea && { recorrido: linea }), ...(linea && destino && { destino }), ...(buses === "1" && { vivo: "1" }) };
   }
-  if (params.mapa) return params;
   const layer = params.cargadores === "todos" ? "ev-chargers" : (params.overlays ?? "").split(",").find(layerTopic);
   if (layer) return { mapa: layerTopic(layer)!, lugar: "MO", ...area };
+  if (params.padrones === "1") return { mapa: "valor-terreno", lugar: "MO", ...area };
+  const report = params.layers && reportView(params.layers, params.year, params.month);
+  if (report) return { ...report, lugar: "MO", ...area };
   return area ? { mapa: "hurtos", ...area } : params;
 }
 
