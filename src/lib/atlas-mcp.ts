@@ -68,7 +68,7 @@ export function createAtlasMcp() {
   };
 
   server.registerTool("explorar_base", {
-    description: "Muestra qué hay en la base de datos completa del Atlas (DuckDB), la misma que alimenta el mapa. Sin tabla, lista las tablas con su fuente, descripción y cantidad de filas; buscar filtra por nombre, título o descripción. Con tabla, devuelve sus columnas, tres filas de ejemplo y los límites de la fuente. Usala antes de consultar_base.",
+    description: "Muestra qué hay en la base de datos completa del Atlas (DuckDB), la misma que alimenta el mapa. Sin tabla, lista las tablas con su fuente, descripción y cantidad de filas; buscar filtra por nombre, título o descripción (los de las fuentes nacionales están en inglés). Con tabla, devuelve sus columnas, tres filas de ejemplo y los límites de la fuente. Usala antes de consultar_base.",
     annotations, inputSchema: { tabla: z.string().regex(/^[a-z][a-z0-9_]{0,80}$/).optional(), buscar: text.optional(), ...page },
   }, async ({ tabla, buscar, offset, limite }) => askDatabase(async () => {
     const { filas: tables, edicion, publicada } = await queryDatabase(`
