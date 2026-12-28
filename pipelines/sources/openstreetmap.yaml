@@ -1,0 +1,18 @@
+title: Places on OpenStreetMap
+publisher: OpenStreetMap contributors
+theme: services
+description: Shops, food, health, leisure, tourism and other places that volunteers mapped.
+url: https://www.openstreetmap.org/relation/287072
+license: ODbL 1.0
+coverage: Whole country
+place: point
+cadence: Weekly
+limits: Mapped by volunteers. Coverage is better in the cities, and a missing place does not mean that it does not exist. Phone numbers and other contact details are not kept.
+fetch:
+  type: http
+  files:
+    # [out:json][timeout:110];area["ISO3166-1"="UY"][admin_level=2]->.uy;(nwr(area.uy)[amenity];nwr(area.uy)[shop];nwr(area.uy)[healthcare];nwr(area.uy)[leisure];nwr(area.uy)[tourism];nwr(area.uy)[emergency];);out tags center qt;
+    - {key: places, ext: .json, url: "https://overpass-api.de/api/interpreter?data=%5Bout%3Ajson%5D%5Btimeout%3A110%5D%3Barea%5B%22ISO3166-1%22%3D%22UY%22%5D%5Badmin_level%3D2%5D-%3E.uy%3B%28nwr%28area.uy%29%5Bamenity%5D%3Bnwr%28area.uy%29%5Bshop%5D%3Bnwr%28area.uy%29%5Bhealthcare%5D%3Bnwr%28area.uy%29%5Bleisure%5D%3Bnwr%28area.uy%29%5Btourism%5D%3Bnwr%28area.uy%29%5Bemergency%5D%3B%29%3Bout%20tags%20center%20qt%3B"}
+transform: osm
+checks:
+  features: {min_rows: 15000, unique: [kind, id], not_null: [kind, id], filled: {lon: 1}}

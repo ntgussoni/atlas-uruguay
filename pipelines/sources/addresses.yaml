@@ -1,0 +1,18 @@
+title: Official addresses
+publisher: IDE Uruguay
+theme: base map
+description: Address points with street, door number, block and lot.
+url: https://catalogodatos.gub.uy/dataset/ide-direcciones-geograficas-del-uruguay
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Monthly
+limits: Names of buildings are left out because some are names of people.
+fetch:
+  type: ckan
+  dataset: ide-direcciones-geograficas-del-uruguay
+  resources:
+    - {key: addresses, format: CSV, many: true}
+transform: land:addresses
+checks:
+  addresses: {min_rows: 900000, not_null: [lon, lat], filled: {department: 0.99}, order: 'department, locality_code, street_code, number'}

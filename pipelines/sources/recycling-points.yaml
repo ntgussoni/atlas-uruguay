@@ -1,0 +1,21 @@
+title: Recycling points
+publisher: DATA Uruguay
+theme: services
+description: Containers that receive recyclable waste, from the Dónde Reciclo project.
+url: https://catalogodatos.gub.uy/dataset/data-contenedores-para-la-recepcion-de-residuos-reciclables-donde-reciclo
+license: Creative Commons Attribution 4.0
+coverage: Whole country
+place: point
+cadence: Not updated since 2022
+limits: The list dates from July 2022.
+fetch:
+  type: ckan
+  dataset: data-contenedores-para-la-recepcion-de-residuos-reciclables-donde-reciclo
+  resources:
+    - {key: containers, file: containers, format: CSV}
+transform: places
+options:
+  layers:
+    - {file: containers, kind: recycling-point, id: Id, name: Site, address: Address, locality: Location, department: State, lat: Latitude, lon: Longitude, where: {Hidden: "^false$"}, keep: {type: Site type}}
+checks:
+  features: {min_rows: 2100, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

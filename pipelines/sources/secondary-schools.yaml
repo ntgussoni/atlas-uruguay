@@ -1,0 +1,23 @@
+title: Public secondary schools
+publisher: ANEP
+theme: education
+description: Public secondary schools, with their location and courses.
+url: https://catalogodatos.gub.uy/dataset/anep-centros-y-oferta-educativa-de-dges
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Yearly
+fetch:
+  type: ckan
+  dataset: anep-centros-y-oferta-educativa-de-dges
+  resources:
+    - {key: centers, name: '^centros', format: CSV}
+    - {key: courses, name: '^oferta', format: CSV}
+transform: places:with_table
+options:
+  layers:
+    - {file: centers, kind: secondary-school, id: ruee, name: nom_centro, address: [calle, no_puerta], department: depto, lat: lat, lon: long, locality: localidad, keep: {code: cod_centro, neighborhood_name: barrio_paraje}}
+  table: {file: courses, name: courses, drop: [fid, telefono, correo, calle, no_puerta, lat, long, barrio_paraje, localidad]}
+checks:
+  features: {min_rows: 290, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  courses: {min_rows: 300, columns: [ruee], description: Courses offered by each center.}

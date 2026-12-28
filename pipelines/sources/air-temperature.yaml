@@ -1,0 +1,28 @@
+title: Air temperature
+publisher: INUMET
+theme: climate
+description: Air temperature at the automatic weather stations since 2020, by day and month.
+url: https://catalogodatos.gub.uy/dataset/inumet-observaciones-meteorologicas-temperatura-del-aire-en-el-uruguay
+license: Licencia de DAG de Uruguay
+coverage: Seven cities
+place: weather_station
+cadence: Every two weeks
+limits: The source names the stations but gives no coordinates. Months with less than 90% of their hours have no monthly value.
+fetch:
+  type: ckan
+  dataset: inumet-observaciones-meteorologicas-temperatura-del-aire-en-el-uruguay
+  resources:
+    - {key: hourly, format: CSV, latest: 1}
+transform: weather
+options:
+  column: temp_aire
+  range: [-15, 50]
+  measures:
+    mean-temperature: [Mean temperature, °C, 'avg(value)']
+    highest-temperature: [Highest temperature, °C, 'max(value)']
+    lowest-temperature: [Lowest temperature, °C, 'min(value)']
+checks:
+  places: {min_rows: 7, unique: [place_id]}
+  indicators: {min_rows: 1}
+  observations: {min_rows: 200, period: period}
+  daily: {min_rows: 13000, unique: [station, day]}

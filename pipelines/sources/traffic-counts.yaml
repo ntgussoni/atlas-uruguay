@@ -1,0 +1,38 @@
+title: Traffic on national roads
+publisher: MTOP
+theme: transport
+description: Average daily vehicles on each stretch of national road, every year from 2004 to 2023.
+url: https://geoportal.mtop.gub.uy/en/geoservicios
+license: Not stated
+coverage: Whole country
+place: line
+cadence: Yearly
+limits: Many stretches are estimated from nearby counts, as the method column says. A new year must be added here.
+fetch:
+  type: wfs
+  service: https://geoservicios.mtop.gub.uy/geoserver/ows
+  layers:
+    - {key: y2004, layer: "relevamiento_transito:tpda_tramos_2004"}
+    - {key: y2005, layer: "relevamiento_transito:tpda_tramos_2005"}
+    - {key: y2006, layer: "relevamiento_transito:tpda_tramos_2006"}
+    - {key: y2007, layer: "relevamiento_transito:tpda_tramos_2007"}
+    - {key: y2008, layer: "relevamiento_transito:tpda_tramos_2008"}
+    - {key: y2009, layer: "relevamiento_transito:tpda_tramos_2009"}
+    - {key: y2010, layer: "relevamiento_transito:tpda_tramos_2010"}
+    - {key: y2011, layer: "relevamiento_transito:tpda_tramos_2011"}
+    - {key: y2012, layer: "relevamiento_transito:tpda_tramos_2012"}
+    - {key: y2013, layer: "relevamiento_transito:tpda_tramos_2013"}
+    - {key: y2014, layer: "relevamiento_transito:tpda_tramos_2014"}
+    - {key: y2015, layer: "relevamiento_transito:tpda_tramos_2015"}
+    - {key: y2016, layer: "relevamiento_transito:tpda_tramos_2016"}
+    - {key: y2017, layer: "relevamiento_transito:tpda_tramos_2017"}
+    - {key: y2018, layer: "relevamiento_transito:tpda_tramos_2018"}
+    - {key: y2019, layer: "relevamiento_transito:tpda_tramos_2019"}
+    - {key: y2020, layer: "relevamiento_transito:tpda_tramos_2020"}
+    - {key: y2021, layer: "relevamiento_transito:tpda_tramos_2021"}
+    - {key: y2022, layer: "relevamiento_transito:tpda_tramos_2022"}
+    - {key: y2023, layer: "relevamiento_transito:tpda_tramos_2023"}
+transform: transport:traffic
+checks:
+  features: {min_rows: 650, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  counts: {min_rows: 12000, description: Daily vehicles by year and stretch. Stretches change between years.}

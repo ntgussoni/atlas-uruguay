@@ -1,0 +1,22 @@
+title: Community kitchens
+publisher: Intendencia de Montevideo
+theme: social
+description: Community kitchens that the city supported, by month since 2021.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-ollas-y-merenderos-apoyadas-por-el-plan-abc1
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: address
+cadence: Yearly
+limits: Only kitchens that the city supported. The source has addresses, and the point comes from the official address map when the street and number are found there. A kitchen that changed its name appears twice.
+depends: [addresses]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-ollas-y-merenderos-apoyadas-por-el-plan-abc1
+  resources:
+    - {key: kitchens, name: '^ollas y merenderos 20', many: true}
+transform: montevideo:kitchens
+checks:
+  features: {min_rows: 300, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.3}}
+  observations: {min_rows: 30, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  supported: {min_rows: 8000, unique: [id, month]}

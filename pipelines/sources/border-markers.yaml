@@ -1,0 +1,16 @@
+title: Border markers in Rivera
+publisher: Intendencia de Rivera
+theme: boundaries
+description: Markers of the border with Brazil.
+url: https://www.rivera.gub.uy/portal/datos-abiertos/
+license: Not stated
+coverage: Department of Rivera
+place: point
+cadence: Occasional
+fetch:
+  type: http
+  files:
+    - {key: markers, url: https://www.rivera.gub.uy/portal/wp-content/uploads/2025/06/marcos_fronterizos.csv}
+transform: rivera:markers
+checks:
+  features: {min_rows: 40, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.8}}

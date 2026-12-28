@@ -1,0 +1,21 @@
+title: Crime reports
+publisher: Ministerio del Interior
+theme: safety
+description: Theft, robbery, injuries, cattle theft and domestic violence reports per month, by department, police precinct and Montevideo neighborhood. Counts include attempts.
+url: https://catalogodatos.gub.uy/dataset/ministerio-del-interior-delitos_denunciados_en_el_uruguay
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: police_precinct
+cadence: Quarterly
+limits: Reports, not every crime. A month without a row had no reports. Domestic violence is not broken down by precinct. Single reports are not published.
+depends: [police-precincts, montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: ministerio-del-interior-delitos_denunciados_en_el_uruguay
+  resources:
+    - {key: reports, name: "^denuncias de otros delitos", format: CSV}
+transform: safety:reports
+checks:
+  observations: {min_rows: 450000, period: period, order: "indicator, place_type, place_id, period"}
+  indicators: {min_rows: 15, unique: [indicator]}
+  by_hour: {min_rows: 70000, description: "Reports by year, department, weekday (1 is Monday) and hour, without domestic violence."}

@@ -1,0 +1,23 @@
+title: Cadastre map
+publisher: Dirección Nacional de Catastro
+theme: land
+description: Outline of every urban and rural parcel, with the localities and sections of the cadastre.
+url: https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-shapes-del-parcelario-rural-y-urbano
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: parcel
+cadence: Monthly
+limits: Outlines are large, so they stay in Parquet files and are not copied into the database.
+fetch:
+  type: ckan
+  dataset: direccion-nacional-de-catastro-shapes-del-parcelario-rural-y-urbano
+  resources:
+    - {key: urban, file: paisurbano, format: SHP}
+    - {key: rural, file: paisrural, format: SHP}
+    - {key: sections, file: paisseccat, format: SHP}
+    - {key: localities, file: paislocalidades, format: SHP}
+transform: land:shapes
+checks:
+  places: {min_rows: 600, unique: [place_type, place_id], not_null: [department]}
+  urban: {min_rows: 1000000, release: false, order: 'department, locality, parcel', description: Outline of every urban parcel.}
+  rural: {min_rows: 240000, release: false, order: 'department, parcel', description: Outline of every rural parcel.}

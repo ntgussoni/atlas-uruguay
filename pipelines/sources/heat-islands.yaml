@@ -1,0 +1,21 @@
+title: Heat islands
+publisher: Intendencia de Montevideo
+theme: environment
+description: Surface temperature of each neighborhood, and its difference with the rural surroundings, from 2022 satellite images.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-islas-de-calor-urbanas
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: neighborhood
+cadence: Once
+limits: Temperature of the ground and roofs, not of the air. The images are kept as downloaded and only averages are published.
+depends: [montevideo-neighborhoods]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-islas-de-calor-urbanas
+  resources:
+    - {key: difference, name: Delta}
+    - {key: surface, name: Temperatura}
+transform: montevideo:heat
+checks:
+  observations: {min_rows: 100, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 2, unique: [indicator]}

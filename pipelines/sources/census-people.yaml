@@ -1,0 +1,22 @@
+title: Census 2023 people, homes and dwellings
+publisher: INE
+theme: population
+description: Age, birthplace, work, education, home ownership, sewer, internet and other shares by town and department.
+url: https://www.gub.uy/instituto-nacional-estadistica/politicas-y-gestion/microdatos-censo-2023-anonimizados-vers-2024
+license: Not stated
+coverage: Whole country
+place: census_locality
+cadence: Every census
+limits: Only totals are published, never individual records. People counted through administrative records did not answer most questions. Shares are given where at least 100 people or homes answered.
+depends: [census-areas]
+fetch:
+  type: http
+  files:
+    - {key: people, url: "https://www5.ine.gub.uy/documents/CENSO%202023/Microdatos/personas_ext_26_02.rar"}
+    - {key: homes, url: "https://www5.ine.gub.uy/documents/CENSO%202023/Microdatos/hogares_ext_26_02.rar"}
+    - {key: dwellings, url: "https://www5.ine.gub.uy/documents/CENSO%202023/Microdatos/viviendas_ext_26_02.rar"}
+transform: census:people
+checks:
+  observations: {min_rows: 4000, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 20, unique: [indicator]}
+  answers: {min_rows: 4000, description: How many people or homes answered. Counts under five are left empty.}

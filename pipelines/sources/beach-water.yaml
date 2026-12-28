@@ -1,0 +1,22 @@
+title: Water at the beaches
+publisher: Intendencia de Montevideo
+theme: environment
+description: Bacteria, cyanobacteria and other tests of the water at the beaches of Montevideo since 2011.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-monitoreo-de-agua-de-playas
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: beach
+cadence: Weekly in summer
+limits: The samples have no coordinates, so each beach takes the point of the public space with the same name. The city says that its enterococci test is not certified for enforcement.
+depends: [parks]
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-monitoreo-de-agua-de-playas
+  resources:
+    - {key: samples, name: '^datos de calidad'}
+transform: montevideo:beaches
+checks:
+  places: {min_rows: 20, unique: [place_id]}
+  samples: {min_rows: 27000}
+  observations: {min_rows: 500, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 3, unique: [indicator]}

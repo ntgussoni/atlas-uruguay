@@ -185,6 +185,10 @@ The importer:
 
 Review diagnostics, observed dates, schema changes and any unmatched geography before committing refreshed snapshots. Annual/monthly date coverage is derived from source observations and documentation; sparse or delayed reporting can still occur. Refreshing old sources may revise historical counts.
 
+### Data pipelines
+
+[`pipelines/`](pipelines/README.md) downloads every official source, keeps the originals, checks them and builds one DuckDB file. It runs every Sunday with its own workflow. The live site does not read it yet: `python -m atlas_data compare` checks its crime and complaint totals against `public/data/atlas.json`.
+
 ### Context overlays
 
 The map also offers dated context markers, independent of the historical period and weighted index:

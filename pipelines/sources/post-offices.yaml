@@ -1,0 +1,22 @@
+title: Post offices
+publisher: Correo Uruguayo
+theme: services
+description: Branches, postal agents and citizen service points.
+url: https://catalogodatos.gub.uy/dataset/correo-locales_atencionciudadana_correo
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: address
+cadence: Yearly
+limits: The source has addresses but no coordinates. The point comes from the official address map when the street and number are found there.
+depends: [addresses]
+fetch:
+  type: ckan
+  dataset: correo-locales_atencionciudadana_correo
+  resources:
+    - {key: offices, format: CSV}
+transform: places:geocoded
+options:
+  layers:
+    - {file: offices, kind: post-office, name: [Tipo de Canal, Departamento], address: Direccion, department: Departamento, department_split: /, locality: Departamento, locality_split: /, keep: {type: Tipo de Canal, place: Departamento, hours: Horario de atencion}}
+checks:
+  features: {min_rows: 210, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.3}}

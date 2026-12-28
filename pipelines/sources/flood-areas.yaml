@@ -1,0 +1,29 @@
+title: River flood areas
+publisher: DINAGUA, published by MVOT
+theme: environment
+description: Mapped flood areas by how often they are expected, and the reach of past floods, for the towns that have been studied.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/Dinagua/MapServer
+license: Not stated
+coverage: Whole country
+place: polygon and line
+cadence: Occasional
+limits: A town that is not listed has not been studied, which does not mean it is safe. High means every 5 to 50 years, medium every 100 to 150, and low every 500 or the largest possible. Coastal flooding is not included.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/Dinagua/MapServer
+  layers:
+    - {key: events, layer: 1}
+    - {key: high, layer: 2}
+    - {key: medium, layer: 3}
+    - {key: medium_150, layer: 4}
+    - {key: low, layer: 5}
+transform: places
+options:
+  layers:
+    - {file: events, kind: past-flood, id: gid, name: nombre, keep: {river: curso, date: fecha_even}}
+    - {file: high, kind: flood-area-high, name: nombre, keep: {river: curso, level_m: cota_ofici}}
+    - {file: medium, kind: flood-area-medium, name: nombre, keep: {river: curso, level_m: cota_ofici}}
+    - {file: medium_150, kind: flood-area-medium, name: nombre, keep: {river: curso, level_m: cota_ofici}}
+    - {file: low, kind: flood-area-low, name: nombre, keep: {river: curso, level_m: cota_ofici}}
+checks:
+  features: {min_rows: 230, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.9}}

@@ -1,0 +1,20 @@
+title: Water and sewer requests
+publisher: OSE
+theme: water
+description: Reports of no water, low pressure, leaks and sewer problems by department since 2019, with the time to resolve them.
+url: https://catalogodatos.gub.uy/dataset/reclamos-operativos
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Monthly
+limits: The files hold requests resolved in each year, so the latest months are still incomplete. There is no location below department.
+fetch:
+  type: ckan
+  dataset: reclamos-operativos
+  resources:
+    - {key: requests, name: '^solicitudes y reclamos operativos 20', many: true}
+transform: water:requests
+checks:
+  observations: {min_rows: 8000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  kinds: {min_rows: 5000, description: "Requests by department, month and type."}

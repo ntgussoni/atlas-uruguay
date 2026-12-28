@@ -1,0 +1,20 @@
+title: Montevideo neighborhoods
+publisher: Intendencia de Montevideo
+theme: boundaries
+description: The 62 neighborhoods defined by INE for Montevideo.
+url: https://geoweb.montevideo.gub.uy/geonetwork/srv/api/records/1277c8cd-3e7a-4afd-8289-aeae893ce0db
+license: Free use under IM resolution 640/10
+coverage: Montevideo
+place: neighborhood
+cadence: Occasional
+fetch:
+  type: wfs
+  service: https://montevideo.gub.uy/app/geoserver/ows
+  layers:
+    - {key: neighborhoods, layer: "mapstore-tematicas:zon_v_sig_barrios"}
+transform: boundaries:simple
+options:
+  layers:
+    - {file: neighborhoods, type: neighborhood, id: nrobarrio, name: barrio, title: true, in_department: MO}
+checks:
+  places: {min_rows: 62, unique: [place_id], not_null: [name, geometry]}

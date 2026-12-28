@@ -1,0 +1,27 @@
+title: Supermarket prices
+publisher: Ministerio de Economía y Finanzas
+theme: economy
+description: Prices of about 380 products that supermarkets declare every day, summarized by month, store and product.
+url: https://catalogodatos.gub.uy/dataset/defensa-del-consumidor-sistema-de-informacion-de-precios-al-consumidor-2026
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Monthly
+limits: The government publishes each year in its own dataset. Prices are declared by the stores. A department needs three stores for a median.
+fetch:
+  type: ckan
+  dataset: defensa-del-consumidor-sistema-de-informacion-de-precios-al-consumidor-2026
+  resources:
+    - {key: products, name: '^productos', format: CSV}
+    - {key: stores, name: '^establecimiento', format: CSV}
+    - {key: prices, name: '^precios', format: CSV}
+transform: economy:prices
+options:
+  layers:
+    - {file: stores, kind: supermarket, id: id.establecimientos, name: [cadena, nombre.sucursal], address: direccion, locality: ciudad, department: depto, lat: long, lon: lat, keep: {chain: cadena, checkouts: cajas, neighborhood_name: barrio, area_m2: superficie (m2)}}
+checks:
+  features: {min_rows: 850, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  products: {min_rows: 350, unique: [product_id]}
+  monthly: {min_rows: 500000, order: 'product_id, store_id, month', description: Mean, lowest and highest price by month.}
+  indicators: {min_rows: 250, unique: [indicator]}
+  observations: {min_rows: 20000, period: period}

@@ -1,0 +1,22 @@
+title: Fine particles in the air
+publisher: Intendencia de Montevideo
+theme: environment
+description: PM2.5 at the automatic stations of Montevideo since 2024, by day and month.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-datos-por-estacion-pm-2-5
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: air_station
+cadence: Every four months
+limits: Automatic readings that are not validated. A day counts with 18 hours of data, and a month with 20 of those days.
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-datos-por-estacion-pm-2-5
+  resources:
+    - {key: readings, name: '^(NO2|PM ?2[.,]?5)', format: CSV, many: true}
+transform: montevideo:air
+options: {column: pm2_5, indicator: ['pm25', 'Fine particles (PM2.5)'], highest: 1000}
+checks:
+  places: {min_rows: 2, unique: [place_id]}
+  observations: {min_rows: 8, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 1, unique: [indicator]}
+  daily: {min_rows: 1200, unique: [station, day]}

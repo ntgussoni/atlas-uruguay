@@ -1,0 +1,23 @@
+title: Departmental and municipal budgets
+publisher: Oficina de Planeamiento y Presupuesto
+theme: economy
+description: Income and spending of departmental and municipal governments since 1989.
+url: https://catalogodatos.gub.uy/dataset/opp-ingresos-y-egresos-de-los-gobiernos-departamentales-y-egresos-de-los-gobiernos-municipales
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Not updated since 2024
+limits: Current pesos, without adjusting for inflation. The files end in 2022.
+fetch:
+  type: ckan
+  dataset: opp-ingresos-y-egresos-de-los-gobiernos-departamentales-y-egresos-de-los-gobiernos-municipales
+  resources:
+    - {key: income, name: '^ingresos', format: CSV}
+    - {key: spending, name: '^egresos gobiernos departamentales', format: CSV}
+    - {key: municipal, name: '^egresos gobiernos municipales', format: CSV}
+transform: economy:budgets
+checks:
+  observations: {min_rows: 1200, period: period}
+  indicators: {min_rows: 3}
+  income: {min_rows: 25000}
+  spending: {min_rows: 38000}

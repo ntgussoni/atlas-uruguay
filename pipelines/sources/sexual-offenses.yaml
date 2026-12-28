@@ -1,0 +1,21 @@
+title: Sexual offenses
+publisher: Ministerio del Interior
+theme: safety
+description: Reports and victims of sexual offenses per month by department.
+url: https://catalogodatos.gub.uy/dataset/delitos-sexuales
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Yearly
+limits: Totals only, without the type of offense.
+fetch:
+  type: ckan
+  dataset: delitos-sexuales
+  resources:
+    - {key: events, name: "^(eventos|denuncias)", format: CSV, many: true}
+    - {key: victims, name: "^v.ctimas", format: CSV, many: true}
+transform: safety:gender_violence
+options: {label: Sexual offenses}
+checks:
+  observations: {min_rows: 2000, period: period}
+  indicators: {min_rows: 2, unique: [indicator]}

@@ -1,0 +1,20 @@
+title: Suburban bus routes
+publisher: Ministerio de Transporte y Obras Públicas
+theme: transport
+description: Path of every suburban and metropolitan bus line variant.
+url: https://catalogodatos.gub.uy/dataset/ministerio-de-transporte-y-obras-publicas-recorridos-omnibus-suburbanos
+license: Licencia de DAG de Uruguay
+coverage: Metropolitan area
+place: line
+cadence: Yearly
+fetch:
+  type: ckan
+  dataset: ministerio-de-transporte-y-obras-publicas-recorridos-omnibus-suburbanos
+  resources:
+    - {key: routes, format: KML}
+transform: places
+options:
+  layers:
+    - {file: routes, kind: suburban-bus-route, id: [Variante, Sentido], name: [Caract, Origen, Destino], keep: {company: Empresa, code: Caract, origin: Origen, destination: Destino, direction: Sentido, roads: Recorrido, notes: Observacio, km: Dist}}
+checks:
+  features: {min_rows: 580, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

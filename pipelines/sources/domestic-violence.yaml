@@ -1,0 +1,21 @@
+title: Domestic violence reports and victims
+publisher: Ministerio del Interior
+theme: safety
+description: Domestic violence reports and victims per month by department.
+url: https://catalogodatos.gub.uy/dataset/violencia-domestica-y-asociados
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Yearly
+limits: Totals only. The files for 2021 and 2026 reports are published empty.
+fetch:
+  type: ckan
+  dataset: violencia-domestica-y-asociados
+  resources:
+    - {key: events, name: "^denuncias de violencia", format: "XLSX?", many: true}
+    - {key: victims, name: "^v.ctimas de violencia", format: CSV, many: true}
+transform: safety:gender_violence
+options: {label: Domestic violence, types: true}
+checks:
+  observations: {min_rows: 2000, period: period}
+  indicators: {min_rows: 4, unique: [indicator]}

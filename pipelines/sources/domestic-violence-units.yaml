@@ -1,0 +1,20 @@
+title: Specialized domestic violence units
+publisher: Ministerio del Interior
+theme: safety
+description: Location of specialized domestic violence units.
+url: https://catalogodatos.gub.uy/dataset/tic-ministerio-del-interior-uevdg
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: ckan
+  dataset: tic-ministerio-del-interior-uevdg
+  resources:
+    - {key: places, format: KML}
+transform: places
+options:
+  layers:
+    - {file: places, kind: domestic-violence-unit, id: Id2, name: UEVDG, address: DIRECCION, department: DPTO}
+checks:
+  features: {min_rows: 48, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

@@ -1,0 +1,27 @@
+title: City clinics and their visits
+publisher: Intendencia de Montevideo
+theme: health
+description: Clinics run by the city, with the visits offered, booked and attended by specialty and month since 2022.
+url: https://catalogodatos.gub.uy/dataset/intendencia-montevideo-ubicacion-de-policlinicas1
+license: Licencia de DAG de Uruguay
+coverage: Montevideo
+place: point
+cadence: Monthly
+limits: Visits count appointments and not patients.
+fetch:
+  type: ckan
+  dataset: intendencia-montevideo-ubicacion-de-policlinicas1
+  resources:
+    - {key: clinics, format: CSV}
+    - {key: visits, dataset: intendencia-montevideo-consultas-ofertadas-asignadas-y-asistidas-por-mes-y-policlinica, format: CSV, many: true}
+transform: montevideo:clinics
+options:
+  names: {Francisco Pucci: Solidaridad Francisco Pucci, Jose P. Varela: José Pedro Varela}
+  layers:
+    - {file: clinics, kind: clinic, id: Policlínica, name: Policlínica, address: Dirección, in_department: MO, lat: Latitud, lon: Longitud, keep: {region: Región}}
+checks:
+  features: {min_rows: 23, unique: [kind, id], not_null: [kind, id], filled: {lon: 1}}
+  places: {min_rows: 23, unique: [place_id]}
+  observations: {min_rows: 3000, unique: [indicator, place_type, place_id, period], not_null: [value], period: period}
+  indicators: {min_rows: 3, unique: [indicator]}
+  visits: {min_rows: 5000}

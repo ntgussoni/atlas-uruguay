@@ -1,0 +1,20 @@
+title: Homicides of women
+publisher: Ministerio del Interior
+theme: safety
+description: Women killed in domestic homicides and because of their gender. Yearly totals for the country and all-year totals by department.
+url: https://catalogodatos.gub.uy/dataset/homicidios-a-mujeres
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Yearly
+limits: Totals only. Year and department are never crossed, because the counts are small.
+fetch:
+  type: ckan
+  dataset: homicidios-a-mujeres
+  resources:
+    - {key: domestic, file: "domesticos", format: CSV}
+    - {key: gender, file: "vbg", format: CSV}
+transform: safety:women
+checks:
+  observations: {min_rows: 30}
+  indicators: {min_rows: 4, unique: [indicator]}

@@ -11,3 +11,5 @@ node_modules/
 __pycache__/
 *.py[cod]
 coverage/
+.data-store/
+.data-work/

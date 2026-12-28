@@ -1,0 +1,22 @@
+title: Population in earlier censuses
+publisher: INE, published by MVOT
+theme: population
+description: Population of every town in 1963, 1975, 1985, 1996, 2004 and 2011, and of the 2011 census segments in 1996, 2004 and 2011.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INDICADORES_CENSO/MapServer
+license: Not stated
+coverage: Whole country
+place: census_segment_2011
+cadence: Not updated
+limits: Segments changed for 2023, so the 2011 ones are kept as a separate map. Town totals are matched by name, and towns that changed name are left out.
+depends: [census-areas]
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/INDICADORES_CENSO/MapServer
+  layers:
+    - {key: localities, layer: 2, geometry: false}
+    - {key: segments, layer: 8}
+transform: census:history
+checks:
+  places: {min_rows: 3900, unique: [place_id], not_null: [name, geometry, department]}
+  observations: {min_rows: 14000, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 1}

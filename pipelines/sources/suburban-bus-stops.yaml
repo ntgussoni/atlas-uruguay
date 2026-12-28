@@ -1,0 +1,20 @@
+title: Suburban bus stops
+publisher: MTOP
+theme: transport
+description: Bus stops on national roads and the suburban network, with their lines and shelter.
+url: https://geoportal.mtop.gub.uy/en/geoservicios
+license: Not stated
+coverage: Whole country
+place: point
+cadence: Occasional
+fetch:
+  type: wfs
+  service: https://geoservicios.mtop.gub.uy/geoserver/ows
+  layers:
+    - {key: stops, layer: "inf_tte_pasajeros:v_paradas_suburbanos"}
+transform: places
+options:
+  layers:
+    - {file: stops, kind: suburban-bus-stop, id: codigo, name: descrip, address: [calle_1, calle_2], keep: {lines: lineas, shelter: refugio, sign: cartel}}
+checks:
+  features: {min_rows: 5500, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

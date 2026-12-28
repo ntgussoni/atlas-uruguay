@@ -1,0 +1,19 @@
+title: Homicides
+publisher: Ministerio del Interior
+theme: safety
+description: Homicide victims per month by department, and per year by weapon and apparent motive for the country.
+url: https://catalogodatos.gub.uy/dataset/ministerio-del-interior-delitos_denunciados_en_el_uruguay
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: department
+cadence: Quarterly
+limits: Totals only. Nothing about each victim is published. Homicides inside prisons are in the country total but not in a department.
+fetch:
+  type: ckan
+  dataset: ministerio-del-interior-delitos_denunciados_en_el_uruguay
+  resources:
+    - {key: homicides, name: "^homicidios dolosos", format: CSV}
+transform: safety:homicides
+checks:
+  observations: {min_rows: 1000, period: period}
+  indicators: {min_rows: 5, unique: [indicator]}

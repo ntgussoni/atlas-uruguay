@@ -1,0 +1,20 @@
+title: Suburban bus stops and departures
+publisher: Ministerio de Transporte y Obras Públicas
+theme: transport
+description: Stops, lines and planned departures of suburban and metropolitan buses.
+url: https://catalogodatos.gub.uy/dataset/ministerio-de-transporte-y-obras-publicas-horarios-de-omnibus-en-lineas-interdepartamentales
+license: Licencia de DAG de Uruguay
+coverage: Metropolitan area
+place: point
+cadence: Twice a year
+limits: The dates of each feed are in valid_from and valid_until. The ministry can take weeks to replace an expired one.
+fetch:
+  type: ckan
+  dataset: ministerio-de-transporte-y-obras-publicas-horarios-de-omnibus-en-lineas-interdepartamentales
+  resources:
+    - {key: gtfs, name: GTFS, format: ZIP}
+transform: transport:gtfs
+checks:
+  features: {min_rows: 2000, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  routes: {min_rows: 300, unique: [route_id]}
+  departures: {min_rows: 200000, description: Every planned stop of every trip.}

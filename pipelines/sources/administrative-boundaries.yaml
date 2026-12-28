@@ -1,0 +1,23 @@
+title: Municipalities and electoral series
+publisher: Corte Electoral, published by MVOT
+theme: boundaries
+description: The 136 municipalities of 2025 and the electoral series.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/LIMITES_ADMINISTRATIVOS/MapServer
+license: Not stated
+coverage: Whole country
+place: municipality
+cadence: Every five years
+limits: Departments come from the police precinct map, and cadastral sections from the cadastre map. Some municipality names lost their last accent at the source.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/LIMITES_ADMINISTRATIVOS/MapServer
+  layers:
+    - {key: municipalities, layer: 5}
+    - {key: series, layer: 7, page: 50}
+transform: boundaries:simple
+options:
+  layers:
+    - {file: municipalities, type: municipality, id: cod_muni, name: municipio, title: true, department: depto}
+    - {file: series, type: electoral_series, id: serie, name: serie, department: depto}
+checks:
+  places: {min_rows: 780, unique: [place_type, place_id], not_null: [name, geometry]}

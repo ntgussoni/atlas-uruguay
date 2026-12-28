@@ -1,0 +1,23 @@
+title: Protected heritage
+publisher: MEC, published by MVOT
+theme: culture
+description: National historic monuments.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/LUGARES_PROTEGIDOS/MapServer/1
+license: Not stated
+coverage: Whole country
+place: point and polygon
+cadence: Occasional
+limits: The points and the areas describe mostly the same sites. Count one of them.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/LUGARES_PROTEGIDOS/MapServer
+  layers:
+    - {key: points, layer: 1}
+    - {key: areas, layer: 2}
+transform: places
+options:
+  layers:
+    - {file: points, kind: heritage-site, name: NOMBRE, address: UBICACION, keep: {description: IDENTIFICA, resolution: RESOLUCION, year: AÑO}}
+    - {file: areas, kind: heritage-area, name: NOMBRE, address: UBICACION, keep: {description: IDENTIFICA, resolution: RESOLUCION, year: AÑO}}
+checks:
+  features: {min_rows: 2100, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

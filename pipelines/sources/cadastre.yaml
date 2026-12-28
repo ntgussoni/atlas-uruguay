@@ -1,0 +1,24 @@
+title: Cadastre register
+publisher: Dirección Nacional de Catastro
+theme: land
+description: Land area, built area, use, age and cadastral value of every parcel. The register does not name owners.
+url: https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales
+license: Licencia de DAG de Uruguay
+coverage: Whole country
+place: parcel
+cadence: Monthly
+limits: Cadastral values are for taxes and are not market prices. Units of a shared building are added up; its land is counted once.
+depends: [cadastre-map]
+fetch:
+  type: ckan
+  dataset: direccion-nacional-de-catastro-padrones-urbanos-y-rurales
+  resources:
+    - {key: register, name: '^datos de padrones', format: '(CSV ZIP|ZIP CSV|ZIP)', latest: 1}
+transform: land:register
+checks:
+  parcels: {min_rows: 900000, unique: [department, locality, parcel], order: 'department, locality, parcel'}
+  rural: {min_rows: 240000, order: 'department, parcel'}
+  building_uses: {min_rows: 3000, description: Built area by use in each cadastral locality.}
+  places: {min_rows: 0}
+  observations: {min_rows: 2000, period: period}
+  indicators: {min_rows: 5}

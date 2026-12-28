@@ -1,0 +1,21 @@
+title: Protected natural areas
+publisher: Ministerio de Ambiente, published by MVOT
+theme: environment
+description: Areas of the national system of protected areas.
+url: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/AMBIENTE_Y_RECURSOS_NATURALES/MapServer/2
+license: Not stated
+coverage: Whole country
+place: polygon
+cadence: Occasional
+limits: One area can have several polygons.
+fetch:
+  type: arcgis
+  service: https://sit.mvot.gub.uy/arcgis/rest/services/07_EXTERNO/AMBIENTE_Y_RECURSOS_NATURALES/MapServer
+  layers:
+    - {key: areas, layer: 2}
+transform: places
+options:
+  layers:
+    - {file: areas, kind: protected-area, id: idapza, name: nombre, keep: {category: categoria, status: estadoavan, hectares: supofha}}
+checks:
+  features: {min_rows: 20, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.8}}

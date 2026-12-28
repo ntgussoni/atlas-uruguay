@@ -1,0 +1,42 @@
+title: National roads, works, rail, ports and airports
+publisher: MTOP
+theme: transport
+description: National roads, tolls, bridges, speed cameras, weighing stations, works in progress, railway, ports and airports.
+url: https://geoportal.mtop.gub.uy/en/geoservicios
+license: Not stated
+coverage: Whole country
+place: point and line
+cadence: Occasional
+fetch:
+  type: wfs
+  service: https://geoservicios.mtop.gub.uy/geoserver/ows
+  layers:
+    - {key: roads, layer: "vialidad:v_rutas_nacionales"}
+    - {key: tolls, layer: "inf_tte_ttelog_terrestre:peajes"}
+    - {key: bridges, layer: "inf_tte_ttelog_terrestre:puentes_carreteros"}
+    - {key: cameras, layer: "inf_tte_ttelog_terrestre:radares_rutas"}
+    - {key: weighing, layer: "inf_tte_ttelog_terrestre:puestos_pesaje"}
+    - {key: road_works, layer: "inf_tte_obras:v_obras_camineria"}
+    - {key: bridge_works, layer: "inf_tte_obras:v_obras_puentes"}
+    - {key: railway, layer: "inf_tte_ttelog_ferroviario:via_prin_act"}
+    - {key: stations, layer: "inf_tte_ttelog_ferroviario:afe_estaciones"}
+    - {key: crossings, layer: "serv_logisticos_ferroviarios:afe_pasos"}
+    - {key: ports, layer: "inf_tte_ttelog_fluvial:puertos"}
+    - {key: airports, layer: "inf_tte_ttelog_aereo:aeropuertos"}
+transform: places
+options:
+  layers:
+    - {file: roads, kind: national-road, id: gid, name: [numero, nombre], department: depto, keep: {number: numero, category: categoria, authority: jurisdiccion, lanes: carriles}}
+    - {file: tolls, kind: toll, name: nombre, department: depto, keep: {operator: operador}}
+    - {file: bridges, kind: road-bridge, id: cod, name: nom, department: depto, keep: {road: ruta, length_m: larg, width_m: anch}}
+    - {file: cameras, kind: speed-camera, name: descrip, keep: {road: ruta, km: progresiva, managed_by: gestion}}
+    - {file: weighing, kind: weighing-station, id: id, name: puesto, keep: {road: ruta, km: km, type: tipo}}
+    - {file: road_works, kind: road-work-in-progress, id: gid, name: descripcion, department: depto, keep: {road: ruta, progress_percent: avance_por}}
+    - {file: bridge_works, kind: bridge-work-in-progress, id: gid, name: descripcion, department: depto, department_split: /, keep: {road: ruta, progress_percent: avance_por}}
+    - {file: railway, kind: railway, id: id, name: nom_linea, keep: {status: estado}}
+    - {file: stations, kind: railway-station, id: id, name: nom_estaci, keep: {line: nom_linea, status: estado, type: tipo, service: servicio}}
+    - {file: crossings, kind: level-crossing, id: id, name: nom_calle, keep: {line: nom_linea, barrier: barrera}}
+    - {file: ports, kind: port, name: nombre, keep: {type: tipo, status: est_actual, operation: operacion}}
+    - {file: airports, kind: airport, id: cod_aero, name: nombre, keep: {scope: ambito, runway_open: pista_hab}}
+checks:
+  features: {min_rows: 12000, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.9}}

@@ -1,0 +1,25 @@
+title: Places that take recyclables
+publisher: Intendencia de Montevideo
+theme: environment
+description: Shops and offices that take household recyclables, cooking oil, batteries and garden waste.
+url: https://montevideo.gub.uy/areas-tematicas/ambiente/donde-se-pueden-entregar-materiales-reciclables
+license: Not stated
+coverage: Montevideo
+place: point
+cadence: Occasional
+fetch:
+  type: http
+  files:
+    - {key: points, url: "https://www.google.com/maps/d/u/0/kml?forcekml=1&mid=16dC1F9K0DAPdQo_soi3MLnPghHPnFlCE", ext: .kml}
+transform: places
+options:
+  layers:
+    - {file: points, layer: "Materiales reciclables", kind: takes-recyclables, name: Name, in_department: MO}
+    - {file: points, layer: "Puntos de recepción de aceite doméstico", kind: takes-cooking-oil, name: Name, in_department: MO}
+    - {file: points, layer: "Envases de plástico, vidrio y latas", kind: takes-packaging, name: Name, in_department: MO}
+    - {file: points, layer: "Pilas", kind: takes-batteries, name: Name, in_department: MO}
+    - {file: points, layer: "Estación de podas", kind: takes-garden-waste, name: Name, in_department: MO}
+    - {file: points, layer: "Ecocentros", kind: eco-center, name: Name, in_department: MO}
+    - {file: points, layer: "Puntos de recepción de cartón, latas y plásticos", kind: takes-cardboard, name: Name, in_department: MO}
+checks:
+  features: {min_rows: 200, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
