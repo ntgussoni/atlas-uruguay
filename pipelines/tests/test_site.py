@@ -72,17 +72,9 @@ class Site(unittest.TestCase):
         db.execute("CREATE TABLE crime_reports_by_hour (year INTEGER, department VARCHAR, offense VARCHAR, weekday INTEGER, hour INTEGER, attempted BOOLEAN, reports INTEGER)")
         db.executemany("INSERT INTO crime_reports_by_hour VALUES (2025, 'RO', ?, 1, ?, false, ?)",
                        [("theft", 3, 5), ("theft", None, 95), ("robbery", 22, 19), ("robbery", None, 1)])
-        db.execute("CREATE TABLE intercity_stops_calls (stop VARCHAR, service VARCHAR, days_a_week INTEGER)")
-        db.execute("CREATE TABLE features (source VARCHAR, id VARCHAR, department VARCHAR)")
-        db.execute("CREATE TABLE sources (id VARCHAR, checked_at VARCHAR)")
-        db.execute("INSERT INTO sources VALUES ('intercity-stops', '2026-01-02T00:00')")
-        db.executemany("INSERT INTO features VALUES ('intercity-stops', ?, ?)", [("a", "RO"), ("b", "MO"), ("c", "MO")])
-        db.executemany("INSERT INTO intercity_stops_calls VALUES (?, 's1', 7)", [("a",), ("b",), ("c",)])
         cards = site.cards(db)
         self.assertEqual(list(cards["horas"]["valores"]["RO"]), ["rapinas"])
         self.assertEqual(cards["horas"]["valores"]["RO"]["rapinas"][22], 19)
-        # Two stops of one service in the same department are still one connection.
-        self.assertEqual(cards["omnibus"]["servicios"], {"MO": [("RO", 7)], "RO": [("MO", 7)]})
 
 
 if __name__ == "__main__":

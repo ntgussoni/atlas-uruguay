@@ -56,7 +56,7 @@ Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometri
 - Domestic violence is never shown by precinct, and homicides are only shown by department.
 - `walking.py` measures the walk from each address to the nearest place of each kind. Each area shows the median of its residents.
 - The hour of a report is shown only for offenses where at least 90% of the reports have one. Most thefts do not.
-- `python -m atlas_data parcels` needs `cadastre-map` and `cadastre`. It takes about two minutes and stops if more than 5% of the parcels are missing.
+- `python -m atlas_data parcels` needs `cadastre-map` and `cadastre`. It takes about two minutes and stops if more than 5% of the parcels are missing. With a bucket, it uploads them to `catastro/<edition>` and ends at once if that edition is already there.
 - If a layer loses more than 35% of its places, or a series ends earlier than before, the published files stay and the command ends in error.
 
 After running it, run `python scripts/build-explorer.py --catalog-only` from the repository to update the source catalog.

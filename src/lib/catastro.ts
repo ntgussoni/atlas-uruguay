@@ -3,7 +3,7 @@ export const parcelsBase = process.env.NEXT_PUBLIC_CATASTRO_URL || "/data/catast
 export type ParcelKind = "urbano" | "rural";
 export type ParcelFiles = { padrones: number; conRegistro: number; limites: [number, number, number, number]; archivo: string };
 export type ParcelsManifest = {
-  version: number; actualizado: string; mapaActualizado: string; periodo: string; total: number; zoom: Record<ParcelKind, number>; valores: Record<ParcelKind, string[]>;
+  version: number; /** Folder of the files. It changes when the cadastre does. */ edicion: string; actualizado: string; mapaActualizado: string; periodo: string; total: number; zoom: Record<ParcelKind, number>; valores: Record<ParcelKind, string[]>;
   departamentos: Record<string, Record<ParcelKind, ParcelFiles>>; localidades: Record<string, Record<string, string>>;
   fuente: string; mapa: string; licencia: string; organismo: string;
 };
@@ -14,7 +14,7 @@ export type Parcel = {
 };
 /** Department, code of the locality or 0 for rural, longitude and latitude. */
 export type ParcelHit = [departamento: string, loc: string | 0, lon: number, lat: number, ...valores: (number | null)[]];
-export const parcelShard = (padron: number) => `${parcelsBase}/buscar/${padron % 1000}.json`;
+export const parcelShard = ({ edicion }: Pick<ParcelsManifest, "edicion">, padron: number) => `${parcelsBase}/${edicion}/buscar/${padron % 1000}.json`;
 /** The places that share a parcel number. A parcel cut in several pieces shows once. */
 export function parcelHits(shard: Record<string, ParcelHit[]>, padron: number) {
   const seen = new Set<string>();
@@ -23,8 +23,8 @@ export function parcelHits(shard: Record<string, ParcelHit[]>, padron: number) {
     return !seen.has(key) && seen.add(key);
   });
 }
-export async function findParcels(padron: number, signal?: AbortSignal): Promise<ParcelHit[]> {
-  const response = await fetch(parcelShard(padron), { signal });
+export async function findParcels(manifest: ParcelsManifest, padron: number, signal?: AbortSignal): Promise<ParcelHit[]> {
+  const response = await fetch(parcelShard(manifest, padron), { signal });
   if (!response.ok) throw new Error("No se pudo buscar el padrón.");
   return parcelHits(await response.json(), padron);
 }

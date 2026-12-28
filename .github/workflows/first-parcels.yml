@@ -1,0 +1,62 @@
+name: Primera carga de los padrones
+
+# Temporal: deja en el almacenamiento la primera edición de los padrones y comprueba que el sitio la puede leer.
+on:
+  push:
+    branches: [claude/national-map]
+    paths: ['.github/workflows/first-parcels.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  parcels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ATLAS_BUCKET: ${{ secrets.ATLAS_BUCKET }}
+      ATLAS_BUCKET_ENDPOINT: ${{ secrets.ATLAS_BUCKET_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: |
+          sudo apt-get install -y -q libarchive-tools
+          python -m pip install -q -r pipelines/requirements.txt
+      - name: Cortar y subir los padrones
+        working-directory: pipelines
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.ATLAS_BUCKET_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.ATLAS_BUCKET_SECRET }}
+        run: |
+          test -n "$ATLAS_BUCKET"
+          python -m atlas_data run cadastre cadastre-map --no-release
+          python -m atlas_data parcels
+      - run: npm ci
+      - name: Leerlos como el sitio
+        env:
+          ATLAS_BUCKET_KEY_ID: ${{ secrets.ATLAS_BUCKET_KEY_ID }}
+          ATLAS_BUCKET_SECRET: ${{ secrets.ATLAS_BUCKET_SECRET }}
+        run: |
+          cat > leer.mts <<'EOF'
+          import { readFileSync } from "node:fs";
+          import { readBucket } from "./src/lib/bucket.ts";
+          const { edicion } = JSON.parse(readFileSync("public/data/pais/padrones.json", "utf8"));
+          const tiles = await readBucket(`catastro/${edicion}/ro-urbano.pmtiles`, "bytes=0-126");
+          const bytes = new Uint8Array(await tiles!.arrayBuffer());
+          if (tiles!.status !== 206 || bytes.length !== 127 || new TextDecoder().decode(bytes.slice(0, 7)) !== "PMTiles") throw new Error(`Respuesta ${tiles!.status}`);
+          const shard = await (await readBucket(`catastro/${edicion}/buscar/234.json`))!.json();
+          console.log("Edición", edicion, "legible.", Object.keys(shard).length, "números en un archivo de búsqueda");
+          EOF
+          node --experimental-strip-types leer.mts
+      - uses: actions/upload-artifact@v4
+        with:
+          name: padrones
+          path: public/data/pais/padrones.json

@@ -74,6 +74,14 @@ def main():
     if args.padrones:
         run("ingest-padrones.py", "--refresh", "--replace-snapshot")
         run("ingest-valuations.py")
+        try:
+            # Cuts the parcels of the whole country and leaves them in the bucket that the site reads. It ends at once when nothing changed.
+            subprocess.run([sys.executable, "-m", "atlas_data", "parcels"], cwd=ROOT.parent / "pipelines", check=True)
+        except subprocess.CalledProcessError:
+            print("::warning title=Padrones del país::No se pudieron actualizar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("padrones=failure\n")
     run("build-action.py")
     run("build-heatmaps.py")
     run("build-security.py", *source_args)

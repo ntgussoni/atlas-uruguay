@@ -3,10 +3,11 @@
 One pair of archives per department keeps each visit light. The browser reads only the tiles on screen.
 """
 import gzip
+import hashlib
 import json
 import math
 import shutil
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import duckdb
@@ -19,8 +20,9 @@ from pyproj import Transformer
 
 from .fetch import SourceError
 from .geo import DEPARTMENTS
+from .names import spanish
 from .release import local
-from .store import ROOT, read_json
+from .store import ROOT, S3Store, read_json
 
 OUT = ROOT / "public/data/catastro"
 WORLD = 20037508.342789244
@@ -103,10 +105,29 @@ def tile(department, kind, shapes, register, out):
     return department, kind, len(rows), lost, matched, [round(float(v), 4) for v in (west, south, east, north)], search
 
 
+def edition(shapes, register):
+    """Name of the folder of the files. The same tables and the same code always give the same one."""
+    code = b"".join((Path(__file__).with_name(name)).read_bytes() for name in ("parcels.py", "names.py"))
+    return hashlib.sha256(json.dumps([shapes["tables"], register["tables"]], sort_keys=True).encode() + code).hexdigest()[:12]
+
+
+def upload(store, folder, name, workers=16):
+    """The manifest goes last, so a folder that has one is complete."""
+    files = sorted(p for p in Path(folder).rglob("*") if p.is_file())
+    with ThreadPoolExecutor(workers) as pool:
+        list(pool.map(lambda path: store.put(f"catastro/{name}/{path.relative_to(folder)}", path), files))
+    store.put(f"catastro/{name}/manifest.json", Path(folder).with_name("manifest.json"))
+
+
 def publish(store, out=OUT, workers=4, index=ROOT / "public/data/pais/padrones.json"):
     shapes, register = (read_json(store, f"state/{name}.json", {}) for name in ("cadastre-map", "cadastre"))
     if not shapes.get("tables") or not register.get("tables"):
         raise SourceError("The cadastre has no data yet. Run cadastre-map and cadastre first.")
+    name = edition(shapes, register)
+    if isinstance(store, S3Store) and store.exists(f"catastro/{name}/manifest.json"):
+        # Nothing changed since the last run, so the files that the site reads are already there.
+        store.get(f"catastro/{name}/manifest.json", index)
+        return json.loads(Path(index).read_text(encoding="utf-8"))
     paths = {"urbano": (local(store, shapes["tables"]["urban"]), local(store, register["tables"]["parcels"])),
              "rural": (local(store, shapes["tables"]["rural"]), local(store, register["tables"]["rural"]))}
     names = {}
@@ -114,11 +135,12 @@ def publish(store, out=OUT, workers=4, index=ROOT / "public/data/pais/padrones.j
         names.update(duckdb.connect().execute(f"SELECT place_id, name FROM '{local(store, table)}' WHERE place_type = 'cadastral_locality' AND name IS NOT NULL").fetchall())
     new = Path(out).with_name("catastro.new")
     shutil.rmtree(new, ignore_errors=True)
-    (new / "buscar").mkdir(parents=True)
+    files = new / name
+    (files / "buscar").mkdir(parents=True)
     departments, shards = {d: {} for d in DEPARTMENTS}, [{} for _ in range(SHARDS)]
     with ProcessPoolExecutor(workers) as pool:
         # The largest first, so no process ends alone with Montevideo.
-        jobs = [pool.submit(tile, d, kind, *paths[kind], new) for kind in ZOOMS for d in sorted(DEPARTMENTS, key=lambda d: d not in ("MO", "CA", "MA"))]
+        jobs = [pool.submit(tile, d, kind, *paths[kind], files) for kind in ZOOMS for d in sorted(DEPARTMENTS, key=lambda d: d not in ("MO", "CA", "MA"))]
         for job in jobs:
             department, kind, count, lost, matched, bounds, search = job.result()
             departments[department][kind] = {"padrones": count, "sinDibujo": lost, "conRegistro": matched, "limites": bounds, "archivo": f"{department.lower()}-{kind}.pmtiles"}
@@ -127,25 +149,26 @@ def publish(store, out=OUT, workers=4, index=ROOT / "public/data/pais/padrones.j
                     entry.pop()
                 shards[parcel % SHARDS].setdefault(parcel, []).append([department, *entry])
     for i, shard in enumerate(shards):
-        (new / "buscar" / f"{i}.json").write_text(json.dumps(shard, separators=(",", ":")), encoding="utf-8")
+        (files / "buscar" / f"{i}.json").write_text(json.dumps(shard, separators=(",", ":")), encoding="utf-8")
     localities = {}
-    for ident, name in sorted(names.items()):
+    for ident, title in sorted(names.items()):
         department, _, code = ident.partition("-")
-        localities.setdefault(department, {})[code] = name.title()
+        localities.setdefault(department, {})[code] = spanish(title.title())
     total = sum(entry[kind]["padrones"] for entry in departments.values() for kind in ZOOMS)
-    manifest = {"version": 1, "actualizado": register["changed_at"], "mapaActualizado": shapes["changed_at"], "periodo": register["tables"]["observations"].get("latest"),
+    manifest = {"version": 2, "edicion": name, "actualizado": register["changed_at"], "mapaActualizado": shapes["changed_at"], "periodo": register["tables"]["observations"].get("latest"),
                 "total": total, "zoom": ZOOMS, "valores": VALUES, "departamentos": departments, "localidades": localities,
                 "fuente": "https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-padrones-urbanos-y-rurales",
                 "mapa": "https://catalogodatos.gub.uy/dataset/direccion-nacional-de-catastro-shapes-del-parcelario-rural-y-urbano",
                 "licencia": "Licencia de DAG de Uruguay", "organismo": "Dirección Nacional de Catastro"}
     (new / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    old = Path(out) / "manifest.json"
+    old = Path(index)
     if old.exists() and total < (1 - MAX_DROP) * json.loads(old.read_text(encoding="utf-8"))["total"]:
         shutil.rmtree(new)
         raise SourceError(f"The parcels were not updated: only {total} arrived")
+    if isinstance(store, S3Store):
+        upload(store, files, name)
     shutil.rmtree(out, ignore_errors=True)
     new.rename(out)
-    # The parcel files are too many for the repository. This copy of their index feeds the catalog and the MCP.
-    if index:
-        shutil.copyfile(Path(out) / "manifest.json", index)
+    # The parcel files are too many for the repository. This copy of their index tells the site which edition to read.
+    shutil.copyfile(Path(out) / "manifest.json", index)
     return manifest

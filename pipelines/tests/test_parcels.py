@@ -32,6 +32,22 @@ class Parcels(unittest.TestCase):
             self.assertEqual(found[2], {"padron": 2, "loc": "AA", "reg": "CO"})
             self.assertEqual(search[0], (1, ["AA", -54.0, -34.0, 300, 0, 9000, 9000, None, 1]))
 
+    def test_an_upload_ends_with_the_manifest(self):
+        class Store:
+            keys = []
+
+            def put(self, key, path):
+                self.keys.append(key)
+
+        with tempfile.TemporaryDirectory() as folder:
+            files = Path(folder) / "abc"
+            (files / "buscar").mkdir(parents=True)
+            for path in (files / "ro-urbano.pmtiles", files / "buscar/0.json", Path(folder) / "manifest.json"):
+                path.write_text("{}")
+            parcels.upload(Store(), files, "abc")
+        self.assertEqual(sorted(Store.keys[:-1]), ["catastro/abc/buscar/0.json", "catastro/abc/ro-urbano.pmtiles"])
+        self.assertEqual(Store.keys[-1], "catastro/abc/manifest.json")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,8 +11,10 @@ import numpy
 import shapely
 from pyproj import Transformer
 
+from .buses import network
 from .fetch import SourceError
 from .geo import DEPARTMENTS
+from .names import spanish
 from .release import assign, local
 from .store import ROOT, read_json, work_dir
 from .walking import LONGEST, METRES_PER_MINUTE, Streets, middle, project
@@ -32,11 +34,13 @@ SPECK = 1e-5
 MAX_DROP = 0.35
 FAR = 0.2
 
-THEMES = {"seguridad": "Seguridad", "poblacion": "Población", "hogares": "Hogares y agua", "cercania": "Cerca de casa", "catastro": "Catastro", "lugares": "Lugares"}
+THEMES = {"seguridad": "Seguridad", "poblacion": "Población", "hogares": "Hogares y agua", "cercania": "Cerca de casa", "catastro": "Catastro",
+          "transporte": "Transporte y tránsito", "lugares": "Lugares"}
 PER = {1000: "cada 1.000 habitantes", 10000: "cada 10.000 habitantes", 100000: "cada 100.000 habitantes"}
 
 # id, theme, source, indicator in the release, label, unit, rate base, areas, what it measures
 CRIME = "Denuncias según la fecha del hecho. Incluyen tentativas. No son todos los delitos que ocurren."
+OSE = "Reclamos que recibió OSE. Los cuenta cuando los resuelve, así que a los últimos meses les pueden faltar algunos."
 SERIES = [
     ("hurtos", "seguridad", "crime-reports", "theft", "Hurtos", "denuncias", 1000, ("departamento", "seccional", "barrio"), CRIME),
     ("rapinas", "seguridad", "crime-reports", "robbery", "Rapiñas", "denuncias", 1000, ("departamento", "seccional", "barrio"), CRIME),
@@ -48,6 +52,11 @@ SERIES = [
      "Víctimas de homicidio. En departamentos con poca población, un solo caso mueve mucho la tasa. Algunos casos no indican el departamento y no se cuentan."),
     ("roturas-agua", "hogares", "water-main-breaks", "water-main-breaks", "Roturas de cañerías de agua", "roturas", 1000, ("departamento", "localidad"),
      "Roturas que registró OSE en la red de agua potable."),
+    ("falta-agua", "hogares", "water-requests", "no-water", "Reclamos por falta de agua", "reclamos", 1000, ("departamento",), OSE),
+    ("perdidas-agua", "hogares", "water-requests", "leaks", "Reclamos por pérdidas de agua", "reclamos", 1000, ("departamento",), OSE),
+    ("calidad-agua", "hogares", "water-requests", "water-quality-requests", "Reclamos por la calidad del agua", "reclamos", 1000, ("departamento",), OSE),
+    ("muertes-transito", "transporte", "road-deaths", "road-deaths", "Muertes en el tránsito", "personas", 100000, ("departamento", "seccional"),
+     "Personas que murieron en siniestros de tránsito. La Unasev no publicó archivos con años más nuevos."),
 ]
 SHARES = [
     ("menores-15", "poblacion", "age-0-14", "Menores de 15 años", "% de las personas"),
@@ -121,6 +130,12 @@ PLACES = [
     ("incendios", "Ambiente", "wildfires", ("wildfire",), "Incendios forestales", "Incendio forestal", "fire", "#b3471d", None, None, None),
     ("vertederos", "Ambiente", "landfills", ("active-landfill",), "Vertederos en uso", "Vertedero", "trash", "#6b5b45", None, None, None),
     ("patrimonio", "Espacios", "heritage", ("heritage-site",), "Patrimonio histórico", "Sitio patrimonial", "records", "#7b5a2e", None, None, None),
+    ("siniestros-fatales", "Rutas", "road-deaths", ("fatal-crash",), "Siniestros de tránsito fatales", "Siniestro fatal", "car", "#a3263c", None, pick("year"),
+     "Cada punto es un siniestro donde murió al menos una persona. La Unasev no publicó archivos con años más nuevos."),
+    ("paradas-interdepartamentales", "Ómnibus", "intercity-stops", ("intercity-stop",), "Paradas de ómnibus interdepartamentales", "Parada interdepartamental", "bus", "#5946a0", None, None,
+     "Cada punto marca la localidad o el empalme, no siempre el lugar exacto de la parada."),
+    ("paradas-suburbanas", "Ómnibus", "suburban-buses", ("bus-stop",), "Paradas de ómnibus suburbanos", "Parada suburbana", "bus", "#7a6bc4", None, None,
+     "Paradas del área metropolitana: Canelones, San José, Florida y Montevideo."),
     ("radares", "Rutas", "road-infrastructure", ("speed-camera",), "Radares de velocidad", "Radar", "car", "#5b6470", None, None, "Solo rutas nacionales."),
     ("peajes", "Rutas", "road-infrastructure", ("toll",), "Peajes", "Peaje", "road", "#3d4a5c", None, None, None),
 ]
@@ -129,11 +144,16 @@ PLACES = [
 WALKS = {"escuelas": "la escuela pública más cercana", "liceos": "el liceo público más cercano", "utu": "la sede de UTU más cercana", "caif": "el centro CAIF más cercano",
          "salud-asse": "el centro de salud de ASSE más cercano", "espacios-publicos": "el parque, plaza o playa más cercano", "comisarias": "la comisaría más cercana",
          "supermercados": "el supermercado más cercano", "farmacias": "la farmacia de cadena más cercana", "reciclaje": "el punto de reciclaje más cercano"}
+# Public services with a complete list for the whole country. Shops and pharmacies only list some chains.
+BASIC = ("escuelas", "liceos", "caif", "salud-asse", "espacios-publicos", "comisarias")
+CLOSE, FAR_WALK = 15, 30
+# A change between censuses says little about a place with fewer residents than this.
+MIN_BEFORE = 100
 # Fewer parcels than this do not describe an area.
 MIN_PARCELS = 10
 
 # Places that do not serve residents, so a rate by population would say nothing.
-NO_RATE = {"areas-protegidas", "universidades-privadas", "universidades", "obras-publicas", "asentamientos", "inundaciones", "incendios", "vertederos", "patrimonio", "radares", "peajes"}
+NO_RATE = {"siniestros-fatales", "paradas-interdepartamentales", "paradas-suburbanas", "areas-protegidas", "universidades-privadas", "universidades", "obras-publicas", "asentamientos", "inundaciones", "incendios", "vertederos", "patrimonio", "radares", "peajes"}
 
 
 def rounded(value, digits=2):
@@ -165,7 +185,9 @@ def read_areas(db):
                 area["name"] = f"Seccional {int(area['id'].split('-')[1])} de {department}"
             elif name == "zona":
                 place, _, code = names[area["id"]].partition(" · ")
-                area["name"] = f"{place}, zona {code}" if code else place
+                area["name"] = f"{spanish(place)}, zona {code}" if code else spanish(place)
+            elif name == "localidad":
+                area["name"] = spanish(names[area["id"]])
             else:
                 area["name"] = names[area["id"]]
     return result
@@ -218,6 +240,31 @@ def population(db, areas):
     return {**direct, "seccional": result}, {"repartida": rounded(100 * split / everyone, 1), "sinSeccional": rounded(lost)}
 
 
+# Series that their publisher stopped updating. Their last year is the newest there is, not the last twelve months.
+ENDED = {"road-deaths"}
+
+
+def crashes(db, periods):
+    """Road deaths by precinct and year. Only the crashes have a place, so some deaths stay without one."""
+    values = {p["id"]: {} for p in periods}
+    for precinct, year, deaths in db.execute("""SELECT police_precinct, properties->>'year', sum((properties->>'deaths')::INT) FROM features
+            WHERE source = 'road-deaths' AND kind = 'fatal-crash' AND police_precinct IS NOT NULL GROUP BY ALL""").fetchall():
+        if year in values:
+            values[year][precinct] = int(deaths)
+    return values
+
+
+def growth(db, people):
+    """Change of population between the last two censuses, in percent."""
+    before = {"departamento": {}, "localidad": {}}
+    last = db.execute("SELECT max(period) FROM observations WHERE source = 'census-history'").fetchone()[0]
+    for kind, place, value in db.execute("""SELECT place_type, CASE WHEN place_type = 'census_locality' THEN place_id ELSE left(place_id, 2) END, sum(value) FROM observations
+            WHERE source = 'census-history' AND indicator = 'past-population' AND period = ? GROUP BY ALL""", [last]).fetchall():
+        before["localidad" if kind == "census_locality" else "departamento"][place] = value
+    return last, {name: {place: round(100 * (people[name].get(place, 0) - value) / value, 1) for place, value in found.items() if value >= MIN_BEFORE and people[name].get(place)}
+                  for name, found in before.items()}
+
+
 def yearly(db, source, indicator, kind):
     """Totals by year, plus the last twelve months for monthly series. Returns the periods and the values by area."""
     rows = db.execute("SELECT place_id, period, value FROM observations WHERE source = ? AND indicator = ? AND place_type = ?", [source, indicator, kind]).fetchall()
@@ -226,11 +273,16 @@ def yearly(db, source, indicator, kind):
     monthly = len(rows[0][1]) == 7
     # The end of the series is the end of the source, not of the last place with a report.
     last, first = db.execute("SELECT max(period), min(period) FROM observations WHERE source = ?", [source]).fetchone()
+    ended = source in ENDED
+    if ended:
+        # A few cases carry a date after the last file, so the end is the last year with all of its months.
+        last = db.execute("SELECT max(year) || '-12' FROM (SELECT left(period, 4) AS year FROM observations WHERE source = ? AND length(period) = 7 GROUP BY 1 HAVING count(DISTINCT period) = 12)", [source]).fetchone()[0]
     periods, year = {}, int(last[:4])
     if monthly:
         month = int(last[5:])
         start = f"{year - (month < 12):04}-{month % 12 + 1:02}"
-        periods["12m"] = (start, last)
+        if not ended:
+            periods["12m"] = (start, last)
         if month < 12:
             year -= 1
     for y in range(year, int(first[:4]) - (first[5:] in ("", "01")), -1):
@@ -290,8 +342,8 @@ def locate(areas):
     return {a["id"]: {"departamento": a["department"], **{name: values[i] for name, values in found.items()}} for i, a in enumerate(areas["zona"])}
 
 
-def walks(db, areas, people, inner, reachable, order):
-    """Minutes on foot to the nearest place of each kind. Every address of a census segment counts the same."""
+def walks(db, areas, people, inner, reachable, order, away):
+    """Minutes on foot to the nearest place of each kind. `away` gets the people who live far from each one. Every address of a census segment counts the same."""
     streets = Streets(shapely.from_wkb([bytes(r[0]) for r in db.execute("SELECT geometry FROM streets_streets WHERE geometry IS NOT NULL").fetchall()]))
     zones = areas["zona"]
     lon, lat = (numpy.array(c, float) for c in zip(*db.execute("SELECT DISTINCT lon, lat FROM addresses_addresses ORDER BY lon, lat").fetchall()))
@@ -313,17 +365,27 @@ def walks(db, areas, people, inner, reachable, order):
         ranks = numpy.argsort(labels, kind="stable")
         starts = numpy.flatnonzero(numpy.r_[True, labels[ranks][1:] != labels[ranks][:-1]])
         sorted_groups[name] = [(labels[part[0]], part) for part in numpy.split(ranks, starts[1:])]
+    near, far = numpy.zeros(len(zone)), {}
     for ident, (label, date, shapes) in reachable.items():
         shapes = shapely.from_geojson([json.dumps(g) for g in shapes])
         # People enter a park from its edge, so every corner counts as an entrance.
         entrances = shapely.get_coordinates(shapes)
         minutes = streets.minutes(homes, project(entrances[:, 0], entrances[:, 1]))
+        near += (minutes <= CLOSE) if ident in BASIC else 0
+        far[ident] = {name: {key: round(float(share[part][minutes[part] > FAR_WALK].sum())) for key, part in sorted_groups[name] if key} for name in ("departamento", "barrio", "localidad")}
         values = {name: {"actual": [None if v is None else round(v, 1) for v in (found.get(i) for i in order[name])]}
                   for name, parts in sorted_groups.items() for found in [{key: middle(minutes[part], share[part]) for key, part in parts if key}]}
         yield (f"a-pie-{ident}", "cercania", next(p[2] for p in PLACES if p[0] == ident), label, "minutos a pie", None,
                [{"id": "actual", "desde": date, "hasta": date}], values,
                f"Cuánto se camina por la calle hasta {WALKS[ident]}. La mitad de los habitantes de cada lugar vive más cerca que este tiempo y la otra mitad, más lejos. "
                f"Suponemos {METRES_PER_MINUTE} metros por minuto. {LONGEST} minutos quiere decir dos horas o más. No sabemos el estado de las veredas ni si hay rutas o cañadas difíciles de cruzar.")
+    means = {name: {"actual": [None if v is None else round(v, 1) for v in (found.get(i) for i in order[name])]} for name, parts in sorted_groups.items()
+             for found in [{key: float((near[part] * share[part]).sum() / share[part].sum()) for key, part in parts if key and share[part].sum() > 0}]}
+    yield (f"servicios-{CLOSE}", "cercania", next(p[2] for p in PLACES if p[0] == BASIC[0]), f"Servicios públicos a {CLOSE} minutos", f"de {len(BASIC)} servicios", None,
+           [{"id": "actual", "desde": date, "hasta": date}], means,
+           f"Cuántos de estos {len(BASIC)} servicios tiene cada persona a {CLOSE} minutos a pie o menos, en promedio: escuela pública, liceo público, centro CAIF, centro de salud de ASSE, "
+           "espacio público y comisaría.")
+    away.update(far)
 
 
 def land(db, areas, tables, order):
@@ -356,7 +418,7 @@ def land(db, areas, tables, order):
 
 
 def cards(db):
-    """What only some places have: crimes by hour of the day and direct buses, both by department."""
+    """What only some places have: crimes by hour of the day, by department."""
     last = db.execute("SELECT max(period) FROM observations WHERE source = 'crime-reports'").fetchone()[0]
     year = int(last[:4]) - (last[5:] < "12")
     hours = {}
@@ -367,20 +429,27 @@ def cards(db):
                 AND sum(reports) FILTER (WHERE hour IS NOT NULL) OVER (PARTITION BY department, offense) >= 0.9 * sum(reports) OVER (PARTITION BY department, offense)""", [year]).fetchall():
         name = {"theft": "hurtos", "robbery": "rapinas", "injuries": "lesiones"}[offense]
         hours.setdefault(department, {}).setdefault(name, [0] * 24)[hour] = int(count)
-    services = {}
-    for department, service, days in db.execute("""SELECT f.department, c.service, max(c.days_a_week) FROM intercity_stops_calls c JOIN features f ON f.source = 'intercity-stops' AND f.id = c.stop
-            WHERE f.department IS NOT NULL GROUP BY ALL""").fetchall():
-        entry = services.setdefault(service, [set(), 0])
-        entry[0].add(department)
-        entry[1] = max(entry[1], days or 0)
-    links = {}
-    for departments, days in services.values():
-        for a in departments:
-            for b in departments - {a}:
-                links.setdefault(a, {})[b] = links.get(a, {}).get(b, 0) + days
-    date = db.execute("SELECT left(checked_at, 10) FROM sources WHERE id = 'intercity-stops'").fetchone()[0]
-    return {"horas": {"anio": year, "valores": hours},
-            "omnibus": {"consultado": date, "servicios": {a: sorted(found.items(), key=lambda item: (-item[1], item[0])) for a, found in sorted(links.items())}}}
+    return {"horas": {"anio": year, "valores": hours}}
+
+
+def weekly(buses, order):
+    """Intercity buses that stop in each department and town in a week. A bus counts once per place."""
+    found = {"departamento": {}, "localidad": {}}
+    for _, days, calls in buses["viajes"]:
+        count = len(set(days.split(",")) - {"Fe"})
+        for name, places in found.items():
+            for place in {buses["paradas"][stop].get(name) for stop, _ in calls} - {None}:
+                places[place] = places.get(place, 0) + count
+    return {name: {"actual": [places.get(ident, 0) for ident in order[name]]} for name, places in found.items()}
+
+
+def repairs(db):
+    """Towns by water main breaks in the last twelve months, with how many of those months had at least one."""
+    periods, values = yearly(db, "water-main-breaks", "water-main-breaks", AREAS["localidad"])
+    period = periods[0]
+    months = dict(db.execute("""SELECT place_id, count(DISTINCT period) FROM observations WHERE source = 'water-main-breaks' AND place_type = ? AND value > 0
+        AND period BETWEEN ? AND ? GROUP BY 1""", [AREAS["localidad"], period["desde"], period["hasta"]]).fetchall())
+    return {"desde": period["desde"], "hasta": period["hasta"], "localidades": {place: [int(count), months.get(place, 0)] for place, count in sorted(values[period["id"]].items()) if count}}
 
 
 def build(database, release, out=OUT, tables=None):
@@ -398,7 +467,10 @@ def build(database, release, out=OUT, tables=None):
     for ident, theme, source, indicator, label, unit, per, kinds, note in SERIES:
         found = {}
         for name in kinds:
-            periods, values = yearly(db, source, indicator, AREAS[name])
+            if source == "road-deaths" and name == "seccional":
+                values = crashes(db, periods)
+            else:
+                periods, values = yearly(db, source, indicator, AREAS[name])
             # In a table of reports, a missing row means zero reports.
             # The water network does not reach every locality, so there a missing row is not a zero.
             empty = None if name == "localidad" else 0
@@ -410,6 +482,10 @@ def build(database, release, out=OUT, tables=None):
         "Personas censadas en 2023.")
     add("densidad", "poblacion", "census-areas", "Densidad", "personas por km²", None, census,
         {n: {"2023": [rounded(people[n].get(a["id"], 0) / a["km2"], 1) for a in rows]} for n, rows in areas.items()}, "Personas censadas en 2023 por kilómetro cuadrado.")
+    before, change = growth(db, people)
+    add("cambio-poblacion", "poblacion", "census-history", "Cambio de población", "% entre los dos últimos censos", None, [{"id": "2023", "desde": before, "hasta": "2023"}],
+        {name: {"2023": listed(name, values)} for name, values in change.items()},
+        f"Cuánto creció o bajó la población entre el censo de {before} y el de 2023. No incluye las localidades que tenían menos de {MIN_BEFORE} personas ni las que cambiaron de nombre o de límites.")
     for ident, theme, indicator, label, unit in SHARES:
         found = {}
         for name in ("departamento", "localidad"):
@@ -443,14 +519,21 @@ def build(database, release, out=OUT, tables=None):
             {name: {"actual": listed(name, counts[name], 0)} for name in counts}, note)
         if ident in WALKS:
             reachable[ident] = (label, date, [f["geometry"] for f in layer["features"]])
-    inner = locate(areas)
+    inner, away = locate(areas), {}
     if db.execute("SELECT count(*) FROM information_schema.tables WHERE table_name IN ('streets_streets', 'addresses_addresses')").fetchone()[0] == 2:
-        for item in walks(db, areas, people, inner, reachable, order):
+        for item in walks(db, areas, people, inner, reachable, order, away):
             add(*item)
         used.update(("streets", "addresses"))
     if tables:
         for item in land(db, areas, tables, order):
             add(*item)
+    buses = network(db, areas["localidad"])
+    trips = buses["interdepartamental"]
+    used.update(("intercity-buses", "suburban-buses"))
+    checked = db.execute("SELECT left(checked_at, 10) FROM sources WHERE id = 'intercity-buses'").fetchone()[0]
+    valid = " al ".join("/".join(reversed(trips[key].split("-"))) for key in ("desde", "hasta"))
+    add("omnibus-semana", "transporte", "intercity-buses", "Ómnibus interdepartamentales", "por semana", None, [{"id": "actual", "desde": checked, "hasta": checked}],
+        weekly(trips, order), f"Ómnibus de larga distancia que paran en cada lugar en una semana, según los horarios del Ministerio de Transporte del {valid}. No incluye los suburbanos ni las líneas locales.")
     unplaced = db.execute("""SELECT 1 - sum(value) FILTER (place_type = 'police_precinct') / sum(value) FILTER (place_type = 'department') FROM observations
         WHERE source = 'crime-reports' AND indicator IN ('theft', 'robbery', 'injuries', 'cattle-theft')""").fetchone()[0]
     columns = ("id", "titulo", "organismo", "url", "licencia", "limites", "revisado", "actualizado")
@@ -470,6 +553,9 @@ def build(database, release, out=OUT, tables=None):
                    **{name: place for name, place in inner[a["id"]].items() if place}} for a in areas["zona"]],
         "valores": {item["id"]: item["valores"].pop("zona") for item in indicators if "zona" in item["valores"]}}
     files["fichas.json"] = cards(db)
+    files["omnibus.json"] = buses
+    files["accion.json"] = {"minutos": FAR_WALK, "lejos": [{"id": ident, "etiqueta": next(p[4] for p in PLACES if p[0] == ident), "personas": values} for ident, values in away.items()],
+                            "roturas": repairs(db)}
     for name, file in (("departamento", "departamentos"), ("seccional", "seccionales"), ("barrio", "barrios"), ("localidad", "localidades")):
         files[f"{file}.geojson"] = outlines(areas[name], *SIMPLIFY[name])
     for department in DEPARTMENTS:
