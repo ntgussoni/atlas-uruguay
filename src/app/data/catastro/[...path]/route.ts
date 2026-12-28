@@ -12,7 +12,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const path = (await params).path.join("/");
   // Without a bucket there is no index, and the map leaves the parcels out.
   if (path === "manifest.json") return hasBucket()
-    ? Response.json(await readPublicData<ParcelsManifest>("/data/pais/padrones.json"), { headers: { "Cache-Control": "public, max-age=300, s-maxage=3600" } })
+    ? Response.json(await readPublicData<ParcelsManifest>("/data/pais/padrones.json"), { headers: { "Cache-Control": "public, max-age=300, s-maxage=300" } })
     : missing();
   if (!file.test(path)) return missing();
   const range = request.headers.get("range");

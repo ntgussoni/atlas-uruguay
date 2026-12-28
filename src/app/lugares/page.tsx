@@ -15,6 +15,9 @@ export const metadata: Metadata = pageMetadata({
   image: pageCard("lugares"),
 });
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export default async function PlacesPage() {
   const data = await readPublicData<National>(nationalPath);
   const departments = data.areas.departamento.toSorted((a, b) => b.poblacion - a.poblacion).map((area) => ({

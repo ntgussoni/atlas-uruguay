@@ -8,14 +8,17 @@
   },
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
+    "prebuild": "node scripts/duckdb-extension.mjs",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "monitor": "python3 scripts/monitor.py",
+    "data:pull": "node scripts/pull-data.mjs",
     "data:refresh": "python3 scripts/refresh.py"
   },
   "dependencies": {
+    "@duckdb/node-api": "^2.0.1-r.2",
     "@fontsource-variable/public-sans": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",
     "@modelcontextprotocol/sdk": "^1.32.2",

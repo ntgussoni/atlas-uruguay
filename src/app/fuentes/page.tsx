@@ -14,6 +14,9 @@ export const metadata: Metadata = pageMetadata({
   image: pageCard("fuentes"),
 });
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export default async function SourcesPage() {
   const catalog = await loadCatalog();
   const structuredData = {

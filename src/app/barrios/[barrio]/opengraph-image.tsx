@@ -10,6 +10,9 @@ export const alt = "Ficha de barrio de Montevideo en Atlas Uruguay";
 export const size = ogSize;
 export const contentType = "image/png";
 
+/** A new edition of the data shows up within the hour, without a deployment. */
+export const revalidate = 3600;
+
 export async function generateStaticParams() {
   const data = await loadProfiles();
   return data.areas.map((area) => ({ barrio: area.slug }));

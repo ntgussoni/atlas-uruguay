@@ -53,7 +53,7 @@ import LayerCatalog from "./layer-catalog";
 import LayerPanel from "./layer-panel";
 import MapSearch from "./map-search";
 import { localizeDataset, localizeContext } from "@/lib/spanish";
-import { censusSources } from "@/lib/population";
+import type { Census } from "@/lib/population";
 import type { HistoryPoint } from "@/lib/history";
 import { busStopsOverlayId, hasBusLine, isBusStop, livePositionStatus, normalizeBusLine, transitApiDocs } from "@/lib/transit";
 import { useLiveBuses } from "@/lib/use-transit";
@@ -101,6 +101,7 @@ export default function Atlas() {
     "sources" | "method" | "import" | "catalog" | "history" | null
   >(null);
   const [sidebar, setSidebar] = useState(false);
+  const [census, setCensus] = useState<Census | null>(null);
   const [toast, setToast] = useState("");
   const [loadError, setLoadError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -138,13 +139,14 @@ export default function Atlas() {
   useEffect(() => {
     const controller = new AbortController();
     Promise.all(
-      ["/data/atlas.json", "/data/neighborhoods.geojson"].map(async (url) => {
+      ["/data/atlas.json", "/data/neighborhoods.geojson", "/data/population.json"].map(async (url) => {
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error("No se pudieron cargar los datos.");
         return response.json();
       }),
     )
-      .then(([rawData, rawGeometry]) => {
+      .then(([rawData, rawGeometry, rawCensus]) => {
+        setCensus(rawCensus as Census);
         const data = localizeDataset(rawData as Dataset);
         const geometry = rawGeometry as Neighborhoods;
         const params = new URLSearchParams(window.location.search);
@@ -1067,10 +1069,11 @@ export default function Atlas() {
           }}
         />
       )}
-      {dialog === "history" && dataset && geo && (
+      {dialog === "history" && dataset && geo && census && (
         <ReportHistory
           dataset={dataset}
           geo={geo}
+          census={census}
           activeLayers={activeLayers}
           initialArea={selected}
           initialYear={year}
@@ -1226,7 +1229,7 @@ export default function Atlas() {
               habitantes.
             </p>
             <div className="census-links">
-              {censusSources.map((source) => (
+              {census?.sources.map((source) => (
                 <a
                   key={source.year}
                   href={source.url}
