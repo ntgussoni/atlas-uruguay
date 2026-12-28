@@ -42,7 +42,7 @@ export default function PlaceCard(props: CardProps) {
   const people = area ?? { poblacion: data.areas.departamento.reduce((sum, item) => sum + item.poblacion, 0), km2: data.areas.departamento.reduce((sum, item) => sum + item.km2, 0) };
   return <section className={styles.card} data-tour="lugar" data-open={open || heatSelected || shown} aria-label="Lugar elegido">
     <button className={styles.grip} aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
+      <span><b>{title}</b>{main && main.valor !== null && <small>{topic.etiqueta}{place.padron && main.area ? ` en ${main.division === "zona" ? "su zona" : main.area.nombre}` : ""}: {signed(main)} {unit(main)}</small>}</span><ChevronDown size={18} />
     </button>
     <div className={styles.cardBody}>
       <header>
