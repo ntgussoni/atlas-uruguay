@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn, PlugZap } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn, PlugZap, CircleHelp } from "lucide-react";
 import type { MapLibreEvent, MapMouseEvent, StyleSpecification } from "maplibre-gl";
 import AtlasBrand from "@/components/atlas-brand";
 import Facts from "@/components/facts";
@@ -36,6 +37,8 @@ type Bounds = [number, number, number, number];
 const country: Bounds = [-58.5, -35.05, -53.05, -30.05];
 /** The groups of topics, with the short name of their button. */
 const groups: Record<string, string> = { Seguridad: "Seguridad", "Cerca de casa": "Cerca", Catastro: "Catastro", Población: "Población", "Hogares y agua": "Hogares", Ciudad: "Ciudad", "Transporte y tránsito": "Transporte" };
+const Tour = dynamic(() => import("./tour"), { ssr: false });
+const tourSeen = "atlas-recorrido";
 /** From this zoom on, a parcel is large enough to tell it from its neighbors. */
 const parcelZoom = 14;
 const narrow = () => window.innerWidth <= 820;
@@ -98,13 +101,14 @@ function Records({ view, name, choose }: { view: NationalView; name: string; cho
   </section>;
 }
 
-export default function Explorer({ initial }: { initial: Record<string, string> }) {
+/** `first` is true on the plain map, without a saved view in the address. */
+export default function Explorer({ initial, first = false }: { initial: Record<string, string>; first?: boolean }) {
   const national = useFile<National>(nationalPath);
   const departments = useFile<NationalShapes>(shapesPath("departamento"));
   const failed = national.failed || departments.failed;
   if (failed) return <main className={styles.loading} role="alert">No se pudieron cargar los datos. <button onClick={() => location.reload()}>Reintentar</button></main>;
   if (!national.data || !departments.data) return <main className={styles.loading} role="status"><span className="loader" /> Cargando el mapa del país…</main>;
-  return <Workspace initial={initial} national={national.data} departments={departments.data} />;
+  return <Workspace initial={initial} first={first} national={national.data} departments={departments.data} />;
 }
 
 /** Drops from a link whatever the published data does not have. */
@@ -118,13 +122,14 @@ function start(initial: Record<string, string>, data: National): Place {
     lugares: place.lugares.filter((id) => data.lugares.some((layer) => layer.id === id)) };
 }
 
-function Workspace({ initial, national, departments }: { initial: Record<string, string>; national: National; departments: NationalShapes }) {
+function Workspace({ initial, first, national, departments }: { initial: Record<string, string>; first: boolean; national: National; departments: NationalShapes }) {
   const [place, setPlace] = useState(() => start(initial, national));
   const [heatStart, setHeatStart] = useState({ key: 0, filtros: place.filtros });
   const [zoom, setZoom] = useState(0);
   const [list, setList] = useState(false);
   const [group, setGroup] = useState<string | null>(null);
   const [filters, setFilters] = useState(false);
+  const [tour, setTour] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [links, setLinks] = useState<MapLinks>(null);
   const [hover, setHover] = useState<Hover>(null);
@@ -309,9 +314,18 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
     const desde = at(links.desde);
     return desde ? links.hacia.flatMap((ref) => { const hasta = at(ref); return hasta ? [{ id: ref.id, desde, hasta, activo: links.activo }] : []; }) : [];
   }, [links, place.ver, national]);
+  const ready = zoom > 0;
+  // Once per browser, and never over a view that someone shared.
+  useEffect(() => {
+    if (!first || !ready) return;
+    try {
+      if (localStorage.getItem(tourSeen)) return;
+      localStorage.setItem(tourSeen, "1");
+    } catch { return; }
+    setTour(true);
+  }, [first, ready]);
   /** Shows both ends of the connections, and goes back to the place when that view closes. */
   const joined = useRef(false);
-  const ready = zoom > 0;
   useEffect(() => {
     if (!ready) return;
     if (!mapLinks.length) {
@@ -346,16 +360,18 @@ function Workspace({ initial, national, departments }: { initial: Record<string,
       </nav>
     </header>
     <main className={styles.workspace}>
-      <nav className={styles.rail} aria-label="Qué mirar">{topicGroups.filter((name) => name in groups).map((name) => {
+      <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.filter((name) => name in groups).map((name) => {
         const Icon = groupIcons[name];
         return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
       })}
-        <button className={styles.connect} aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
+        <button className={styles.help} onClick={() => { setGroup(null); setList(false); setTour(true); }}><CircleHelp size={21} aria-hidden="true" /><span>Ayuda</span></button>
+        <button className={styles.connect} data-tour="conectar" aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
       </nav>
-      {connecting && <Modal title="Conectar tu asistente de IA" onClose={() => setConnecting(false)}><McpGuide /></Modal>}
+      {connecting && <Modal wide title="Conectar tu asistente de IA" lead="Preguntale por los datos del Atlas. Es gratis, sin cuenta y de solo lectura." onClose={() => setConnecting(false)}><McpGuide /></Modal>}
+      {tour && <Tour onEnd={() => setTour(false)} />}
       <div className={styles.stage}>
         {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
-        <section className={styles.box} data-filters={filters} aria-label="Colores y filtros">
+        <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
           <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
             {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
             <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button></header>

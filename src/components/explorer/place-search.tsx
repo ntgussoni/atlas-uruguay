@@ -46,7 +46,7 @@ export default function PlaceSearch({ data, manifest, lugar, onDepartment, onAre
     for (const item of matches(data.areas.localidad.filter((item) => item.departamento !== "MO")).slice(0, 10)) results.push({ key: item.id, nombre: item.nombre, detalle: `Localidad de ${names[item.departamento]}`, elegir: done(() => onArea({ division: "localidad", id: item.id })) });
   }
   const searching = !!padron && parcels?.padron !== Number(padron);
-  return <div className={styles.search} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+  return <div className={styles.search} data-tour="buscar" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
     <Search size={17} aria-hidden="true" />
     <input aria-label="Buscar un lugar o un padrón" placeholder="Buscar departamento, localidad, barrio o padrón" value={query} role="combobox" aria-expanded={open && !!search} aria-controls="lugares-encontrados"
       onFocus={() => setOpen(true)} onChange={(event) => { setQuery(event.target.value); setOpen(true); }}

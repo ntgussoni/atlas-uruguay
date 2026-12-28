@@ -7,5 +7,5 @@ export default async function Page({ searchParams }: { searchParams: SearchParam
   const params = await single(searchParams);
   // Saved links to bus stops and combined layers keep their own map.
   if (isCityLink(params)) redirect(`/montevideo?${new URLSearchParams(params)}`);
-  return <Explorer initial={fromEarlier("inicio", params)} />;
+  return <Explorer first={!Object.keys(params).some((key) => !/^(utm_\w+|fbclid|gclid|ref)$/.test(key))} initial={fromEarlier("inicio", params)} />;
 }

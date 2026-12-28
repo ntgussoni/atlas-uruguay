@@ -846,6 +846,24 @@ select {
   letter-spacing: -0.7px;
   font-weight: 650;
 }
+.modal-header p {
+  margin-top: 5px;
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.modal-wide {
+  width: min(840px, calc(100vw - 32px));
+}
+/* The height stays the same while the content changes. */
+.modal-wide[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(570px, calc(100dvh - 60px));
+}
+.modal-wide .modal-body {
+  flex: 1;
+}
 .icon-button {
   width: 32px;
   height: 32px;
