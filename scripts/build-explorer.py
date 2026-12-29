@@ -88,9 +88,9 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=No
         "https://apps.apple.com/uy/app/ute-mueve/id1463591379", None,
         "Qué cargadores de autos eléctricos de todo el país están libres, ocupados, no disponibles o con falla, según UTE. "
         "Atlas lo consulta como máximo una vez por minuto en el servicio que usa la app UTE Mueve. "
-        "No es un conjunto de datos abiertos ni una API documentada: UTE puede cambiarla. El estado es de toda la estación. "
-        "Los conectores y la potencia se actualizan una vez por día y la dirección sale del mapa de la Ruta Eléctrica.",
-        mcp="extraer_dataset · fuente ute-live · filtros por estado, conector, red y potencia_minima, con paginación")
+        "No es un conjunto de datos abiertos ni una API documentada: UTE puede cambiarla. Incluye el estado de cada tipo de conector. "
+        "Los conectores, la potencia y el cable se actualizan una vez por día y la dirección sale del mapa de la Ruta Eléctrica.",
+        mcp="extraer_dataset · fuente ute-live · filtros por estado, conector, red, potencia_minima y cable, con paginación")
     sources[-1]["reuseTerms"] = ("Estado informado por UTE. No tiene una licencia de reutilización publicada: "
                                  "consultá las condiciones de UTE antes de reutilizarlo.")
     add("stm-gtfs", "Horarios y recorridos del STM (GTFS)", "Transporte", "Intendencia de Montevideo", transit_docs, None,

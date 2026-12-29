@@ -11,6 +11,6 @@ import type { Traits } from "./chargers-api";
  * One answer per period. The period is part of the key: an old answer can never pass for a new one,
  * which a plain expiry would allow for the first visitor after a quiet night.
  */
-export const sharedStates = (period: number, ask: () => Promise<LiveChargers>) => unstable_cache(ask, ["charger-states-1", String(period)], { revalidate: 60 * 60 })();
+export const sharedStates = (period: number, ask: () => Promise<LiveChargers>) => unstable_cache(ask, ["charger-states-2", String(period)], { revalidate: 60 * 60 })();
 
-export const dailyTraits = (ask: () => Promise<Traits>) => unstable_cache(ask, ["charger-traits-1"], { revalidate: 24 * 60 * 60 })();
+export const dailyTraits = (ask: () => Promise<Traits>) => unstable_cache(ask, ["charger-traits-2"], { revalidate: 24 * 60 * 60 })();

@@ -195,15 +195,16 @@ describe("public STM data through an MCP client", () => {
 });
 
 describe("live chargers through an MCP client", () => {
-  const charger = { id: "ute-7", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: "Centro, Montevideo", conectores: ["CCS2"], potenciaDesde: 50 };
+  const charger = { id: "ute-7", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: "Centro, Montevideo", conectores: ["CCS2"], porConector: { CCS2: "libre" }, potencia: 60, cable: "incluido" };
   const call = (args: object) => client.callTool({ name: "extraer_dataset", arguments: { fuente: "ute-live", ...args } });
 
   it("returns the state of the page with its time and filters", async () => {
     ute.loadLiveChargers.mockResolvedValue({ actualizado: "2026-12-29T12:00:00Z", descartados: 1,
-      cargadores: [charger, { ...charger, id: "ute-8", estado: "ocupado" }, { ...charger, id: "ute-9", red: "TAXI", conectores: ["Tipo 2"], potenciaDesde: 22 }] });
+      cargadores: [charger, { ...charger, id: "ute-8", estado: "ocupado" }, { ...charger, id: "ute-9", red: "TAXI", conectores: ["Tipo 2"], porConector: { "Tipo 2": "libre" }, potencia: 22, cable: "propio" }] });
     expect((await call({ limite: 1 })).structuredContent).toMatchObject({ actualizado: "2026-12-29T12:00:00Z", descartadosPorFormato: 1, total: 3, siguiente: 1, filas: [charger], fuente: { id: "ute-live", publisher: "UTE" } });
     expect((await call({ estado: "libre", conector: "CCS2", red: "PUBLIC" })).structuredContent).toMatchObject({ total: 1, filas: [charger] });
     expect((await call({ potencia_minima: 50 })).structuredContent).toMatchObject({ total: 2 });
+    expect((await call({ cable: "propio" })).structuredContent).toMatchObject({ total: 1, filas: [{ id: "ute-9" }] });
     expect((await call({ fuente: "ev-chargers", estado: "libre" })).isError).toBe(true);
   });
 

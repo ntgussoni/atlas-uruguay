@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { normalizeName } from "./data";
-import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, periodOf, powerSteps, type Charger, type ChargerNetwork, type ConnectorType, type LiveChargers } from "./chargers";
+import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, periodOf, powerSteps, type Cable, type Charger, type ChargerNetwork, type ConnectorState, type ConnectorType, type LiveChargers } from "./chargers";
 import { dailyTraits, sharedStates } from "./charger-cache";
 import { loadSites } from "./charger-sites";
 
@@ -20,18 +20,20 @@ let retryAt = 0;
 const headers = { "content-type": "application/json; charset=utf-8", accept: "application/json", uniquekeyuser: installation };
 
 /** Every option of a filter goes in the request. An empty filter returns no stations. */
-type Question = { conector?: ConnectorType; potencia?: number };
-export function stationFilter({ conector, potencia = 0 }: Question = {}) {
+const connectorStatuses = ["Disponible", "Cargando", "Sin Comunicación", "No Disponible"] as const;
+const cables = ["Con cable", "Sin cable"] as const;
+type Question = { conector?: ConnectorType; potencia?: number; situacion?: typeof connectorStatuses[number]; cable?: typeof cables[number] };
+export function stationFilter({ conector, potencia = 0, situacion, cable }: Question = {}) {
   const options = (values: readonly (string | [string, string])[], on: (text: string) => boolean = () => true) => values.map((value, index) => {
     const [internalCode, text] = typeof value === "string" ? ["", value] : value;
     return { id: index + 1, internalCode, text, selected: on(text), icon: "" };
   });
   return {
     connectorTypes: options(connectorTypes, (text) => !conector || text === conector),
-    connectorStatuses: options(["Disponible", "Cargando", "Sin Comunicación", "No Disponible"]),
+    connectorStatuses: options(connectorStatuses, (text) => !situacion || text === situacion),
     connectorPaymentTypes: options(["Tarjeta RFID", "App"]),
     connectorPowers: options([String(potencia)]),
-    connectorCables: options(["Con cable", "Sin cable"]),
+    connectorCables: options(cables, (text) => !cable || text === cable),
     connectorNetworks: options([["PUBLIC", "Pública"], ["TAXI", "Taxi"], ["DMC", "DMC"], ["ONE", "eOne"]]),
   };
 }
@@ -81,21 +83,33 @@ export function parseChargers(rows: unknown[], fetchedAt = new Date().toISOStrin
     const parsed = stationSchema.safeParse(row), id = stationId(row);
     if (!parsed.success || !id || found.has(id)) { descartados++; continue; }
     const { name, lat, lng, status, chargeNetworkName } = parsed.data;
-    found.set(id, { id, nombre: name.replace(/\s+/g, " "), coordenadas: [lng, lat], red: chargeNetworkName, estado: chargerStates[status], direccion: null, lugar: null, conectores: null, potenciaDesde: null });
+    found.set(id, { id, nombre: name.replace(/\s+/g, " "), coordenadas: [lng, lat], red: chargeNetworkName, estado: chargerStates[status], direccion: null, lugar: null, conectores: null, porConector: null, potencia: null, cable: null });
   }
   // An empty answer means a change at UTE, never a country without chargers.
   if (!found.size) throw new Error("UTE returned no known stations");
   return { actualizado: fetchedAt, cargadores: [...found.values()], descartados };
 }
 
-export type Traits = Record<string, { conectores: ConnectorType[]; potenciaDesde: number | null }>;
-/** The connectors and the power of each station, which UTE only tells by filtering. They rarely change, so a round a day is enough. */
+export type Traits = Record<string, { conectores: ConnectorType[]; potencia: number | null; cable: Cable | null }>;
+/** The connectors, the power and the cable of each station, which UTE only tells by filtering. They rarely change, so a round a day is enough. */
 export async function askTraits(): Promise<Traits> {
   const traits: Traits = {};
-  const of = (row: unknown) => { const id = stationId(row); return id ? traits[id] ??= { conectores: [], potenciaDesde: null } : undefined; };
-  const [types, powers] = await Promise.all([Promise.all(connectorTypes.map((conector) => stations({ conector }))), Promise.all(powerSteps.map((potencia) => stations({ potencia })))]);
-  types.forEach((rows, index) => { for (const row of rows) { const trait = of(row); if (trait && !trait.conectores.includes(connectorTypes[index])) trait.conectores.push(connectorTypes[index]); } });
-  powers.forEach((rows, index) => { for (const row of rows) { const trait = of(row); if (trait) trait.potenciaDesde = powerSteps[index]; } });
+  const questions: Question[] = [...connectorTypes.map((conector) => ({ conector })), ...powerSteps.map((potencia) => ({ potencia })), ...cables.map((cable) => ({ cable }))];
+  const answers: string[][] = [];
+  // A few at a time, to go easy on the service.
+  const pending = questions.entries();
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (const [index, question] of pending) answers[index] = (await stations(question)).flatMap((row) => stationId(row) ?? []);
+  }));
+  // The powers go from low to high, so the last one that names a station is its own.
+  questions.forEach(({ conector, potencia, cable }, index) => {
+    for (const id of new Set(answers[index])) {
+      const trait = traits[id] ??= { conectores: [], potencia: null, cable: null };
+      if (conector) trait.conectores.push(conector);
+      if (potencia) trait.potencia = potencia;
+      if (cable) trait.cable = trait.cable ? "algunos" : cable === "Con cable" ? "incluido" : "propio";
+    }
+  });
   if (!Object.keys(traits).length) throw new Error("UTE returned no station details");
   return traits;
 }
@@ -118,10 +132,33 @@ async function loadTraits() {
   catch { traitsRetryAt = Date.now() + 10 * 60_000; }
 }
 
+type ByConnector = Partial<Record<ConnectorType, { libres: Set<string>; enUso: Set<string> }>>;
+/** Which stations have a free connector of each type, and which have one in use. They are asked together with the states, once per period. */
+async function askConnectors(): Promise<ByConnector> {
+  const known = traits && Object.values(traits);
+  const types = connectorTypes.filter((type) => !known || known.some(({ conectores }) => conectores.includes(type)));
+  const ids = async (question: Question) => new Set((await stations(question)).flatMap((row) => stationId(row) ?? []));
+  return Object.fromEntries(await Promise.all(types.map(async (conector) => {
+    const [libres, enUso] = await Promise.all([ids({ conector, situacion: "Disponible" }), ids({ conector, situacion: "Cargando" })]);
+    return [conector, { libres, enUso }] as const;
+  })));
+}
+
+/** The answers arrive moments apart. When they contradict the state of the station, only that one counts. */
+export function connectorStates({ id, estado }: Pick<Charger, "id" | "estado">, conectores: ConnectorType[] | undefined, asked: ByConnector | null): Charger["porConector"] {
+  if (!asked || !conectores?.length || conectores.some((type) => !asked[type])) return null;
+  const states = conectores.map((type): [ConnectorType, ConnectorState] => {
+    const { libres, enUso } = asked[type]!;
+    return [type, libres.has(id) ? enUso.has(id) ? "parcial" : "libre" : enUso.has(id) ? "ocupado" : "no-disponible"];
+  });
+  const free = states.some(([, state]) => state === "libre" || state === "parcial");
+  return free === (estado === "libre") ? Object.fromEntries(states) : null;
+}
+
 async function askStates(): Promise<LiveChargers> {
-  const [rows, sites] = await Promise.all([stations(), loadSites().catch(() => null), loadTraits()]);
+  const [rows, byConnector, sites] = await Promise.all([stations(), askConnectors().catch(() => null), loadSites().catch(() => null), loadTraits()]);
   const parsed = parseChargers(rows);
-  return { ...parsed, cargadores: parsed.cargadores.map((row) => ({ ...row, ...traits?.[row.id], ...sites && { direccion: nearestAddress(row, sites.addresses), lugar: sites.placeOf(row.coordenadas) } })) };
+  return { ...parsed, cargadores: parsed.cargadores.map((row) => ({ ...row, ...traits?.[row.id], porConector: connectorStates(row, traits?.[row.id]?.conectores, byConnector), ...sites && { direccion: nearestAddress(row, sites.addresses), lugar: sites.placeOf(row.coordenadas) } })) };
 }
 
 export async function loadLiveChargers(): Promise<LiveChargers> {
