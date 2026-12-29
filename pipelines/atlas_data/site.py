@@ -573,7 +573,7 @@ def build(database, release, out=OUT, tables=None):
             indicators[-1]["cuadros"] = True
         files["cuadros.json"] = grid["values"]
         files.update({f"cuadros-{department.lower()}.geojson": shapes for department, shapes in grid["shapes"].items()})
-    buses = network(db, areas["localidad"])
+    buses = network(db, areas["localidad"], areas["barrio"])
     trips = buses["interdepartamental"]
     used.update(("intercity-buses", "suburban-buses"))
     checked = db.execute("SELECT left(checked_at, 10) FROM sources WHERE id = 'intercity-buses'").fetchone()[0]
