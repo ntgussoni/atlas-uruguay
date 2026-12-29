@@ -78,7 +78,7 @@ describe("finding a charger", () => {
   it("writes distances and ages the way people read them", () => {
     expect(distance([-56.18, -34.9], [-56.18, -34.91])).toBeCloseTo(1112, -1);
     expect([distanceText(12), distanceText(430), distanceText(990), distanceText(1240), distanceText(128_400)]).toEqual(["50 m", "450 m", "1 km", "1,2 km", "128 km"]);
-    expect([ageText(3_000), ageText(40_000), ageText(130_000)]).toEqual(["recién", "hace menos de 1 min", "hace 2 min"]);
+    expect([ageText(3_000), ageText(40_000), ageText(130_000)]).toEqual(["recién", "hace 40 s", "hace 2 min"]);
   });
 
   it("opens the way in each app with latitude first", () => {

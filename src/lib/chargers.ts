@@ -54,7 +54,7 @@ export function distanceText(meters: number) {
 export function ageText(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 20) return "recién";
-  if (seconds < 60) return "hace menos de 1 min";
+  if (seconds < 60) return `hace ${Math.floor(seconds / 10) * 10} s`;
   return `hace ${Math.floor(seconds / 60)} min`;
 }
 
