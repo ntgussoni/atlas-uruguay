@@ -11,6 +11,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#174FE4",
+    shortcuts: [{ name: "Cargadores libres cerca", short_name: "Cargadores", url: "/cargadores" }],
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
   };
 }

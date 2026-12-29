@@ -84,6 +84,15 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=No
         "y solo muestra posiciones de los últimos 5 minutos. Para desarrolladores: la API es gratuita, pide registro "
         "y credenciales de servidor, y permite 10 consultas por minuto.",
         mcp="extraer_dataset · fuente stm-live · filtro por línea y paginación")
+    add("ute-live", "Cargadores eléctricos en tiempo real", "Transporte", "UTE",
+        "https://apps.apple.com/uy/app/ute-mueve/id1463591379", None,
+        "Qué cargadores de autos eléctricos de todo el país están libres, ocupados, no disponibles o con falla, según UTE. "
+        "Atlas lo consulta como máximo una vez por minuto en el servicio que usa la app UTE Mueve. "
+        "No es un conjunto de datos abiertos ni una API documentada: UTE puede cambiarla. El estado es de toda la estación. "
+        "Los conectores y la potencia se actualizan una vez por día y la dirección sale del mapa de la Ruta Eléctrica.",
+        mcp="extraer_dataset · fuente ute-live · filtros por estado, conector, red y potencia_minima, con paginación")
+    sources[-1]["reuseTerms"] = ("Estado informado por UTE. No tiene una licencia de reutilización publicada: "
+                                 "consultá las condiciones de UTE antes de reutilizarlo.")
     add("stm-gtfs", "Horarios y recorridos del STM (GTFS)", "Transporte", "Intendencia de Montevideo", transit_docs, None,
         "El horario previsto de todos los ómnibus del STM: recorridos, paradas, viajes y horarios. "
         "Para descargar el archivo oficial (google_transit.zip) hace falta registrarse en la Intendencia. "

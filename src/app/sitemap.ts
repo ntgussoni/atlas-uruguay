@@ -20,6 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     page("/calor", data, 0.8),
     page("/hechos", data, 0.8),
     page("/accion", data, 0.8),
+    page("/cargadores", data, 0.8),
     page("/comparar", fichas, 0.7),
     page("/grafo", data, 0.7),
     page("/fuentes", data, 0.6),

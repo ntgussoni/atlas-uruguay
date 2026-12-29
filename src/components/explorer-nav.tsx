@@ -14,6 +14,7 @@ export default function ExplorerNav({ active, map = "/" }: {
       <nav aria-label="Explorar Atlas">
         <Link href={map}>Mapa</Link>
         <Link href="/lugares" aria-current={active === "lugares" ? "page" : undefined}>Lugares</Link>
+        <Link href="/cargadores">Cargadores</Link>
         <Link href="/accion" aria-current={active === "accion" ? "page" : undefined}>Acción</Link>
         <Link href="/fuentes" aria-current={active === "fuentes" ? "page" : undefined}>Fuentes</Link>
       </nav>
