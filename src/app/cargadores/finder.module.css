@@ -107,14 +107,26 @@
 .message { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; color: var(--text); }
 .warning { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: 13px; background: #fff4d6; color: #5c4300; line-height: 1.45; }
 
-.install { position: relative; display: flex; align-items: center; gap: 13px; margin-top: 16px; padding: 13px 40px 13px 14px; border-radius: 18px; background: var(--soft); }
-.install > img { flex: none; border-radius: 12px; box-shadow: 0 1px 5px #10234a26; }
-.install strong { display: block; font-size: 15px; font-weight: 650; }
-.install p { color: var(--text); font-size: 13px; line-height: 1.45; }
-.install p svg { display: inline; vertical-align: -2px; color: var(--brand); }
-.install .add { min-height: 40px; margin-top: 8px; padding: 0 16px; border-radius: 12px; background: var(--brand); color: white; font-weight: 650; }
-.install .add:hover { background: var(--brand-deep); }
-.install .no { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--muted); }
+.install { position: relative; margin-top: 16px; padding: 16px; border: 1px solid #cfe9db; border-radius: 20px; background: linear-gradient(160deg, #eaf7f0, #f6fbf8); }
+.install header { display: flex; align-items: center; gap: 13px; padding-right: 30px; }
+.install header img { flex: none; border-radius: 14px; box-shadow: 0 3px 10px #0b8a5240; }
+.install strong { display: block; font: 700 17px/1.2 var(--display-font); letter-spacing: -.01em; }
+.install p { margin-top: 3px; color: var(--text); font-size: 13px; line-height: 1.4; }
+.install .add { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; margin-top: 14px; border-radius: 15px; background: var(--ink); color: white; font-size: 16px; font-weight: 650; transition: transform .15s; }
+.install .add:hover { background: #1b3468; }
+.install .add:active { transform: scale(.985); }
+.install .logo { flex: none; fill: currentColor; }
+.install .steps { list-style: none; display: grid; gap: 8px; margin: 14px 0 0; padding: 0; animation: appear .28s; }
+.install .steps li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 14px; background: white; font-size: 14px; line-height: 1.35; }
+.install .steps li > span { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--tint); color: var(--brand); }
+.install .steps small { display: block; color: var(--muted); font-size: 12.5px; }
+.install .phone { display: flex; align-items: center; gap: 16px; margin-top: 14px; }
+.install .phone > img { flex: none; padding: 9px; border-radius: 14px; background: white; box-shadow: 0 2px 10px #10234a1a; }
+.install .phone p { margin: 0; color: var(--ink); font-size: 14px; }
+.install .systems { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 9px; font-size: 13px; font-weight: 650; }
+.install .systems span { display: inline-flex; align-items: center; gap: 6px; }
+.install .here { min-height: 32px; margin-top: 5px; padding: 0; color: var(--brand); font-size: 13px; font-weight: 650; text-align: left; }
+.install .no { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--muted); }
 
 @keyframes appear { from { opacity: 0; } }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 #0b8a5266; } 70%, 100% { box-shadow: 0 0 0 8px #0b8a5200; } }

@@ -59,7 +59,7 @@ Station numbers repeat between UTE and other operators, so an id joins the origi
 
 ## The charger app
 
-`/cargadores` can be added to the home screen as an app of its own, called "Cargadores" (`public/cargadores.webmanifest`, icons in `public/icons` and `src/app/cargadores/apple-icon.png`). Its scope is that page, so links to the rest of Atlas open outside the app. No other page has a manifest. The page invites to add it: a button where the browser allows it, and the steps on iPhone and iPad. The invitation does not come back once closed.
+`/cargadores` can be added to the home screen as an app of its own, called "Cargadores" (`public/cargadores.webmanifest`, icons in `public/icons` and `src/app/cargadores/apple-icon.png`). Its scope is that page, so links to the rest of Atlas open outside the app. No other page has a manifest. The page invites to install it: a button on Android, the steps on iPhone and iPad, and on a computer a QR code that opens the page on the phone (`public/icons/cargadores-qr.svg`, to be made again if the address of the site changes). The invitation does not come back once closed.
 
 `public/sw.js` opens `/` and `/cargadores` without signal, with the last pages, map files and streets seen on that device. Any other page shows `public/sin-conexion.html`. The network always goes first, except for files whose address changes with their content. It only runs in the built site: test it with `npm run build && npm start`. Change `version` in that file to drop every saved copy.
 
