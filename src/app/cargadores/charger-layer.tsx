@@ -16,26 +16,27 @@ const glyphs: Record<ChargerState, string> = {
   "con-falla": '<path d="M12 5v8M12 18v.1"/>',
 };
 
-async function pin(state: ChargerState) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="${stateColors[state]}" stroke="white" stroke-width="2.5"/><g transform="translate(8.4 8.4) scale(.8)" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${glyphs[state]}</g></svg>`;
+async function pin(state: ChargerState, old: boolean) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="${old ? "#75829a" : stateColors[state]}" stroke="white" stroke-width="2.5"/><g transform="translate(8.4 8.4) scale(.8)" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${glyphs[state]}</g></svg>`;
   const image = new Image(72, 72);
   image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
   await image.decode();
   return image;
 }
 
-const collection = (rows: Charger[]): FeatureCollection => ({ type: "FeatureCollection", features: rows.map(({ id, estado, coordenadas }) => ({
+const imageName = (state: ChargerState, old: boolean) => `charger-${state}${old ? "-old" : ""}`;
+const collection = (rows: Charger[], old: boolean): FeatureCollection => ({ type: "FeatureCollection", features: rows.map(({ id, estado, coordenadas }) => ({
   type: "Feature", geometry: { type: "Point", coordinates: coordenadas },
   // Free ones are drawn last, over the rest.
-  properties: { id, estado, orden: chargerStates.length - chargerStates.indexOf(estado) } })) });
+  properties: { id, imagen: imageName(estado, old), orden: chargerStates.length - chargerStates.indexOf(estado) } })) });
 
-export default function ChargerLayer({ rows, selected, at, onSelect, onMove }: {
-  rows: Charger[]; selected: string | null; at: [number, number] | null; onSelect: (id: string | null) => void;
+export default function ChargerLayer({ rows, old, selected, at, onSelect, onMove }: {
+  rows: Charger[]; /** The states may have changed, so the pins lose their color. */ old: boolean; selected: string | null; at: [number, number] | null; onSelect: (id: string | null) => void;
   onMove: (center: [number, number], byHand: boolean) => void;
 }) {
   const { map, isLoaded } = useMap();
-  const latest = useRef({ rows, selected, at, onSelect, onMove });
-  useEffect(() => { latest.current = { rows, selected, at, onSelect, onMove }; });
+  const latest = useRef({ rows, old, selected, at, onSelect, onMove });
+  useEffect(() => { latest.current = { rows, old, selected, at, onSelect, onMove }; });
 
   useEffect(() => {
     if (!map || !isLoaded) return;
@@ -56,14 +57,14 @@ export default function ChargerLayer({ rows, selected, at, onSelect, onMove }: {
     // The first call says that the map is ready to move.
     move({} as MapLibreEvent);
     map.on("mouseenter", layers.pins, enter); map.on("mouseleave", layers.pins, leave);
-    void Promise.all(chargerStates.map(async (state) => [state, await pin(state)] as const)).then((images) => {
+    void Promise.all([false, true].flatMap((old) => chargerStates.map(async (state) => [imageName(state, old), await pin(state, old)] as const))).then((images) => {
       if (!active) return;
-      for (const [state, image] of images) if (!map.hasImage(`charger-${state}`)) map.addImage(`charger-${state}`, image, { pixelRatio: 2 });
-      const { rows, selected, at } = latest.current;
+      for (const [name, image] of images) if (!map.hasImage(name)) map.addImage(name, image, { pixelRatio: 2 });
+      const { rows, old, selected, at } = latest.current;
       map.addSource(me, { type: "geojson", data: position(at) });
-      map.addSource(source, { type: "geojson", data: collection(rows) });
+      map.addSource(source, { type: "geojson", data: collection(rows, old) });
       map.addLayer({ id: layers.halo, type: "circle", source: me, paint: { "circle-radius": 20, "circle-color": "#174fe4", "circle-opacity": 0.16 } });
-      const image = ["concat", "charger-", ["get", "estado"]] as unknown as string;
+      const image = ["get", "imagen"] as unknown as string;
       map.addLayer({ id: layers.pins, type: "symbol", source, layout: { "icon-image": image, "icon-allow-overlap": true, "icon-ignore-placement": true, "symbol-sort-key": ["get", "orden"],
         "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.36, 8, 0.5, 11, 0.72, 14, 0.95] } });
       map.addLayer({ id: layers.chosen, type: "symbol", source, filter: ["==", ["get", "id"], selected ?? ""],
@@ -78,7 +79,7 @@ export default function ChargerLayer({ rows, selected, at, onSelect, onMove }: {
     };
   }, [map, isLoaded]);
 
-  useEffect(() => { map?.getSource<GeoJSONSource>(source)?.setData(collection(rows)); }, [map, rows]);
+  useEffect(() => { map?.getSource<GeoJSONSource>(source)?.setData(collection(rows, old)); }, [map, rows, old]);
   useEffect(() => { map?.getSource<GeoJSONSource>(me)?.setData(position(at)); }, [map, at]);
   useEffect(() => { if (map?.getLayer(layers.chosen)) map.setFilter(layers.chosen, ["==", ["get", "id"], selected ?? ""]); }, [map, selected]);
   return null;

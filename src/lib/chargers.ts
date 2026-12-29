@@ -7,6 +7,8 @@ export const uteAppAndroid = "https://play.google.com/store/search?q=UTE%20Mueve
 export const chargerStates = ["libre", "ocupado", "no-disponible", "con-falla"] as const;
 export type ChargerState = typeof chargerStates[number];
 export const stateNames: Record<ChargerState, string> = { libre: "Libre", ocupado: "Ocupado", "no-disponible": "No disponible", "con-falla": "Con falla" };
+/** For a state that was saved a while ago, which nobody knows if it is still true. */
+export const pastStateNames: Record<ChargerState, string> = { libre: "Estaba libre", ocupado: "Estaba ocupado", "no-disponible": "No estaba disponible", "con-falla": "Tenía una falla" };
 /** Free is green and busy is blue, like in the app of UTE. */
 export const stateColors: Record<ChargerState, string> = { libre: "#0b8a52", ocupado: "#174fe4", "no-disponible": "#75829a", "con-falla": "#b45309" };
 
@@ -39,8 +41,26 @@ export const periodOf = (time: number) => Math.floor(time / refreshMs);
 export const untilRefresh = (now: number) => refreshMs - now % refreshMs;
 const clock = new Intl.DateTimeFormat("es-UY", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/Montevideo" });
 export const clockText = (time: string) => clock.format(new Date(time));
+const day = new Intl.DateTimeFormat("es-UY", { day: "numeric", month: "long", timeZone: "America/Montevideo" });
+/** The time, with the day when it is not today. */
+export function momentText(time: string, now: number) {
+  const date = day.format(new Date(time));
+  return date === day.format(now) ? clockText(time) : `${date}, ${clockText(time)}`;
+}
 /** Past this age the server stops repeating an answer, and the page warns that it may have changed. */
 export const maxChargerAgeMs = 10 * 60_000;
+
+const savedKey = "atlas-cargadores";
+/** Leaves the last answer in this device, for when there is no signal. */
+export function saveChargers({ actualizado, cargadores, descartados }: LiveChargers) {
+  try { localStorage.setItem(savedKey, JSON.stringify({ actualizado, cargadores, descartados })); } catch { /* Without space there is no copy. */ }
+}
+export function savedChargers(): LiveChargers | null {
+  try {
+    const data = JSON.parse(localStorage.getItem(savedKey) ?? "null") as LiveChargers | null;
+    return data && Array.isArray(data.cargadores) && data.cargadores.length > 0 && !Number.isNaN(Date.parse(data.actualizado)) ? data : null;
+  } catch { return null; }
+}
 
 /** Meters in a straight line. */
 export function distance([lon1, lat1]: [number, number], [lon2, lat2]: [number, number]) {
@@ -60,7 +80,10 @@ export function ageText(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 20) return "recién";
   if (seconds < 60) return `hace ${Math.floor(seconds / 10) * 10} s`;
-  return `hace ${Math.floor(seconds / 60)} min`;
+  if (seconds < 3600) return `hace ${Math.floor(seconds / 60)} min`;
+  if (seconds < 86_400) return `hace ${Math.floor(seconds / 3600)} h`;
+  const days = Math.floor(seconds / 86_400);
+  return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
 export type ChargerFilter = { libres: boolean; conector: ConnectorType | null; taxis: boolean; rapidos: boolean };

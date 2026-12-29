@@ -4,6 +4,8 @@ import "@fontsource-variable/public-sans";
 import "@fontsource-variable/space-grotesk";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
+import OfflineWorker from "@/components/offline-worker";
+import { installScript } from "@/lib/install-script";
 import { absoluteUrl, indexable, jsonLd, repositoryUrl, siteDescription, siteName, siteTagline, siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
     "Uruguay", "mapa de Uruguay", "datos abiertos", "departamentos de Uruguay", "localidades", "barrios de Montevideo", "mapa de delitos",
     "denuncias", "seguridad", "censo", "padrones", "catastro", "ómnibus", "centros de salud", "escuelas",
   ],
+  appleWebApp: { capable: true, title: "Atlas", statusBarStyle: "default" },
   category: "datos abiertos",
   alternates: { canonical: "/" },
   openGraph: {
@@ -32,7 +35,7 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false, address: false, email: false },
 };
 
-export const viewport: Viewport = { themeColor: "#174FE4" };
+export const viewport: Viewport = { themeColor: "#174FE4", viewportFit: "cover" };
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -65,7 +68,9 @@ export default function RootLayout({
     <html lang="es-UY">
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(structuredData)} />
+        <script dangerouslySetInnerHTML={{ __html: installScript }} />
         {children}
+        <OfflineWorker />
         <Script id="google-tag-manager-gtag" strategy="afterInteractive">
           {`window.dataLayer = window.dataLayer || [];
 function gtag(){dataLayer.push(arguments);}
