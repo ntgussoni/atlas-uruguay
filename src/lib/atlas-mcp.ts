@@ -25,7 +25,7 @@ import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profil
 import { reportOf } from "./report-types";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
-import { chargerNetworks, chargerSourceId, chargerSourceUrl, chargerStates, connectorTypes, powerSteps, type ChargerNetwork } from "./chargers";
+import { cableKinds, chargerNetworks, chargerSourceId, chargerSourceUrl, chargerStates, connectorTypes, isFree, powerFilters, type ChargerNetwork } from "./chargers";
 import { loadLiveChargers } from "./chargers-api";
 import { busIndexPath, busLinePath, clock, passesOn, type BusIndex, type BusLineTimes } from "./bus-times";
 import { hasBusLine, maxBusAgeMs, normalizeBusLine, type TransitCorridors, type TransitLineDetails, type TransitRoutes } from "./transit";
@@ -384,18 +384,18 @@ export function createAtlasMcp() {
   });
 
   server.registerTool("extraer_dataset", {
-    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. ute-live devuelve el estado actual de los cargadores de autos eléctricos de todo el país según UTE, con filtros estado, conector, red y potencia_minima. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro y plan-veredas podés pasar padron.",
+    description: "Extrae registros públicos paginados de listar_fuentes. ev-chargers es el inventario UTE con filtro acceso (publico o taxis). stm-live devuelve buses recientes con filtro linea. ute-live devuelve el estado actual de los cargadores de autos eléctricos de todo el país según UTE, con filtros estado, conector, red, potencia_minima y cable (propio: hay que llevarlo). Con conector y estado libre, ese conector tiene que estar libre. stm-gtfs ofrece recorridos, paradas o lineas mediante tipo_gtfs; stm-horarios devuelve la hora prevista de cada pasada con parada y dia (lunes si se omite), y opcionalmente linea; solo con linea devuelve sus recorridos, paradas en orden y viajes; sin filtros, las paradas. stm-line-details devuelve variantes, paradas y salidas por hora semanal, stm-corridors las celdas y líneas que las atraviesan. Los tres admiten el filtro linea. Para Hechos usá hechos; para los Hechos de tránsito usá hechos-transito con tabla zonas (cuadrados de 500 m, predeterminada), barrios, esquinas u horas (día 0 es lunes); para catastro y plan-veredas podés pasar padron.",
     annotations, inputSchema: { fuente: text, padron: z.string().regex(/^\d{1,9}$/).optional(),
       acceso: z.enum(["publico", "taxis"]).optional(),
       estado: z.enum(chargerStates).optional(), conector: z.enum(connectorTypes).optional(),
       red: z.enum(Object.keys(chargerNetworks) as [ChargerNetwork, ...ChargerNetwork[]]).optional(),
-      potencia_minima: z.union(powerSteps.map((step) => z.literal(step))).optional(),
+      potencia_minima: z.union(powerFilters.map((step) => z.literal(step))).optional(), cable: z.enum(cableKinds).optional(),
       parada: z.string().regex(/^\d{1,8}$/).optional(), dia: z.enum(days).optional(),
       linea: text.optional(), tipo_gtfs: z.enum(["recorridos", "paradas", "lineas"]).optional().default("recorridos"),
       tabla: z.enum(trafficTables).optional(), ...page },
-  }, async ({ fuente, padron, acceso, estado, conector, red, potencia_minima, linea, parada, dia, tipo_gtfs, tabla, offset, limite }) => {
+  }, async ({ fuente, padron, acceso, estado, conector, red, potencia_minima, cable, linea, parada, dia, tipo_gtfs, tabla, offset, limite }) => {
     if (acceso && fuente !== "ev-chargers") return failure("El filtro acceso corresponde a ev-chargers.");
-    if ((estado || conector || red || potencia_minima) && fuente !== chargerSourceId) return failure("Los filtros estado, conector, red y potencia_minima corresponden a ute-live.");
+    if ((estado || conector || red || potencia_minima || cable) && fuente !== chargerSourceId) return failure("Los filtros estado, conector, red, potencia_minima y cable corresponden a ute-live.");
     if ((parada || dia) && fuente !== "stm-horarios") return failure("Los filtros parada y dia corresponden a stm-horarios.");
     if (tabla && fuente !== "hechos-transito") return failure("El filtro tabla corresponde a hechos-transito.");
     const catalog = await loadCatalog();
@@ -430,12 +430,12 @@ export function createAtlasMcp() {
     if (fuente === chargerSourceId) {
       try {
         const { actualizado, cargadores, descartados } = await loadLiveChargers();
-        const rows = cargadores.filter((row) => (!estado || row.estado === estado) && (!red || row.red === red) && (!conector || row.conectores?.includes(conector)) && (!potencia_minima || (row.potenciaDesde ?? 0) >= potencia_minima));
-        if ((conector || potencia_minima) && cargadores.every((row) => !row.conectores)) return failure("UTE no informó conectores ni potencia en este momento. Consultá sin esos filtros.");
+        const rows = cargadores.filter((row) => (!estado || row.estado === estado && (estado !== "libre" || isFree(row, { conector }))) && (!red || row.red === red) && (!conector || row.conectores?.includes(conector)) && (!potencia_minima || (row.potencia ?? 0) >= potencia_minima) && (!cable || row.cable === cable));
+        if ((conector || potencia_minima || cable) && cargadores.every((row) => !row.conectores)) return failure("UTE no informó conectores, potencia ni cable en este momento. Consultá sin esos filtros.");
         // The catalog names it from the first edition after a deployment.
-        return result({ fuente: source ?? { id: chargerSourceId, publisher: "UTE", url: chargerSourceUrl, license: null }, actualizado, unidad: "estaciones de carga; el estado es de toda la estación, no de cada conector; potenciaDesde es el mayor escalón en kW que alcanza (22, 50, 100 o 150)",
+        return result({ fuente: source ?? { id: chargerSourceId, publisher: "UTE", url: chargerSourceUrl, license: null }, actualizado, unidad: "estaciones de carga; estado es el de toda la estación; porConector es el de cada tipo de conector (parcial: alguno libre y otro en uso; null si no se sabe); potencia son los kW de su mejor conector, redondeados hacia abajo a un tamaño habitual; cable propio significa que hay que llevarlo",
           coordenadas: "EPSG:4326 · longitud, latitud", redes: chargerNetworks, descartadosPorFormato: descartados,
-          estado: estado ?? null, conector: conector ?? null, red: red ?? null, potenciaMinima: potencia_minima ?? null, mapa: absoluteUrl("/cargadores"), ...paginate(rows, offset, limite) });
+          estado: estado ?? null, conector: conector ?? null, red: red ?? null, potenciaMinima: potencia_minima ?? null, cable: cable ?? null, mapa: absoluteUrl("/cargadores"), ...paginate(rows, offset, limite) });
       } catch {
         return failure("UTE no está informando el estado de los cargadores. No se interpreta como que no hay cargadores.");
       }

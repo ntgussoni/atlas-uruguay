@@ -14,8 +14,18 @@ export const stateColors: Record<ChargerState, string> = { libre: "#0b8a52", ocu
 
 export const connectorTypes = ["Tipo 2", "CCS2", "CHAdeMO", "GB/T"] as const;
 export type ConnectorType = typeof connectorTypes[number];
-/** In kW. UTE only answers which stations reach a power, not the exact one. */
-export const powerSteps = [22, 50, 100, 150] as const;
+/** Whether a connector of this kind is available at a station. "parcial": at least one is free and another is in use. */
+export type ConnectorState = "libre" | "parcial" | "ocupado" | "no-disponible";
+export const connectorStateNames: Record<ConnectorState, string> = { libre: "Libre", parcial: "Alguno libre", ocupado: "Ocupado", "no-disponible": "No disponible" };
+/** "propio": the driver brings the cable. "algunos": only some of its connectors have one. */
+export const cableKinds = ["incluido", "propio", "algunos"] as const;
+export type Cable = typeof cableKinds[number];
+export const cableNames: Record<Cable, string> = { incluido: "Tiene cable", propio: "Llevá tu cable", algunos: "Solo algunos conectores tienen" };
+
+/** In kW, the usual sizes of a charger. UTE only answers which stations reach a power, so Atlas asks for each of these. */
+export const powerSteps = [7, 11, 22, 30, 43, 50, 60, 80, 90, 100, 120, 150, 180, 240, 300, 350] as const;
+/** The minimums that the MCP lets people ask for. */
+export const powerFilters = [22, 50, 100, 150] as const;
 export const fastFrom = 50;
 export const chargerNetworks = { PUBLIC: "UTE", ONE: "eOne", DMC: "DMC", TAXI: "Solo taxis" } as const;
 export type ChargerNetwork = keyof typeof chargerNetworks;
@@ -29,8 +39,11 @@ export type Charger = {
   lugar: string | null;
   /** Null when UTE did not answer which connectors it has. */
   conectores: ConnectorType[] | null;
-  /** The highest step of `powerSteps` that its best connector reaches. Null when unknown or lower. */
-  potenciaDesde: number | null;
+  /** Null when unknown, or when the answers about connectors contradict the state of the station. */
+  porConector: Partial<Record<ConnectorType, ConnectorState>> | null;
+  /** The highest of `powerSteps` that its best connector reaches, in kW. Null when unknown. */
+  potencia: number | null;
+  cable: Cable | null;
 };
 export type LiveChargers = { actualizado: string; cargadores: Charger[]; descartados: number };
 
@@ -86,10 +99,23 @@ export function ageText(ms: number) {
   return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
-export type ChargerFilter = { libres: boolean; conector: ConnectorType | null; taxis: boolean; rapidos: boolean };
-export const noFilter: ChargerFilter = { libres: false, conector: null, taxis: false, rapidos: false };
-export function filterChargers(rows: Charger[], { libres, conector, taxis, rapidos }: ChargerFilter) {
-  return rows.filter((row) => (taxis || row.red !== "TAXI") && (!libres || row.estado === "libre") && (!rapidos || (row.potenciaDesde ?? 0) >= fastFrom) && (!conector || !!row.conectores?.includes(conector)));
+/** Free for someone who needs that connector, or a fast one. Without its state, the one of the station counts. */
+export function isFree(row: Charger, { conector = null, rapidos = false }: Partial<Pick<ChargerFilter, "conector" | "rapidos">> = {}) {
+  if (row.estado !== "libre" || !row.porConector) return row.estado === "libre";
+  // No Tipo 2 of the country reaches `fastFrom`.
+  const states = Object.entries(row.porConector).filter(([type]) => conector ? type === conector : !rapidos || type !== "Tipo 2");
+  return !states.length || states.some(([, state]) => state === "libre" || state === "parcial");
+}
+/** The connectors that are taken or out of service at a station that is free. */
+export const takenConnectors = (row: Charger) => row.estado !== "libre" ? [] : connectorTypes.flatMap((tipo) => {
+  const estado = row.porConector?.[tipo];
+  return estado === "ocupado" || estado === "no-disponible" ? [{ tipo, estado }] : [];
+});
+
+export type ChargerFilter = { libres: boolean; conector: ConnectorType | null; taxis: boolean; rapidos: boolean; cable: boolean };
+export const noFilter: ChargerFilter = { libres: false, conector: null, taxis: false, rapidos: false, cable: false };
+export function filterChargers(rows: Charger[], { libres, conector, taxis, rapidos, cable }: ChargerFilter) {
+  return rows.filter((row) => (taxis || row.red !== "TAXI") && (!libres || isFree(row, { conector, rapidos })) && (!rapidos || (row.potencia ?? 0) >= fastFrom) && (!cable || row.cable === "incluido" || row.cable === "algunos") && (!conector || !!row.conectores?.includes(conector)));
 }
 
 export type NearCharger = Charger & { metros: number };

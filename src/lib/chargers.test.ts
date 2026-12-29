@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageText, directions, distance, distanceText, filterChargers, momentText, nearest, noFilter, savedChargers, saveChargers, type Charger } from "./chargers";
+import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, saveChargers, takenConnectors, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
 /** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
@@ -10,18 +10,19 @@ const { shared, kept } = vi.hoisted(() => {
 vi.mock("./charger-cache", () => ({ dailyTraits: (ask: () => unknown) => ask(), sharedStates: shared }));
 
 const station = { id: 1, name: " Plaza  Uno ", lat: -34.9, lng: -56.18, chargeNetworkName: "PUBLIC", status: 0, statusDetails: "Available", source: "CargaME", countryCode: "UY" };
-const row = (patch: Partial<Charger>): Charger => ({ id: "ute-1", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: null, conectores: ["CCS2"], potenciaDesde: 50, ...patch });
+const row = (patch: Partial<Charger>): Charger => ({ id: "ute-1", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: null, conectores: ["CCS2"], porConector: null, potencia: 60, cable: "incluido", ...patch });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => { kept.clear(); vi.resetModules(); vi.useFakeTimers({ now: Date.parse("2026-12-29T12:00:00Z") }); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 /** Answers like UTE. `stations` can change between calls. */
-function upstream(stations: (only: string[], power: number) => Response) {
+function upstream(stations: (only: string[], power: number, cables: string[], states: string[]) => Response) {
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith("/token")) return json({ access_token: "secret-token", expires_in: 3600 });
-    const { connectorTypes, connectorPowers } = JSON.parse(String(init.body)) as Record<string, { text: string; selected: boolean }[]>;
-    return stations(connectorTypes.filter((item) => item.selected).map((item) => item.text), Number(connectorPowers[0].text));
+    const { connectorTypes, connectorPowers, connectorCables, connectorStatuses } = JSON.parse(String(init.body)) as Record<string, { text: string; selected: boolean }[]>;
+    const on = (options: { text: string; selected: boolean }[]) => options.filter((item) => item.selected).map((item) => item.text);
+    return stations(on(connectorTypes), Number(connectorPowers[0].text), on(connectorCables), on(connectorStatuses));
   });
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
@@ -38,21 +39,41 @@ describe("state of the chargers", () => {
   });
 
   it("asks UTE once for everyone and adds connectors and addresses", async () => {
-    const fetcher = upstream((only, power) => ok((only.length > 1 || only[0] === "CCS2") && power <= 50 ? [station] : []));
+    const fetcher = upstream((only, power, cables, states) => ok((only.length > 1 || only[0] === "CCS2") && power <= 60 && cables.includes("Sin cable") && states.includes("Disponible") ? [station] : []));
     const { loadLiveChargers } = await import("./chargers-api");
     const [first, second] = await Promise.all([loadLiveChargers(), loadLiveChargers()]);
     expect(first).toEqual(second);
-    expect(first.cargadores[0]).toMatchObject({ conectores: ["CCS2"], potenciaDesde: 50, direccion: "18 de Julio y Ejido", lugar: "Centro, Montevideo" });
-    // A token, the states, and a question per connector and per power.
-    expect(fetcher).toHaveBeenCalledTimes(10);
+    expect(first.cargadores[0]).toMatchObject({ conectores: ["CCS2"], porConector: { CCS2: "libre" }, potencia: 60, cable: "propio", direccion: "18 de Julio y Ejido", lugar: "Centro, Montevideo" });
+    // A token, the states, two per connector, and once a day a question per connector, power and cable.
+    expect(fetcher).toHaveBeenCalledTimes(1 + 1 + 8 + 4 + powerSteps.length + 2);
+    fetcher.mockClear();
     vi.advanceTimersByTime(60_000);
     await loadLiveChargers();
-    expect(fetcher).toHaveBeenCalledTimes(11);
+    // Only about the connectors that exist.
+    expect(fetcher).toHaveBeenCalledTimes(3);
     // Another instance of the server finds the answer of this period.
     vi.resetModules();
     await (await import("./chargers-api")).loadLiveChargers();
-    expect(fetcher).toHaveBeenCalledTimes(11);
+    expect(fetcher).toHaveBeenCalledTimes(3);
     expect(JSON.stringify(first)).not.toContain("secret-token");
+  });
+
+  it("tells the state of each connector unless it contradicts the station", async () => {
+    const { connectorStates } = await import("./chargers-api");
+    const asked = { CCS2: { libres: new Set(["b"]), enUso: new Set(["a", "b"]) }, "Tipo 2": { libres: new Set(["a"]), enUso: new Set<string>() } };
+    expect(connectorStates({ id: "a", estado: "libre" }, ["Tipo 2", "CCS2"], asked)).toEqual({ "Tipo 2": "libre", CCS2: "ocupado" });
+    expect(connectorStates({ id: "b", estado: "libre" }, ["CCS2"], asked)).toEqual({ CCS2: "parcial" });
+    expect(connectorStates({ id: "c", estado: "con-falla" }, ["CCS2"], asked)).toEqual({ CCS2: "no-disponible" });
+    expect(connectorStates({ id: "a", estado: "ocupado" }, ["Tipo 2"], asked)).toBeNull();
+    expect(connectorStates({ id: "c", estado: "libre" }, ["CCS2"], asked)).toBeNull();
+    expect(connectorStates({ id: "a", estado: "libre" }, ["CCS2", "GB/T"], asked)).toBeNull();
+    expect(connectorStates({ id: "a", estado: "libre" }, ["CCS2"], null)).toBeNull();
+  });
+
+  it("still shows the stations when the questions about connectors fail", async () => {
+    upstream((only, power, cables, states) => states.length === 1 ? new Response("", { status: 500 }) : ok([station]));
+    const { loadLiveChargers } = await import("./chargers-api");
+    expect((await loadLiveChargers()).cargadores[0]).toMatchObject({ estado: "libre", porConector: null, cable: "algunos" });
   });
 
   it("renews a rejected token once", async () => {
@@ -78,10 +99,18 @@ describe("state of the chargers", () => {
 
 describe("finding a charger", () => {
   it("sorts by distance and leaves taxi chargers out unless asked", () => {
-    const rows = [row({ id: "1", coordenadas: [-56.3, -34.9] }), row({ id: "2", estado: "ocupado" }), row({ id: "3", red: "TAXI" }), row({ id: "4", conectores: null, potenciaDesde: 22 })];
+    const rows = [row({ id: "1", coordenadas: [-56.3, -34.9] }), row({ id: "2", estado: "ocupado" }), row({ id: "3", red: "TAXI" }), row({ id: "4", conectores: null, potencia: 22, cable: "propio" })];
     expect(nearest(filterChargers(rows, noFilter), [-56.18, -34.9]).map(({ id }) => id)).toEqual(["2", "4", "1"]);
     expect(filterChargers(rows, { ...noFilter, libres: true, conector: "CCS2", taxis: true }).map(({ id }) => id)).toEqual(["1", "3"]);
     expect(filterChargers(rows, { ...noFilter, rapidos: true }).map(({ id }) => id)).toEqual(["1", "2"]);
+  });
+
+  it("counts a station as free only for the connectors that are", () => {
+    const mixed = row({ conectores: ["Tipo 2", "CCS2"], porConector: { "Tipo 2": "parcial", CCS2: "ocupado" } });
+    expect([isFree(mixed), isFree(mixed, { conector: "Tipo 2" }), isFree(mixed, { conector: "CCS2" }), isFree(mixed, { rapidos: true }), isFree(row({}), { conector: "CCS2" }), isFree(row({ estado: "ocupado" }))]).toEqual([true, true, false, false, true, false]);
+    expect(filterChargers([mixed], { ...noFilter, libres: true, conector: "CCS2" })).toEqual([]);
+    expect(takenConnectors(mixed)).toEqual([{ tipo: "CCS2", estado: "ocupado" }]);
+    expect(filterChargers([row({ cable: "propio" }), row({ cable: "algunos" }), row({ cable: null })], { ...noFilter, cable: true })).toHaveLength(1);
   });
 
   it("writes distances and ages the way people read them", () => {
