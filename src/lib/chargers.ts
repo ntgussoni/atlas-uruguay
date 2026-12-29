@@ -1,0 +1,81 @@
+/** The live state of the public chargers, as UTE reports it. Shared by the page, the route and the MCP. */
+export const chargerSourceId = "ute-live";
+/** The official app publishes the same state, and it is where a charge starts and is paid. */
+export const chargerSourceUrl = "https://apps.apple.com/uy/app/ute-mueve/id1463591379";
+export const uteAppAndroid = "https://play.google.com/store/search?q=UTE%20Mueve&c=apps";
+
+export const chargerStates = ["libre", "ocupado", "no-disponible", "con-falla"] as const;
+export type ChargerState = typeof chargerStates[number];
+export const stateNames: Record<ChargerState, string> = { libre: "Libre", ocupado: "Ocupado", "no-disponible": "No disponible", "con-falla": "Con falla" };
+/** Free is green and busy is blue, like in the app of UTE. */
+export const stateColors: Record<ChargerState, string> = { libre: "#0b8a52", ocupado: "#174fe4", "no-disponible": "#75829a", "con-falla": "#b45309" };
+
+export const connectorTypes = ["Tipo 2", "CCS2", "CHAdeMO", "GB/T"] as const;
+export type ConnectorType = typeof connectorTypes[number];
+/** In kW. UTE only answers which stations reach a power, not the exact one. */
+export const powerSteps = [22, 50, 100, 150] as const;
+export const fastFrom = 50;
+export const chargerNetworks = { PUBLIC: "UTE", ONE: "eOne", DMC: "DMC", TAXI: "Solo taxis" } as const;
+export type ChargerNetwork = keyof typeof chargerNetworks;
+
+export type Charger = {
+  /** UTE repeats numbers between its own stations and the ones of other operators, so the origin is part of it. */
+  id: string; nombre: string; coordenadas: [number, number]; red: ChargerNetwork; estado: ChargerState;
+  /** From the map of the Ruta Eléctrica, when one of its sites is at the same spot. */
+  direccion: string | null;
+  /** The neighborhood of Montevideo, the town or the department around it. */
+  lugar: string | null;
+  /** Null when UTE did not answer which connectors it has. */
+  conectores: ConnectorType[] | null;
+  /** The highest step of `powerSteps` that its best connector reaches. Null when unknown or lower. */
+  potenciaDesde: number | null;
+};
+export type LiveChargers = { actualizado: string; cargadores: Charger[]; descartados: number };
+
+/** Every 60 seconds is polite, and a charge takes much longer than that. */
+export const pollMs = 60_000;
+/** Past this age the server stops repeating an answer, and the page warns that it may have changed. */
+export const maxChargerAgeMs = 10 * 60_000;
+
+/** Meters in a straight line. */
+export function distance([lon1, lat1]: [number, number], [lon2, lat2]: [number, number]) {
+  const rad = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * rad / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin((lon2 - lon1) * rad / 2) ** 2;
+  return 12_742_000 * Math.asin(Math.sqrt(a));
+}
+
+const decimal = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 0 });
+export function distanceText(meters: number) {
+  if (meters < 975) return `${Math.max(50, Math.round(meters / 50) * 50)} m`;
+  return `${(meters < 9950 ? decimal : whole).format(meters / 1000)} km`;
+}
+
+export function ageText(ms: number) {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 20) return "recién";
+  if (seconds < 60) return "hace menos de 1 min";
+  return `hace ${Math.floor(seconds / 60)} min`;
+}
+
+export type ChargerFilter = { libres: boolean; conector: ConnectorType | null; taxis: boolean; rapidos: boolean };
+export const noFilter: ChargerFilter = { libres: false, conector: null, taxis: false, rapidos: false };
+export function filterChargers(rows: Charger[], { libres, conector, taxis, rapidos }: ChargerFilter) {
+  return rows.filter((row) => (taxis || row.red !== "TAXI") && (!libres || row.estado === "libre") && (!rapidos || (row.potenciaDesde ?? 0) >= fastFrom) && (!conector || !!row.conectores?.includes(conector)));
+}
+
+export type NearCharger = Charger & { metros: number };
+export const nearest = (rows: Charger[], from: [number, number]): NearCharger[] =>
+  rows.map((row) => ({ ...row, metros: distance(from, row.coordenadas) })).sort((a, b) => a.metros - b.metros || a.id.localeCompare(b.id));
+
+/** Links that open the way there in the app of the phone, or in the browser when the app is missing. */
+export function directions({ nombre, coordenadas: [lon, lat] }: Pick<Charger, "nombre" | "coordenadas">) {
+  const at = `${lat},${lon}`;
+  return {
+    google: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(at)}&travelmode=driving`,
+    waze: `https://waze.com/ul?ll=${encodeURIComponent(at)}&navigate=yes`,
+    apple: `https://maps.apple.com/?daddr=${encodeURIComponent(at)}&dirflg=d`,
+    /** Android asks which app to use. */
+    geo: `geo:${at}?q=${at}(${encodeURIComponent(nombre)})`,
+  };
+}

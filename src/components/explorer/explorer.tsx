@@ -3,8 +3,8 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn, PlugZap, CircleHelp } from "lucide-react";
-import type { MapLibreEvent, MapMouseEvent, StyleSpecification } from "maplibre-gl";
+import { Check, ChevronDown, ChevronRight, List, Map as MapIcon, Share2, SlidersHorizontal, X, ZoomIn, PlugZap, CircleHelp, Zap } from "lucide-react";
+import type { MapLibreEvent, MapMouseEvent } from "maplibre-gl";
 import AtlasBrand from "@/components/atlas-brand";
 import Facts from "@/components/facts";
 import GraphExplorer from "@/components/graph-explorer";
@@ -19,6 +19,7 @@ import { areaOf, divisionFor, divisionNames, divisionsAt, measures, nationalPath
   type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalView, type NationalZones } from "@/lib/pais";
 import { boundsOf, contains, currentPlace, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
 import { siteDescription, siteName } from "@/lib/site";
+import { useBaseStyle } from "@/lib/use-base-style";
 import ActionTopic from "./action-topic";
 import BusTopic from "./bus-topic";
 import type { MapLinks } from "./connections";
@@ -55,20 +56,6 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   render() {
     return this.state.failed ? <div className={styles.message} role="alert">No se pudo abrir el mapa. Podés ver los valores en la lista.</div> : this.props.children;
   }
-}
-
-function useBaseStyle() {
-  const [base, setBase] = useState<StyleSpecification | null>();
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    const timer = setTimeout(() => controller.abort(), 4500);
-    fetch("https://tiles.openfreemap.org/styles/positron", { signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null).catch(() => null)
-      .then((style) => { if (active) setBase(style); }).finally(() => clearTimeout(timer));
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, []);
-  return base;
 }
 
 /** Clicks and moves of the shared map. The parent decides what they mean. */
@@ -112,7 +99,7 @@ export default function Explorer({ initial, first = false }: { initial: Record<s
   if (failed) return <main className={styles.loading} role="alert">No se pudieron cargar los datos. <button onClick={() => location.reload()}>Reintentar</button></main>;
   if (!national.data || !departments.data) return <main className={`${styles.loading} ${styles.opening}`}>
     <h1>{siteName}</h1><p>{siteDescription}</p>
-    <nav aria-label="Secciones"><Link href="/lugares">Lugares</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link></nav>
+    <nav aria-label="Secciones"><Link href="/lugares">Lugares</Link><Link href="/cargadores">Cargadores</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link></nav>
     <div role="status"><span className="loader" /> Cargando el mapa del país…</div></main>;
   return <Workspace initial={initial} first={first} national={national.data} departments={departments.data} />;
 }
@@ -389,7 +376,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
       </nav>
       <PlaceSearch data={national} manifest={manifest} lugar={place.lugar} onDepartment={toDepartment} onArea={toArea} onParcel={toParcel} />
       <nav className={styles.sections} aria-label="Secciones">
-        <Link href="/lugares">Lugares</Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link>
+        <Link href="/lugares">Lugares</Link><Link href="/cargadores" className={styles.chargers} aria-label="Cargadores"><Zap size={16} aria-hidden="true" /><span>Cargadores</span></Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link>
         <button onClick={share}>{copied ? <Check size={16} /> : <Share2 size={16} />}<span>{copied ? "Copiado" : "Compartir"}</span></button>
       </nav>
     </header>

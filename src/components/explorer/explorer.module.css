@@ -25,6 +25,7 @@
 .search li p { padding: 9px 10px; }
 .sections { display: flex; align-items: center; gap: 2px; flex: none; font-weight: 600; }
 .sections a, .sections button { display: flex; align-items: center; gap: 6px; padding: 8px 9px; border-radius: 7px; }
+.chargers svg { display: none; }
 .sections a:hover, .sections button:hover { background: var(--soft); }
 
 .workspace { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 84px minmax(0, 1fr) clamp(300px, 25vw, 366px); }
@@ -243,6 +244,9 @@
   .crumbs { flex: 1; }
   .sections { gap: 0; font-size: 13px; }
   .sections a { padding: 8px 6px; }
+  /* The bolt alone keeps the header in one row. */
+  .chargers svg { display: block; color: #0b8a52; }
+  .chargers span { display: none; }
   .search { order: 5; flex: 1 0 100%; max-width: none; margin: 0; }
   .workspace { display: flex; flex-direction: column; }
   .rail { flex: none; flex-direction: row; gap: 2px; padding: 4px 8px; border: 0; border-bottom: 1px solid var(--line); overflow: auto hidden; scrollbar-width: none; }
