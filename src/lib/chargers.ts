@@ -34,7 +34,7 @@ export type Charger = {
 };
 export type LiveChargers = { actualizado: string; cargadores: Charger[]; descartados: number };
 
-/** Atlas asks UTE at most once per period, for all visitors together. The README says how it was chosen. */
+/** Atlas asks UTE at most once per period, for all visitors together. docs/transport.md says how it was chosen. */
 export const refreshMs = 60_000;
 export const periodOf = (time: number) => Math.floor(time / refreshMs);
 /** Time left until Atlas can have a newer answer. */
