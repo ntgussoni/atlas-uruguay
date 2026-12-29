@@ -182,6 +182,17 @@ class Transforms(Workspace):
             ('CO', 'JUAN LACAZE', 'JOSE SALVO', '291', -57.45, -34.43)) t(department, locality, street, number, lon, lat)) TO '{path}'""")
         return path
 
+    def test_routes_in_a_map_of_places_are_not_places(self):
+        path = self.root / "map.kml"
+        mark = "<Placemark><name>{}</name><{}><coordinates>{}</coordinates></{}></Placemark>"
+        path.write_text('<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Folder><name>Red</name>' + mark.format("Plaza", "Point", "-56.18,-34.9", "Point")
+                        + mark.format("Ruta de Plaza a Puerto", "LineString", "-56.18,-34.9 -56.2,-34.91", "LineString") + "</Folder></Document></kml>", encoding="utf-8")
+        ctx = Context()
+        ctx.files = lambda key: [mock.Mock(path=path, ext=".kml")]
+        rows = places.layer(ctx, {"file": "map", "shape": "Point", "kind": "ev-charger", "name": "Name"})
+        self.assertEqual([row["name"] for row in rows], ["Plaza"])
+        self.assertEqual(ctx.report["other_shapes"], 1)
+
     def test_an_address_needs_its_street_town_and_a_close_number(self):
         import geopandas
         rows = [("Av. Italia 4444", None, "MO"), ("Av. Italia 3000", None, "MO"), ("Av. Italia s/n", None, "MO"), ("José Salvo 291", "Juan Lacaze", "CO"), ("José Salvo 291", "Carmelo", "CO")]
