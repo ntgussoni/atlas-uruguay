@@ -11,12 +11,37 @@ from .names import spanish
 NEAR = 0.02
 SMALL = {"de", "del", "y", "la", "las", "los", "el", "a"}
 SHORT = {"mdeo.": "Montevideo", "sgo.": "Santiago", "emp.": "Empalme", "pta.": "Punta", "pque.": "Parque", "pza.": "Plaza", "sta.": "Santa", "bo.": "Barrio", "bº.": "Barrio",
-         "col.": "Colonia", "est.": "Estación", "v.": "Villa", "p.": "Paso"}
+         "col.": "Colonia", "est.": "Estación"}
+
+
+def split(text):
+    """Lower-case words, with a space after each abbreviation. Notes in brackets are left out."""
+    return re.sub(r"\.(?=\w)", ". ", re.sub(r"\([^)]*\)", " ", text or "").lower()).split()
+
+
+def official(text, places):
+    """The only place whose name fits the abbreviations: 'JOSE P. VARELA' is José Pedro Varela. None if no place fits, or more than one."""
+    words = split(text)
+    if not any(word.endswith(".") for word in words):
+        return None
+    pattern = re.compile("-".join(re.escape(geo.slug(word.rstrip("."))) + ("[^-]*" if word.endswith(".") else "") for word in words))
+    fits = {geo.slug(p["name"]): p for p in places if pattern.fullmatch(geo.slug(p["name"]))}
+    return next(iter(fits.values())) if len(fits) == 1 else None
+
+
+def readable(text, places):
+    """The official name when the abbreviations fit one place, also after a word such as 'Estación'. Otherwise the name of the source, where a single initial stays as it is."""
+    first, *rest = split(text) or [""]
+    if place := official(text, places):
+        return spanish(place["name"])
+    if first in SHORT and (place := official(" ".join(rest), places)):
+        return f"{SHORT[first]} {spanish(place['name'])}"
+    return tidy(text)
 
 
 def tidy(text):
     """'EMP. 1 Y 3' is written 'Empalme 1 y 3'. Notes in brackets are left out."""
-    words = re.sub(r"\.(?=\w)", ". ", re.sub(r"\([^)]*\)", " ", text or "").lower()).split()
+    words = split(text)
     return spanish(" ".join(SHORT.get(word) or (word if i and word in SMALL else "-".join(part[:1].upper() + part[1:] for part in word.split("-"))) for i, word in enumerate(words)))
 
 
@@ -29,13 +54,16 @@ def intercity(db, towns):
     """Every trip with its stops in order. `towns` are the census localities, to know which one each stop serves."""
     located = {ident: (lon, lat) for ident, lon, lat in db.execute("SELECT id, lon, lat FROM features WHERE source = 'intercity-stops' AND lon IS NOT NULL").fetchall()}
     named = {(t["department"], geo.slug(t["name"])): t for t in towns}
+    inside = {}
+    for t in towns:
+        inside.setdefault(t["department"], []).append(t)
     tree = shapely.STRtree([t["shape"] for t in towns])
     stops, companies, trips = {}, {}, {}
 
     def stop(name, department):
         key = f"{department or 'UY'}-{geo.slug(name)}"
         if key not in stops:
-            point, same = located.get(key), named.get((department, geo.slug(name)))
+            point, same = located.get(key), named.get((department, geo.slug(name))) or official(name, inside.get(department, []))
             town = same and same["id"]
             if point and not town and department != "MO":
                 near = [i for i in tree.query_nearest(shapely.Point(point), max_distance=NEAR) if towns[i]["department"] == department]
@@ -56,7 +84,7 @@ def intercity(db, towns):
             "paradas": list(stops.values()), "viajes": [[company, days, [[place, clock] for _, place, clock in sorted(calls)]] for company, days, calls in trips.values()]}
 
 
-def suburban(db, towns):
+def suburban(db, towns, neighborhoods):
     """Each line once, with the trips of a working day that stop in every town and neighborhood."""
     rows = db.execute("SELECT id, neighborhood, department, lon, lat FROM features WHERE source = 'suburban-buses' AND lon IS NOT NULL ORDER BY id").fetchall()
     tree = shapely.STRtree([t["shape"] for t in towns])
@@ -68,9 +96,9 @@ def suburban(db, towns):
     places = [(r[0], f"barrio.{r[1]}" if r[1] else f"localidad.{t}" if t and r[2] != "MO" else None, r[2]) for r, t in zip(rows, town)]
     db.execute("CREATE TEMP TABLE stop_places (stop VARCHAR, place VARCHAR)")
     db.executemany("INSERT INTO stop_places VALUES (?, ?)", [(ident, place) for ident, own, department in places for place in (own, department and f"departamento.{department}") if place])
-    paths = {}
+    known, paths = [*towns, *neighborhoods], {}
     for ident, origin, end in db.execute("SELECT split_part(id, '-', 1), properties->>'origin', properties->>'destination' FROM features WHERE source = 'suburban-bus-routes' ORDER BY id").fetchall():
-        paths.setdefault(ident, f"{tidy(origin)} – {tidy(end)}")
+        paths.setdefault(ident, f"{readable(origin, known)} – {readable(end, known)}")
     lines = {}
     for company, code, route, work, saturday, sunday in db.execute("""SELECT r.company, r.code, r.route_id, count(DISTINCT trip_id) FILTER (wednesday),
             count(DISTINCT trip_id) FILTER (saturday), count(DISTINCT trip_id) FILTER (sunday)
@@ -89,5 +117,5 @@ def day(value):
     return f"{value[:4]}-{value[4:6]}-{value[6:8]}"
 
 
-def network(db, towns):
-    return {"interdepartamental": intercity(db, towns), "suburbano": suburban(db, towns)}
+def network(db, towns, neighborhoods):
+    return {"interdepartamental": intercity(db, towns), "suburbano": suburban(db, towns, neighborhoods)}
