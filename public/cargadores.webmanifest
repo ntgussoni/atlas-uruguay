@@ -1,0 +1,22 @@
+{
+  "id": "/cargadores",
+  "name": "Cargadores de Uruguay",
+  "short_name": "Cargadores",
+  "description": "Encontrá el cargador de autos eléctricos libre más cerca y abrí el camino. De Atlas Uruguay.",
+  "lang": "es-UY",
+  "start_url": "/cargadores",
+  "scope": "/cargadores",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b8a52",
+  "categories": ["navigation", "travel", "utilities"],
+  "screenshots": [
+    { "src": "/capturas/cargadores.webp", "sizes": "824x1678", "type": "image/webp", "form_factor": "narrow", "label": "El cargador libre más cerca" },
+    { "src": "/capturas/cargador.webp", "sizes": "824x1678", "type": "image/webp", "form_factor": "narrow", "label": "Cómo llegar y qué conectores tiene" }
+  ],
+  "icons": [
+    { "src": "/icons/cargadores-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/cargadores-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/cargadores-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -17,7 +17,6 @@ export const metadata: Metadata = {
     "Uruguay", "mapa de Uruguay", "datos abiertos", "departamentos de Uruguay", "localidades", "barrios de Montevideo", "mapa de delitos",
     "denuncias", "seguridad", "censo", "padrones", "catastro", "ómnibus", "centros de salud", "escuelas",
   ],
-  appleWebApp: { capable: true, title: "Atlas", statusBarStyle: "default" },
   category: "datos abiertos",
   alternates: { canonical: "/" },
   openGraph: {
