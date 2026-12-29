@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, otherConnectors, savedFilter, saveChargers, saveFilter, seenWith, type Charger } from "./chargers";
+import { ageText, connectorStateText, connectorText, directions, distance, distanceText, doubt, filterChargers, isFree, momentText, nearest, needOf, noFilter, powerFor, powerSteps, savedChargers, otherConnectors, savedFilter, saveChargers, saveFilter, seenWith, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
 /** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
@@ -7,10 +7,10 @@ const { shared, kept } = vi.hoisted(() => {
   const kept = new Map<number, unknown>();
   return { kept, shared: async (period: number, ask: () => Promise<unknown>) => { if (!kept.has(period)) kept.set(period, await ask()); return kept.get(period); } };
 });
-vi.mock("./charger-cache", () => ({ dailyTraits: (ask: () => unknown) => ask(), sharedStates: shared }));
+vi.mock("./charger-cache", () => ({ dailyCounts: (ask: () => unknown) => ask(), finishLater: () => {}, dailyTraits: (ask: () => unknown) => ask(), sharedStates: shared }));
 
 const station = { id: 1, name: " Plaza  Uno ", lat: -34.9, lng: -56.18, chargeNetworkName: "PUBLIC", status: 0, statusDetails: "Available", source: "CargaME", countryCode: "UY" };
-const row = (patch: Partial<Charger>): Charger => ({ id: "ute-1", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: null, conectores: ["CCS2"], porConector: null, potencia: 60, cable: "incluido", ...patch });
+const row = (patch: Partial<Charger>): Charger => ({ id: "ute-1", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: null, conectores: ["CCS2"], grupos: null, porConector: null, potencia: 60, cable: "incluido", ...patch });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => { kept.clear(); vi.resetModules(); vi.useFakeTimers({ now: Date.parse("2026-12-29T12:00:00Z") }); });
@@ -20,6 +20,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 function upstream(stations: (only: string[], power: number, cables: string[], states: string[]) => Response) {
   const fetcher = vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith("/token")) return json({ access_token: "secret-token", expires_in: 3600 });
+    if (url.endsWith("/station/status/map")) return json({ data: [{ name: "Plaza Uno", lat: -34.9, lng: -56.18, connectorStatusAcc: [{ count: 3, type: "CCS2", power: 60, hose: false }] }] });
     const { connectorTypes, connectorPowers, connectorCables, connectorStatuses } = JSON.parse(String(init.body)) as Record<string, { text: string; selected: boolean }[]>;
     const on = (options: { text: string; selected: boolean }[]) => options.filter((item) => item.selected).map((item) => item.text);
     return stations(on(connectorTypes), Number(connectorPowers[0].text), on(connectorCables), on(connectorStatuses));
@@ -43,18 +44,18 @@ describe("state of the chargers", () => {
     const { loadLiveChargers } = await import("./chargers-api");
     const [first, second] = await Promise.all([loadLiveChargers(), loadLiveChargers()]);
     expect(first).toEqual(second);
-    expect(first.cargadores[0]).toMatchObject({ conectores: ["CCS2"], porConector: { CCS2: "libre" }, potencia: 60, cable: "propio", direccion: "18 de Julio y Ejido", lugar: "Centro, Montevideo" });
-    // A token, the states, two per connector, and once a day a question per connector, power and cable.
-    expect(fetcher).toHaveBeenCalledTimes(1 + 1 + 8 + 4 + powerSteps.length + 2);
+    expect(first.cargadores[0]).toMatchObject({ conectores: ["CCS2"], grupos: [{ tipo: "CCS2", cantidad: 3, potencia: 60, cable: false }], porConector: { CCS2: "libre" }, potencia: 60, cable: "propio", direccion: "18 de Julio y Ejido", lugar: "Centro, Montevideo" });
+    // A token, the states, two per connector, and once a day the counts and a question per connector, power and cable.
+    expect(fetcher).toHaveBeenCalledTimes(1 + 1 + 8 + 1 + 4 + powerSteps.length + 2);
     fetcher.mockClear();
     vi.advanceTimersByTime(60_000);
     await loadLiveChargers();
     // Only about the connectors that exist.
     expect(fetcher).toHaveBeenCalledTimes(3);
-    // Another instance of the server finds the answer of this period.
+    // Another instance of the server finds the answer of this period, and here nobody shares the counts.
     vi.resetModules();
     await (await import("./chargers-api")).loadLiveChargers();
-    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(fetcher).toHaveBeenCalledTimes(5);
     expect(JSON.stringify(first)).not.toContain("secret-token");
   });
 
@@ -68,6 +69,28 @@ describe("state of the chargers", () => {
     expect(connectorStates({ id: "c", estado: "libre" }, ["CCS2"], asked)).toBeNull();
     expect(connectorStates({ id: "a", estado: "libre" }, ["CCS2", "GB/T"], asked)).toBeNull();
     expect(connectorStates({ id: "a", estado: "libre" }, ["CCS2"], null)).toBeNull();
+  });
+
+  it("gives a count only to the same place with the same connectors", async () => {
+    const { countsOf, parseCounts } = await import("./chargers-api");
+    const at = { nombre: "Uno", coordenadas: [-56.18, -34.9] as [number, number] };
+    const counts = parseCounts([null, { name: " Uno ", lat: -34.9, lng: -56.18, connectorStatusAcc: [{ count: 2, type: "CCS2", power: 60, hose: true }, { count: 1, type: "Tipo 2", power: 22, hose: false }] }]);
+    expect(countsOf(at, ["Tipo 2", "CCS2"], counts)).toEqual([{ tipo: "CCS2", cantidad: 2, potencia: 60, cable: true }, { tipo: "Tipo 2", cantidad: 1, potencia: 22, cable: false }]);
+    expect(countsOf(at, ["CCS2"], counts)).toBeNull();
+    expect(countsOf({ ...at, nombre: "Dos" }, ["Tipo 2", "CCS2"], counts)).toBeNull();
+    expect(countsOf({ ...at, coordenadas: [-56.17, -34.9] }, ["Tipo 2", "CCS2"], counts)).toBeNull();
+    expect(countsOf(at, ["CCS2"], undefined)).toBeNull();
+    expect(countsOf(at, null, counts)).toBeNull();
+    expect(() => parseCounts([])).toThrow();
+  });
+
+  it("never says that several connectors are free", () => {
+    const four = { grupos: [{ tipo: "CCS2" as const, cantidad: 4, potencia: 60, cable: true }, { tipo: "Tipo 2" as const, cantidad: 1, potencia: 22, cable: false }] };
+    expect(connectorText(four, "CCS2")).toBe("4 × CCS2");
+    expect(connectorStateText(four, "CCS2", "libre")).toBe("Al menos 1 libre");
+    expect(connectorStateText(four, "CCS2", "ocupado")).toBe("Ocupado");
+    expect(connectorStateText(four, "Tipo 2", "libre")).toBe("Libre");
+    expect(connectorText({ grupos: null }, "CCS2")).toBe("CCS2");
   });
 
   it("still shows the stations when the questions about connectors fail", async () => {
@@ -107,15 +130,33 @@ describe("finding a charger", () => {
 
   it("counts a station as free only for the connectors that are", () => {
     const mixed = row({ conectores: ["Tipo 2", "CCS2"], porConector: { "Tipo 2": "parcial", CCS2: "ocupado" } });
-    expect([isFree(mixed), isFree(mixed, { conector: "Tipo 2" }), isFree(mixed, { conector: "CCS2" }), isFree(mixed, { rapidos: true }), isFree(row({}), { conector: "CCS2" }), isFree(row({ estado: "ocupado" }))]).toEqual([true, true, false, false, true, false]);
+    expect([isFree(mixed), isFree(mixed, { conector: "Tipo 2" }), isFree(mixed, { conector: "CCS2" }), isFree(mixed, { desde: 50 }), isFree(row({}), { conector: "CCS2" }), isFree(row({ estado: "ocupado" }))]).toEqual([true, true, false, false, true, false]);
     expect(filterChargers([mixed], { ...noFilter, libres: true, conector: "CCS2" })).toEqual([]);
     expect(otherConnectors(mixed)).toEqual([{ tipo: "CCS2", estado: "ocupado" }]);
     // The page shows the station with the state of the chosen connector.
-    expect([{}, { conector: "Tipo 2" as const }, { conector: "CCS2" as const }, { rapidos: true }, { conector: "GB/T" as const }].map((patch) => seenWith(mixed, { ...noFilter, ...patch }).estado))
+    expect([{}, { conector: "Tipo 2" as const }, { conector: "CCS2" as const }, { rapidos: true }, { conector: "GB/T" as const }].map((patch) => seenWith(mixed, needOf({ ...noFilter, ...patch })).estado))
       .toEqual(["libre", "libre", "ocupado", "ocupado", "libre"]);
-    expect(otherConnectors(seenWith(mixed, { ...noFilter, conector: "CCS2" }))).toEqual([{ tipo: "Tipo 2", estado: "parcial" }]);
-    expect(seenWith(row({ conectores: ["CCS2", "GB/T"], porConector: { CCS2: "no-disponible", "GB/T": "libre" } }), { ...noFilter, conector: "CCS2" }).estado).toBe("no-disponible");
+    expect(otherConnectors(seenWith(mixed, { conector: "CCS2" }))).toEqual([{ tipo: "Tipo 2", estado: "parcial" }]);
+    expect(seenWith(row({ conectores: ["CCS2", "GB/T"], porConector: { CCS2: "no-disponible", "GB/T": "libre" } }), { conector: "CCS2" }).estado).toBe("no-disponible");
     expect(filterChargers([row({ cable: "propio" }), row({ cable: "algunos" }), row({ cable: null })], { ...noFilter, cable: true })).toHaveLength(1);
+  });
+
+  it("filters by the connector that has everything, not by the best of the place", () => {
+    const place = row({ conectores: ["Tipo 2", "CCS2", "GB/T"], cable: "algunos", porConector: { "Tipo 2": "libre", CCS2: "ocupado", "GB/T": "libre" },
+      grupos: [{ tipo: "Tipo 2", cantidad: 2, potencia: 22, cable: false }, { tipo: "GB/T", cantidad: 6, potencia: 30, cable: true }, { tipo: "CCS2", cantidad: 14, potencia: 60, cable: true }] });
+    const shown = (patch: object) => filterChargers([place], { ...noFilter, ...patch }).length;
+    expect([shown({}), shown({ conector: "GB/T" }), shown({ conector: "GB/T", rapidos: true }), shown({ conector: "Tipo 2", cable: true }), shown({ rapidos: true, cable: true })]).toEqual([1, 1, 0, 0, 1]);
+    // The free ones are slow, so for someone who wants a fast one it is taken.
+    expect([seenWith(place, { desde: 50 }).estado, seenWith(place, { cable: true }).estado, powerFor(place, { conector: "GB/T" }), powerFor(place)]).toEqual(["ocupado", "libre", 30, 60]);
+  });
+
+  it("says when the free connector may be one that does not serve", () => {
+    const place = row({ porConector: { CCS2: "libre" }, grupos: [{ tipo: "CCS2", cantidad: 1, potencia: 30, cable: true }, { tipo: "CCS2", cantidad: 2, potencia: 60, cable: false }] });
+    expect(connectorText(place, "CCS2")).toBe("3 × CCS2");
+    expect(connectorText(place, "CCS2", { desde: 50 })).toBe("2 × CCS2");
+    expect(doubt(place, { desde: 50 })).toBe("puede ser el de 30 kW");
+    expect(doubt(place, { cable: true })).toBe("puede ser uno sin cable");
+    expect([doubt(place, {}), doubt(row({ estado: "ocupado" }), { desde: 50 }), doubt(row({}), { desde: 50 })]).toEqual([null, null, null]);
   });
 
   it("writes distances and ages the way people read them", () => {

@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, t
 import { ArrowLeft, ArrowUpRight, Cable, CarTaxiFront, Check, Gauge, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, X, Zap, type LucideIcon } from "lucide-react";
 import { AtlasMark } from "@/components/atlas-brand";
 import { Map as BaseMap, type MapRef } from "@/components/ui/map";
-import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, isFree, momentText, nearest, noFilter, pastStateNames, otherConnectors, refreshMs, savedFilter, saveFilter, seenWith, stateNames, uteAppAndroid,
-  type Charger, type ChargerFilter, type ChargerState } from "@/lib/chargers";
+import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorStateText, connectorText, connectorTypes, directions, distance, distanceText, doubt, fastFrom, filterChargers, howMany, isFree, momentText, nearest, needOf, noFilter, typesFor, pastStateNames, powerFor, otherConnectors, refreshMs, savedFilter, saveFilter, seenWith, stateNames, uteAppAndroid,
+  type Charger, type ChargerFilter, type ChargerState, type Need } from "@/lib/chargers";
 import { useBaseStyle } from "@/lib/use-base-style";
 import ChargerLayer from "./charger-layer";
 import InstallCard from "./install-card";
@@ -71,17 +71,18 @@ function StateIcon({ state, size = 18 }: { state: ChargerState; size?: number })
 }
 
 /** What changes the plan of the driver: bringing a cable, or a connector that is not like the rest of the station. */
-function Heads({ charger, old }: { charger: Charger; old: boolean }) {
-  const others = old ? [] : otherConnectors(charger);
-  if (charger.cable !== "propio" && !others.length) return null;
+function Heads({ charger, old, need }: { charger: Charger; old: boolean; need?: Need }) {
+  const others = old ? [] : otherConnectors(charger), unsure = old || !need ? null : doubt(charger, need);
+  if (charger.cable !== "propio" && !others.length && !unsure) return null;
   return <span className={styles.heads}>{charger.cable === "propio" && <em><Cable size={13} aria-hidden="true" /> {cableNames.propio}</em>}
-    {others.map(({ tipo, estado }) => <em key={tipo} data-other>{tipo} {connectorStateNames[estado].toLowerCase()}</em>)}</span>;
+    {others.map(({ tipo, estado }) => <em key={tipo} data-other>{tipo} {connectorStateNames[estado].toLowerCase()}</em>)}
+    {unsure && <em>El libre {unsure}</em>}</span>;
 }
 
-function Row({ charger, old = false, meters, onSelect }: { charger: Charger; old?: boolean; meters: number | null; onSelect: (id: string) => void }) {
+function Row({ charger, old = false, need, meters, onSelect }: { charger: Charger; old?: boolean; need?: Need; meters: number | null; onSelect: (id: string) => void }) {
   return <li><button className={styles.row} onClick={() => onSelect(charger.id)}>
     <StateIcon state={charger.estado} />
-    <span className={styles.what}><strong>{charger.nombre}</strong><small>{[charger.red !== "PUBLIC" && chargerNetworks[charger.red], charger.potencia && `${charger.potencia} kW`, charger.conectores?.join(" · "), charger.lugar].filter(Boolean).join(" · ") || "Cargador público"}</small><Heads charger={charger} old={old} /></span>
+    <span className={styles.what}><strong>{charger.nombre}</strong><small>{[charger.red !== "PUBLIC" && chargerNetworks[charger.red], powerFor(charger, need) && `${powerFor(charger, need)} kW`, typesFor(charger, need).map((type) => connectorText(charger, type, need)).join(" · "), charger.lugar].filter(Boolean).join(" · ") || "Cargador público"}</small><Heads charger={charger} old={old} need={need} /></span>
     <span className={styles.much}>{meters !== null && <b>{distanceText(meters)}</b>}<small data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}</small></span>
   </button></li>;
 }
@@ -98,10 +99,11 @@ function useDevice() {
   return device;
 }
 
-function Detail({ charger, old, moment, meters, near, onSelect, onBack }: { charger: Charger; old: boolean; /** When Atlas got the state. */ moment: string; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
+function Detail({ charger, old, need, moment, meters, near, onSelect, onBack }: { charger: Charger; old: boolean; need: Need; /** When Atlas got the state. */ moment: string; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
   const [copied, setCopied] = useState(false);
   const device = useDevice();
   const links = directions(charger);
+  const several = !old && charger.estado === "libre" && typesFor(charger, need).some((type) => (howMany(charger, type) ?? 0) > 1);
   const share = async () => {
     const url = `${location.origin}/cargadores?cargador=${charger.id}`;
     if (navigator.share && !wide()) { await navigator.share({ title: `Cargador ${charger.nombre}`, url }).catch(() => {}); return; }
@@ -121,8 +123,10 @@ function Detail({ charger, old, moment, meters, near, onSelect, onBack }: { char
       {charger.potencia && <div><dt>Potencia</dt><dd>Hasta {charger.potencia} kW</dd></div>}
       {charger.cable && <div><dt>Cable</dt><dd>{cableNames[charger.cable]}</dd></div>}
       {!!charger.conectores?.length && <div><dt>Conectores</dt><dd className={styles.plugs}>{charger.conectores.map((type) => {
+        const groups = charger.grupos?.filter(({ tipo }) => tipo === type) ?? [];
         const state = old ? undefined : charger.porConector?.[type];
-        return <span key={type}><Plug size={14} /> {type}{state && <small data-state={state === "parcial" ? "libre" : state}>{connectorStateNames[state]}</small>}</span>;
+        return <span key={type} data-off={!typesFor(charger, need).includes(type)}><Plug size={14} /> {connectorText(charger, type)}{state && <small data-state={state === "parcial" ? "libre" : state}>{connectorStateText(charger, type, state)}</small>}
+          {groups.length > 1 && <em>{groups.map(({ cantidad, potencia, cable }) => `${cantidad} de ${potencia} kW${groups.some((other) => other.cable !== cable) ? cable ? " con cable" : " sin cable" : ""}`).join(" y ")}</em>}</span>;
       })}</dd></div>}
       {charger.red !== "PUBLIC" && <div><dt>Red</dt><dd>{chargerNetworks[charger.red]}</dd></div>}
       <div><dt>Última actualización</dt><dd>{moment}</dd></div>
@@ -130,7 +134,7 @@ function Detail({ charger, old, moment, meters, near, onSelect, onBack }: { char
     </dl>
     {charger.estado !== "libre" && near.length > 0 && <><h2>Libres cerca de este</h2>
       <ul className={styles.list}>{near.map((item) => <Row key={item.id} charger={item} meters={distance(charger.coordenadas, item.coordenadas)} onSelect={onSelect} />)}</ul></>}
-    <p className={styles.note}>El estado puede cambiar mientras vas en camino. La carga se inicia y se paga en{" "}
+    <p className={styles.note}>{!!charger.conectores?.length && !charger.grupos && "No sabemos cuántos conectores hay en este lugar. "}{several && "Sabemos si hay alguno libre, pero no cuántos. "}El estado puede cambiar mientras vas en camino. La carga se inicia y se paga en{" "}
       <a href={device === "android" ? uteAppAndroid : chargerSourceUrl} target="_blank" rel="noreferrer">la app de carga <ArrowUpRight size={13} /></a>.</p>
     <button className={styles.back} onClick={onBack}><ArrowLeft size={16} /> Ver todos los cargadores</button>
   </div>;
@@ -152,8 +156,9 @@ export default function Finder({ initial }: { initial: string | null }) {
   const map = useRef<MapRef>(null);
   const base = useBaseStyle();
   const padding = useCallback((at: Snap) => wide() ? { left: 408, top: 0, right: 0, bottom: 0 } : { left: 0, right: 0, top: 104, bottom: Math.min(heightOf(at), heightOf("half")) }, []);
+  const need = useMemo(() => needOf(filter), [filter]);
   /** With the state that matters for the chosen connector, everywhere: list, pins, counts and the open charger. */
-  const everyone = useMemo(() => (live?.cargadores ?? []).map((row) => seenWith(row, filter)), [live, filter]);
+  const everyone = useMemo(() => (live?.cargadores ?? []).map((row) => seenWith(row, need)), [live, need]);
   const rows = useMemo(() => filterChargers(everyone, filter), [everyone, filter]);
 
   /** Shows the person and the free chargers around them in one view. */
@@ -185,9 +190,9 @@ export default function Finder({ initial }: { initial: string | null }) {
   const charger = everyone.find((row) => row.id === selected) ?? null;
   // The chosen one stays on the map even when the filters leave it out.
   const pins = useMemo(() => charger && !rows.includes(charger) ? [...rows, charger] : rows, [rows, charger]);
-  const best = here && !elsewhere && !old ? list.find((row) => row.estado === "libre") : undefined;
-  const alternatives = useMemo(() => charger ? nearest((filter.conector || filter.rapidos ? rows : everyone).filter((row) => row.estado === "libre" && row.red !== "TAXI" && row.id !== charger.id
-    && (!charger.conectores?.length || !row.conectores || row.conectores.some((type) => charger.conectores!.includes(type) && isFree(row, { conector: type })))), charger.coordenadas).slice(0, 3) : [], [charger, everyone, rows, filter]);
+  const best = here && !elsewhere && !old ? list.find((row) => row.estado === "libre" && !doubt(row, need)) : undefined;
+  const alternatives = useMemo(() => charger ? nearest((filter.conector || filter.rapidos || filter.cable ? rows : everyone).filter((row) => row.estado === "libre" && row.red !== "TAXI" && row.id !== charger.id
+    && (!charger.conectores?.length || !row.conectores || row.conectores.some((type) => charger.conectores!.includes(type) && typesFor(row, need).includes(type) && isFree(row, { ...need, conector: type })))), charger.coordenadas).slice(0, 3) : [], [charger, everyone, rows, filter, need]);
   const fromHere = (row: Charger) => here ? distance(here, row.coordenadas) : null;
   const free = rows.filter((row) => row.estado === "libre").length;
 
@@ -242,11 +247,11 @@ export default function Finder({ initial }: { initial: string | null }) {
 
     {charger ? <Sheet key="detail" snap={snap} onSnap={slide} label={`Cargador ${charger.nombre}`} head={<div className={styles.hero} data-state={charger.estado}>
       <StateIcon state={charger.estado} size={26} />
-      <div><p data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}{!old && otherConnectors(charger).map(({ tipo, estado }) => ` · ${tipo} ${connectorStateNames[estado].toLowerCase()}`)}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
+      <div><p data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}{!old && otherConnectors(charger).map(({ tipo, estado }) => ` · ${tipo} ${connectorStateNames[estado].toLowerCase()}`)}{!old && doubt(charger, need) && ` · ${doubt(charger, need)}`}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
         <small>{[fromHere(charger) !== null && `a ${distanceText(fromHere(charger)!)}`, `${old || error ? "último dato" : "actualizado"} ${ageText(age)}`].filter(Boolean).join(" · ")}</small></div>
       <button className={styles.close} aria-label="Volver a la lista" onClick={() => setSelected(null)}><ArrowLeft size={20} /></button>
     </div>}>
-      <Detail key={charger.id} charger={charger} old={old} moment={momentText(live!.actualizado, now)} meters={fromHere(charger)} near={old ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
+      <Detail key={charger.id} charger={charger} old={old} need={need} moment={momentText(live!.actualizado, now)} meters={fromHere(charger)} near={old ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
     </Sheet> : <Sheet key="list" snap={snap} onSnap={slide} label="Cargadores por cercanía" head={<div className={styles.title}>
       <h1>{old ? <><b>{rows.length}</b> {rows.length === 1 ? "cargador" : "cargadores"}</> : live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
     </div>}>
@@ -263,11 +268,11 @@ export default function Finder({ initial }: { initial: string | null }) {
           : where.status === "failed" ? "No pudimos saber dónde estás. Probá de nuevo o mové el mapa hasta donde estés."
           : "Tu ubicación no sale de este dispositivo. También podés mover el mapa."}</small></div>}
       {best && <button className={styles.best} onClick={() => select(best.id)}><StateIcon state="libre" size={24} />
-        <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>{[`a ${distanceText(best.metros)}`, !otherConnectors(best).length && best.potencia && `${best.potencia} kW`, best.cable === "propio" && "llevá tu cable"].filter(Boolean).join(" · ")}</em></span><Navigation size={20} fill="currentColor" /></button>}
+        <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>{[`a ${distanceText(best.metros)}`, !otherConnectors(best).length && powerFor(best, need) && `${powerFor(best, need)} kW`, best.cable === "propio" && "llevá tu cable"].filter(Boolean).join(" · ")}</em></span><Navigation size={20} fill="currentColor" /></button>}
       {live && !old && !error && <InstallCard />}
       {live && <h2>{elsewhere ? "Cerca de esta zona" : here ? "Todos, por cercanía" : "Cerca del centro del mapa"}</h2>}
       {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => change(noFilter)}>Quitar filtros</button></p>}
-      <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} old={old} meters={fromHere(row)} onSelect={select} />)}</ul>
+      <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} old={old} need={need} meters={fromHere(row)} onSelect={select} />)}</ul>
       {list.length > limit && <button className={styles.back} onClick={() => setLimit(limit + 50)}>Ver más</button>}
       {live && <p className={styles.note}><b>Última actualización: {momentText(live.actualizado, now)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Atlas no opera los cargadores. <Link href="/fuentes">Fuentes de los datos</Link>. Las distancias son en línea recta.</p>}
     </Sheet>}

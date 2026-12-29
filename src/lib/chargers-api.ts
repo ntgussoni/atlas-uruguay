@@ -2,8 +2,8 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { normalizeName } from "./data";
-import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, periodOf, powerSteps, type Cable, type Charger, type ChargerNetwork, type ConnectorState, type ConnectorType, type LiveChargers } from "./chargers";
-import { dailyTraits, sharedStates } from "./charger-cache";
+import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, periodOf, powerSteps, type Cable, type Charger, type ChargerNetwork, type ConnectorGroup, type ConnectorState, type ConnectorType, type LiveChargers } from "./chargers";
+import { dailyCounts, dailyTraits, finishLater, sharedStates } from "./charger-cache";
 import { loadSites } from "./charger-sites";
 
 const base = "https://movilidadelectrica.ute.com.uy/api/v2";
@@ -52,16 +52,17 @@ async function accessToken(): Promise<string> {
 }
 
 const envelope = z.object({ success: z.literal(true), data: z.array(z.unknown()) });
-async function stations(only: Question = {}, again = true): Promise<unknown[]> {
-  const response = await fetch(`${base}/station/statusFiltered`, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(15_000),
-    headers: { ...headers, authorization: `Bearer ${await accessToken()}` }, body: JSON.stringify(stationFilter(only)) });
+async function ask(path: string, init: RequestInit, timeout = 15_000, again = true): Promise<unknown> {
+  const response = await fetch(`${base}${path}`, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeout),
+    headers: { ...headers, authorization: `Bearer ${await accessToken()}` } });
   if (response.status === 401) {
     token = undefined;
-    if (again) return stations(only, false);
+    if (again) return ask(path, init, timeout, false);
   }
   if (!response.ok) throw new Error(`UTE stations ${response.status}`);
-  return envelope.parse(await response.json()).data;
+  return response.json();
 }
+const stations = async (only: Question = {}) => envelope.parse(await ask("/station/statusFiltered", { method: "POST", body: JSON.stringify(stationFilter(only)) })).data;
 
 /** Station 8 of UTE and station 8 of another operator are different places. */
 function stationId(row: unknown) {
@@ -83,7 +84,7 @@ export function parseChargers(rows: unknown[], fetchedAt = new Date().toISOStrin
     const parsed = stationSchema.safeParse(row), id = stationId(row);
     if (!parsed.success || !id || found.has(id)) { descartados++; continue; }
     const { name, lat, lng, status, chargeNetworkName } = parsed.data;
-    found.set(id, { id, nombre: name.replace(/\s+/g, " "), coordenadas: [lng, lat], red: chargeNetworkName, estado: chargerStates[status], direccion: null, lugar: null, conectores: null, porConector: null, potencia: null, cable: null });
+    found.set(id, { id, nombre: name.replace(/\s+/g, " "), coordenadas: [lng, lat], red: chargeNetworkName, estado: chargerStates[status], direccion: null, lugar: null, conectores: null, grupos: null, porConector: null, potencia: null, cable: null });
   }
   // An empty answer means a change at UTE, never a country without chargers.
   if (!found.size) throw new Error("UTE returned no known stations");
@@ -114,6 +115,31 @@ export async function askTraits(): Promise<Traits> {
   return traits;
 }
 
+const countSchema = z.object({
+  name: z.string().trim().min(1), lat: z.number(), lng: z.number(),
+  connectorStatusAcc: z.array(z.object({ type: z.enum(connectorTypes), count: z.number().int().positive(), power: z.number().positive(), hose: z.boolean() })).min(1),
+});
+export type Counts = { nombre: string; coordenadas: [number, number]; grupos: ConnectorGroup[] }[];
+/** The connectors that the stations of UTE have. Its states are useless: every connector says "Busy", always. */
+export function parseCounts(rows: unknown[]): Counts {
+  const counts = rows.flatMap((row) => {
+    const parsed = countSchema.safeParse(row);
+    if (!parsed.success) return [];
+    const { name, lat, lng, connectorStatusAcc } = parsed.data;
+    const grupos = connectorStatusAcc.map(({ type, count, power, hose }) => ({ tipo: type, cantidad: count, potencia: power, cable: hose }));
+    return [{ nombre: name.replace(/\s+/g, " "), coordenadas: [lng, lat] as [number, number], grupos }];
+  });
+  if (!counts.length) throw new Error("UTE returned no connector counts");
+  return counts;
+}
+const askCounts = async () => parseCounts(z.object({ data: z.array(z.unknown()) }).parse(await ask("/station/status/map", { method: "GET" }, 45_000)).data);
+
+/** That list has no ids, so the name and the place have to agree. So do the types of connector, or one of the two answers is outdated. */
+export function countsOf({ nombre, coordenadas }: Pick<Charger, "nombre" | "coordenadas">, conectores: ConnectorType[] | null, counts: Counts | undefined): Charger["grupos"] {
+  const found = counts?.find((row) => row.nombre === nombre && distance(row.coordenadas, coordenadas) < 50)?.grupos, types = new Set(found?.map(({ tipo }) => tipo));
+  return found && conectores && conectores.length === types.size && conectores.every((type) => types.has(type)) ? found : null;
+}
+
 /** The address of the published inventory, when one of its sites is within 120 m. */
 export function nearestAddress({ coordenadas }: Pick<Charger, "coordenadas">, sites: { coordenadas: [number, number]; direccion: string }[]) {
   let best: string | null = null, meters = 120;
@@ -130,6 +156,21 @@ async function loadTraits() {
   if (Date.now() < traitsRetryAt) return;
   try { traits = await dailyTraits(askTraits); traitsRetryAt = Date.now() + 60 * 60_000; }
   catch { traitsRetryAt = Date.now() + 10 * 60_000; }
+}
+
+let counts: Counts | undefined;
+let countsRetryAt = 0;
+let pendingCounts: Promise<void> | undefined;
+/** UTE takes some 16 seconds to list them. Nobody waits for that: the places get their counts in one of the next minutes. */
+async function withCounts(data: LiveChargers): Promise<LiveChargers> {
+  if (!pendingCounts && Date.now() >= countsRetryAt) {
+    pendingCounts = dailyCounts(askCounts).then((found) => { counts = found; countsRetryAt = Date.now() + 60 * 60_000; }, () => { countsRetryAt = Date.now() + 10 * 60_000; })
+      .finally(() => { pendingCounts = undefined; });
+    finishLater(pendingCounts);
+  }
+  // Enough when the shared cache already has them.
+  if (!counts && pendingCounts) await Promise.race([pendingCounts, new Promise((done) => setTimeout(done, 1000))]);
+  return { ...data, cargadores: data.cargadores.map((row) => ({ ...row, grupos: countsOf(row, row.conectores, counts) })) };
 }
 
 type ByConnector = Partial<Record<ConnectorType, { libres: Set<string>; enUso: Set<string> }>>;
@@ -170,7 +211,7 @@ export async function loadLiveChargers(): Promise<LiveChargers> {
     if (last) return last;
     throw new Error("El servicio de cargadores no está disponible.");
   }
-  pending ??= sharedStates(period, askStates).then((data) => { snapshot = { period, data }; return data; }, (error) => { retryAt = Date.now() + retryMs; throw error; })
+  pending ??= sharedStates(period, askStates).then(withCounts).then((data) => { snapshot = { period, data }; return data; }, (error) => { retryAt = Date.now() + retryMs; throw error; })
     .finally(() => { pending = undefined; });
   try { return await pending; }
   catch (error) {

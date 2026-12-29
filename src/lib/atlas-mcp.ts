@@ -25,7 +25,7 @@ import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profil
 import { reportOf } from "./report-types";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
-import { cableKinds, chargerNetworks, chargerSourceId, chargerSourceUrl, chargerStates, connectorTypes, isFree, powerFilters, type ChargerNetwork } from "./chargers";
+import { cableKinds, chargerNetworks, chargerSourceId, chargerSourceUrl, chargerStates, connectorTypes, isFree, powerFilters, serves, type ChargerNetwork } from "./chargers";
 import { loadLiveChargers } from "./chargers-api";
 import { busIndexPath, busLinePath, clock, passesOn, type BusIndex, type BusLineTimes } from "./bus-times";
 import { hasBusLine, maxBusAgeMs, normalizeBusLine, type TransitCorridors, type TransitLineDetails, type TransitRoutes } from "./transit";
@@ -430,10 +430,10 @@ export function createAtlasMcp() {
     if (fuente === chargerSourceId) {
       try {
         const { actualizado, cargadores, descartados } = await loadLiveChargers();
-        const rows = cargadores.filter((row) => (!estado || row.estado === estado && (estado !== "libre" || isFree(row, { conector }))) && (!red || row.red === red) && (!conector || row.conectores?.includes(conector)) && (!potencia_minima || (row.potencia ?? 0) >= potencia_minima) && (!cable || row.cable === cable));
+        const rows = cargadores.filter((row) => (!estado || row.estado === estado && (estado !== "libre" || isFree(row, { conector, desde: potencia_minima, cable: cable === "incluido" }))) && (!red || row.red === red) && serves(row, { conector, desde: potencia_minima }) && (!cable || row.cable === cable));
         if ((conector || potencia_minima || cable) && cargadores.every((row) => !row.conectores)) return failure("UTE no informó conectores, potencia ni cable en este momento. Consultá sin esos filtros.");
         // The catalog names it from the first edition after a deployment.
-        return result({ fuente: source ?? { id: chargerSourceId, publisher: "UTE", url: chargerSourceUrl, license: null }, actualizado, unidad: "estaciones de carga; estado es el de toda la estación; porConector es el de cada tipo de conector (parcial: alguno libre y otro en uso; null si no se sabe); potencia son los kW de su mejor conector, redondeados hacia abajo a un tamaño habitual; cable propio significa que hay que llevarlo",
+        return result({ fuente: source ?? { id: chargerSourceId, publisher: "UTE", url: chargerSourceUrl, license: null }, actualizado, unidad: "estaciones de carga; estado es el de toda la estación; porConector es el de cada tipo de conector (parcial: alguno libre y otro en uso; null si no se sabe); grupos son los conectores que tiene el lugar, con cantidad, potencia en kW y si tienen cable (null si no se sabe), sin decir cuántos están libres: libre significa al menos uno de ese tipo; potencia son los kW de su mejor conector, redondeados hacia abajo a un tamaño habitual; cable propio significa que hay que llevarlo",
           coordenadas: "EPSG:4326 · longitud, latitud", redes: chargerNetworks, descartadosPorFormato: descartados,
           estado: estado ?? null, conector: conector ?? null, red: red ?? null, potenciaMinima: potencia_minima ?? null, cable: cable ?? null, mapa: absoluteUrl("/cargadores"), ...paginate(rows, offset, limite) });
       } catch {
