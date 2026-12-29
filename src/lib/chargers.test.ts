@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageText, directions, distance, distanceText, filterChargers, nearest, noFilter, type Charger } from "./chargers";
+import { ageText, directions, distance, distanceText, filterChargers, momentText, nearest, noFilter, savedChargers, saveChargers, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
 /** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
@@ -87,7 +87,23 @@ describe("finding a charger", () => {
   it("writes distances and ages the way people read them", () => {
     expect(distance([-56.18, -34.9], [-56.18, -34.91])).toBeCloseTo(1112, -1);
     expect([distanceText(12), distanceText(430), distanceText(990), distanceText(1240), distanceText(128_400)]).toEqual(["50 m", "450 m", "1 km", "1,2 km", "128 km"]);
-    expect([ageText(3_000), ageText(40_000), ageText(130_000)]).toEqual(["recién", "hace 40 s", "hace 2 min"]);
+    expect([ageText(3_000), ageText(40_000), ageText(130_000), ageText(3 * 3_600_000), ageText(30 * 3_600_000), ageText(75 * 3_600_000)])
+      .toEqual(["recién", "hace 40 s", "hace 2 min", "hace 3 h", "hace 1 día", "hace 3 días"]);
+    const now = Date.parse("2026-12-29T15:00:00Z");
+    expect(momentText("2026-12-29T14:05:09Z", now)).toBe("11:05:09");
+    expect(momentText("2026-12-28T14:05:09Z", now)).toBe("28 de diciembre, 11:05:09");
+  });
+
+  it("keeps the last answer in the device with its own time", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } });
+    expect(savedChargers()).toBeNull();
+    const live = { actualizado: "2026-12-29T14:05:09Z", cargadores: [row({ id: "1" })], descartados: 0 };
+    saveChargers(live);
+    expect(savedChargers()).toEqual(live);
+    for (const key of store.keys()) store.set(key, "{broken");
+    expect(savedChargers()).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("opens the way in each app with latitude first", () => {

@@ -1,17 +1,29 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { maxChargerAgeMs, untilRefresh, type LiveChargers } from "@/lib/chargers";
+import { maxChargerAgeMs, savedChargers, saveChargers, untilRefresh, type LiveChargers } from "@/lib/chargers";
+
+/** After this long without an answer, the page shows what this device saved. */
+const slowMs = 4_000;
 
 /** Asks Atlas for the state when a newer one can exist, while the page is in sight. */
 export function useChargers() {
   const [live, setLive] = useState<LiveChargers | null>(null);
   const [error, setError] = useState("");
+  /** The states come from an earlier visit. */
+  const [saved, setSaved] = useState(false);
+  const answered = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const refresh = useRef<() => void>(() => {});
 
   useEffect(() => {
     let active = true, controller: AbortController | undefined, timer: ReturnType<typeof setTimeout>;
+    const showSaved = () => {
+      const data = answered.current ? null : savedChargers();
+      if (!active || !data) return;
+      setLive(data); setSaved(true); setNow(Date.now());
+    };
+    const slow = setTimeout(showSaved, slowMs);
     const update = async () => {
       clearTimeout(timer);
       controller?.abort();
@@ -22,10 +34,14 @@ export function useChargers() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);
         if (!active || request.signal.aborted) return;
-        setLive(data as LiveChargers); setError(""); setNow(Date.now());
-      } catch {
+        answered.current = true;
+        setLive(data as LiveChargers); setSaved(false); setError(""); setNow(Date.now());
+        saveChargers(data as LiveChargers);
+      } catch (reason) {
         if (!active || request.signal.aborted) return;
-        setError("UTE no está informando el estado de los cargadores. Reintentamos solos.");
+        showSaved();
+        // The browser gives a TypeError when it cannot reach Atlas at all.
+        setError(!navigator.onLine || reason instanceof TypeError ? "No hay conexión. Reintentamos solos." : "UTE no está informando el estado de los cargadores. Reintentamos solos.");
       } finally {
         if (active && !request.signal.aborted) timer = setTimeout(update, untilRefresh(Date.now()) + 1000 + Math.random() * 4000);
       }
@@ -34,11 +50,12 @@ export function useChargers() {
     void update();
     const tick = setInterval(() => setNow(Date.now()), 5_000);
     document.addEventListener("visibilitychange", update);
-    return () => { active = false; clearTimeout(timer); clearInterval(tick); controller?.abort(); document.removeEventListener("visibilitychange", update); };
+    addEventListener("online", update);
+    return () => { active = false; clearTimeout(slow); clearTimeout(timer); removeEventListener("online", update); clearInterval(tick); controller?.abort(); document.removeEventListener("visibilitychange", update); };
   }, []);
 
   const age = live ? now - Date.parse(live.actualizado) : 0;
-  return { live, error, age, stale: age > maxChargerAgeMs, retry: useCallback(() => refresh.current(), []) };
+  return { live, error, age, now, /** What it shows may not be true anymore. */ old: !!live && (saved || age > maxChargerAgeMs), retry: useCallback(() => refresh.current(), []) };
 }
 
 export type Where = { status: "idle" | "asking" | "denied" | "failed" } | { status: "found"; at: [number, number] };

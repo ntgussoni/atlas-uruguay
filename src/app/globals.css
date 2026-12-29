@@ -32,6 +32,9 @@
   --brand-deep: #123db6;
   --sun: #ffb322;
   --header: 72px;
+  /* What the notch and the home bar cover. Zero on most screens. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 * {
   box-sizing: border-box;
@@ -46,6 +49,8 @@ body {
 body {
   font-family: var(--body-font);
   font-size: 14px;
+  /* With the phone on its side, the notch is at the left or at the right. */
+  padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
   -webkit-font-smoothing: antialiased;
 }
 button,
@@ -964,8 +969,8 @@ select {
   }
 }
 
-.explorer-shell { min-height: 100dvh; background: var(--paper); }
-.explorer-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: 8px clamp(14px, 5vw, 64px); border-bottom: 1px solid var(--line); background: #fff; }
+.explorer-shell { min-height: 100dvh; padding-bottom: var(--safe-bottom); background: var(--paper); }
+.explorer-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 64px; padding: calc(8px + var(--safe-top)) clamp(14px, 5vw, 64px) 8px; border-bottom: 1px solid var(--line); background: #fff; }
 .explorer-header nav { display: flex; align-items: center; gap: 4px; }
 .explorer-header nav a { padding: 7px 10px; border-radius: 6px; }
 .explorer-header nav a[aria-current="page"], .explorer-header nav a:hover { background: var(--tint); color: var(--brand-deep); }

@@ -240,6 +240,14 @@ These are municipal open-data sources. The point datasets remain separate from c
 
 The state covers the whole station, not each connector. UTE only tells the connectors and the power through its filters, so one question a day per connector type and per power step (22, 50, 100 and 150 kW) finds them. A station shows the highest step it reaches, not its exact power. Station numbers repeat between UTE and other operators, so an id joins the origin and the number, as in `ute-8`. Addresses come from the published inventory of the Ruta Eléctrica when a site is within 120 m. Each deployment region has its own cache, and several first visitors at the same instant can each reach UTE. The live state has no weekly refresh and is not stored in the database. The MCP returns the same answer through `extraer_dataset` with `fuente: "ute-live"` and the optional filters `estado`, `conector`, `red` and `potencia_minima`. The source enters the catalog with the first edition built after a deployment.
 
+### Atlas as an app
+
+Atlas can be added to the home screen (`src/app/manifest.ts`, icons in `public/icons` and `src/app/apple-icon.png`). `/cargadores` invites to do it: a button where the browser allows it, and the steps on iPhone and iPad. The invitation does not come back once closed.
+
+`public/sw.js` opens `/` and `/cargadores` without signal, with the last pages, map files and streets seen on that device. Any other page shows `public/sin-conexion.html`. The network always goes first, except for files whose address changes with their content. It only runs in the built site: test it with `npm run build && npm start`. Change `version` in that file to drop every saved copy.
+
+The charger states are saved apart, with the time Atlas got them. Without signal, or when an answer takes over four seconds, the page shows them without color and in the past tense ("Estaba libre"), with their age. It never recommends the closest free charger from a saved state.
+
 ### Official STM GTFS and live buses
 
 **Transporte → Próximos ómnibus** on the map answers which buses pass near a place and when. Start from your location, a corner, a place, a line number or a tap on the map. The closest stop lists each line with its destination and next two passes. Choosing a line shows the route from that stop, the following stops with times, the last pass of the day and the nearest stop for the opposite direction. Your location stays in the browser. Share links use `mapa=mvd-omnibus` with `parada`, `recorrido` (the line), `destino` and `vivo=1` (every live bus). Earlier links (`omnibus=1`, `gtfs=1`, `parada`, `linea`, `buses=1`) open the same view.

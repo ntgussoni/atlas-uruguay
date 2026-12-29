@@ -5,10 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, t
 import { ArrowLeft, ArrowUpRight, Check, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, Zap } from "lucide-react";
 import { AtlasMark } from "@/components/atlas-brand";
 import { Map as BaseMap, type MapRef } from "@/components/ui/map";
-import { ageText, chargerNetworks, chargerSourceUrl, clockText, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, nearest, noFilter, refreshMs, stateNames, uteAppAndroid,
+import { ageText, chargerNetworks, chargerSourceUrl, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, momentText, nearest, noFilter, pastStateNames, refreshMs, stateNames, uteAppAndroid,
   type Charger, type ChargerFilter, type ChargerState, type ConnectorType } from "@/lib/chargers";
 import { useBaseStyle } from "@/lib/use-base-style";
 import ChargerLayer from "./charger-layer";
+import InstallCard from "./install-card";
 import { useChargers, useLocation } from "./use-chargers";
 import styles from "./finder.module.css";
 
@@ -19,8 +20,9 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
 
 type Snap = "peek" | "half" | "full";
 const snaps: Snap[] = ["peek", "half", "full"];
+const covered = (side: "top" | "bottom") => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
 /** The same heights as in the style sheet. */
-const heightOf = (snap: Snap) => snap === "peek" ? 148 : snap === "half" ? innerHeight * 0.52 : innerHeight - 64;
+const heightOf = (snap: Snap) => snap === "peek" ? 148 + covered("bottom") : snap === "half" ? innerHeight * 0.52 : innerHeight - 64 - covered("top");
 
 /** A panel that slides over the map on a phone. On a wide screen it is a card at the side. */
 function Sheet({ snap, onSnap, head, children, label }: { snap: Snap; onSnap: (snap: Snap) => void; head: ReactNode; children: ReactNode; label: string }) {
@@ -31,12 +33,13 @@ function Sheet({ snap, onSnap, head, children, label }: { snap: Snap; onSnap: (s
     dragged.current = false;
     if (wide() || (event.target as HTMLElement).closest("a, button:not([data-grip])")) return;
     drag.current = { y: event.clientY, from: heightOf(snap), last: event.clientY, time: event.timeStamp, speed: 0, moved: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
   };
-  const move = (event: PointerEvent) => {
+  const move = (event: PointerEvent<HTMLElement>) => {
     const state = drag.current;
     if (!state) return;
     if (!state.moved && Math.abs(event.clientY - state.y) < 5) return;
+    // Only a drag is captured. Otherwise the tap would not reach the button.
+    if (!state.moved) event.currentTarget.setPointerCapture(event.pointerId);
     state.moved = true;
     state.speed = (state.last - event.clientY) / Math.max(1, event.timeStamp - state.time);
     state.last = event.clientY; state.time = event.timeStamp;
@@ -67,11 +70,11 @@ function StateIcon({ state, size = 18 }: { state: ChargerState; size?: number })
   return <span className={styles.state} data-state={state} aria-hidden="true"><Icon size={size} strokeWidth={2.4} fill={state === "libre" ? "currentColor" : "none"} /></span>;
 }
 
-function Row({ charger, meters, onSelect }: { charger: Charger; meters: number | null; onSelect: (id: string) => void }) {
+function Row({ charger, old = false, meters, onSelect }: { charger: Charger; old?: boolean; meters: number | null; onSelect: (id: string) => void }) {
   return <li><button className={styles.row} onClick={() => onSelect(charger.id)}>
     <StateIcon state={charger.estado} />
     <span className={styles.what}><strong>{charger.nombre}</strong><small>{[charger.red !== "PUBLIC" && chargerNetworks[charger.red], charger.potenciaDesde && `${charger.potenciaDesde}+ kW`, charger.conectores?.join(" · "), charger.lugar].filter(Boolean).join(" · ") || "Cargador público"}</small></span>
-    <span className={styles.much}>{meters !== null && <b>{distanceText(meters)}</b>}<small data-state={charger.estado}>{stateNames[charger.estado]}</small></span>
+    <span className={styles.much}>{meters !== null && <b>{distanceText(meters)}</b>}<small data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}</small></span>
   </button></li>;
 }
 
@@ -82,7 +85,7 @@ function useDevice() {
   return device;
 }
 
-function Detail({ charger, updated, meters, near, onSelect, onBack }: { charger: Charger; updated: string; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
+function Detail({ charger, moment, meters, near, onSelect, onBack }: { charger: Charger; /** When Atlas got the state. */ moment: string; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
   const [copied, setCopied] = useState(false);
   const device = useDevice();
   const links = directions(charger);
@@ -105,7 +108,7 @@ function Detail({ charger, updated, meters, near, onSelect, onBack }: { charger:
       {charger.potenciaDesde && <div><dt>Potencia</dt><dd>{charger.potenciaDesde} kW o más</dd></div>}
       {!!charger.conectores?.length && <div><dt>Conectores</dt><dd className={styles.plugs}>{charger.conectores.map((type) => <span key={type}><Plug size={14} /> {type}</span>)}</dd></div>}
       <div><dt>Red</dt><dd>{chargerNetworks[charger.red]}</dd></div>
-      <div><dt>Última actualización</dt><dd>{clockText(updated)}</dd></div>
+      <div><dt>Última actualización</dt><dd>{moment}</dd></div>
       {meters !== null && <div><dt>Distancia</dt><dd>{distanceText(meters)} en línea recta</dd></div>}
     </dl>
     {charger.estado !== "libre" && near.length > 0 && <><h2>Libres cerca de este</h2>
@@ -117,7 +120,7 @@ function Detail({ charger, updated, meters, near, onSelect, onBack }: { charger:
 }
 
 export default function Finder({ initial }: { initial: string | null }) {
-  const { live, error, age, stale, retry } = useChargers();
+  const { live, error, age, now, old, retry } = useChargers();
   const [filter, setFilter] = useState<ChargerFilter>(noFilter);
   const [selected, setSelected] = useState<string | null>(initial);
   const [snap, setSnap] = useState<Snap>("half");
@@ -161,7 +164,7 @@ export default function Finder({ initial }: { initial: string | null }) {
   const charger = everyone.find((row) => row.id === selected) ?? null;
   // The chosen one stays on the map even when the filters leave it out.
   const pins = useMemo(() => charger && !rows.includes(charger) ? [...rows, charger] : rows, [rows, charger]);
-  const best = here && !elsewhere && !stale ? list.find((row) => row.estado === "libre") : undefined;
+  const best = here && !elsewhere && !old ? list.find((row) => row.estado === "libre") : undefined;
   const alternatives = useMemo(() => charger ? nearest(everyone.filter((row) => row.estado === "libre" && row.red !== "TAXI" && row.id !== charger.id
     && (!charger.conectores?.length || !row.conectores || row.conectores.some((type) => charger.conectores!.includes(type)))), charger.coordenadas).slice(0, 3) : [], [charger, everyone]);
   const fromHere = (row: Charger) => here ? distance(here, row.coordenadas) : null;
@@ -188,19 +191,19 @@ export default function Finder({ initial }: { initial: string | null }) {
   const connectors = connectorTypes.filter((type) => everyone.some((row) => row.conectores?.includes(type)));
   const hasTaxis = everyone.some((row) => row.red === "TAXI");
   const pick = (conector: ConnectorType) => { setLimit(25); setFilter((state) => ({ ...state, conector: state.conector === conector ? null : conector })); };
-  const status = live ? <span className={styles.live} data-stale={stale || !!error}><i />{stale || error ? "Último dato" : "Actualizado"} {ageText(age)}</span> : null;
+  const status = live ? <span className={styles.live} data-stale={old || !!error}><i />{old || error ? "Último dato" : "Actualizado"} {ageText(age)}</span> : null;
 
-  return <main className={styles.shell}>
+  return <main className={styles.shell} data-old={old}>
     <div className={styles.map}>
       {base !== undefined && <BaseMap ref={map} theme="light" blank={!base} styles={base ? { light: base } : undefined} center={start} zoom={11.3} minZoom={5} maxZoom={18.5}
         dragRotate={false} pitchWithRotate={false} touchPitch={false}>
-        <ChargerLayer rows={pins} selected={selected} at={here} onSelect={select} onMove={onMove} />
+        <ChargerLayer rows={pins} old={old} selected={selected} at={here} onSelect={select} onMove={onMove} />
       </BaseMap>}
     </div>
     <header className={styles.top}>
       <Link href="/" className={styles.home} aria-label="Volver al mapa de Atlas Uruguay"><AtlasMark size={26} /></Link>
       <div className={styles.chips} role="group" aria-label="Filtros">
-        <button aria-pressed={filter.libres} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, libres: !state.libres })); }}><Zap size={15} /> Libres ahora</button>
+        <button aria-pressed={filter.libres} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, libres: !state.libres })); }}><Zap size={15} /> {old ? "Estaban libres" : "Libres ahora"}</button>
         {everyone.some((row) => row.potenciaDesde) && <button aria-pressed={filter.rapidos} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, rapidos: !state.rapidos })); }}>Rápidos · {fastFrom}+ kW</button>}
         {connectors.map((type) => <button key={type} aria-pressed={filter.conector === type} onClick={() => pick(type)}>{type}</button>)}
         {hasTaxis && <button aria-pressed={filter.taxis} onClick={() => setFilter((state) => ({ ...state, taxis: !state.taxis }))}>Incluir los de taxis</button>}
@@ -211,17 +214,17 @@ export default function Finder({ initial }: { initial: string | null }) {
 
     {charger ? <Sheet key="detail" snap={snap} onSnap={slide} label={`Cargador ${charger.nombre}`} head={<div className={styles.hero} data-state={charger.estado}>
       <StateIcon state={charger.estado} size={26} />
-      <div><p data-state={charger.estado}>{stateNames[charger.estado]}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
-        <small>{[fromHere(charger) !== null && `a ${distanceText(fromHere(charger)!)}`, `${stale || error ? "dato de" : "actualizado"} ${ageText(age)}`].filter(Boolean).join(" · ")}</small></div>
+      <div><p data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
+        <small>{[fromHere(charger) !== null && `a ${distanceText(fromHere(charger)!)}`, `${old || error ? "último dato" : "actualizado"} ${ageText(age)}`].filter(Boolean).join(" · ")}</small></div>
       <button className={styles.close} aria-label="Volver a la lista" onClick={() => setSelected(null)}><ArrowLeft size={20} /></button>
     </div>}>
-      <Detail key={charger.id} charger={charger} updated={live!.actualizado} meters={fromHere(charger)} near={stale ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
+      <Detail key={charger.id} charger={charger} moment={momentText(live!.actualizado, now)} meters={fromHere(charger)} near={old ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
     </Sheet> : <Sheet key="list" snap={snap} onSnap={slide} label="Cargadores por cercanía" head={<div className={styles.title}>
-      <h1>{live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
+      <h1>{old ? <><b>{rows.length}</b> {rows.length === 1 ? "cargador" : "cargadores"}</> : live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
     </div>}>
       {!live && !error && <p className={styles.message} role="status"><span className="loader" /> Consultando a UTE…</p>}
-      {error && <p className={styles.warning} role="alert">{error} <button onClick={retry}><RotateCw size={14} /> Reintentar</button></p>}
-      {live && !error && stale && <p className={styles.warning} role="status">Estos estados pueden haber cambiado. <button onClick={retry}><RotateCw size={14} /> Actualizar</button></p>}
+      {error && <p className={styles.warning} role="alert">{old && `Son los últimos estados que tenemos (${ageText(age)}) y pueden haber cambiado. `}{error} <button onClick={retry}><RotateCw size={14} /> Reintentar</button></p>}
+      {old && !error && <p className={styles.warning} role="status">Son los últimos estados que tenemos ({ageText(age)}) y pueden haber cambiado. <button onClick={retry}><RotateCw size={14} /> Actualizar</button></p>}
       {live && selected !== null && !charger && <p className={styles.warning} role="status">UTE ya no informa el cargador de ese enlace.</p>}
       {live && !here && <div className={styles.ask}>
         <button className={styles.primary} onClick={toMe} disabled={where.status === "asking"}><LocateFixed size={19} /> {where.status === "asking" ? "Buscándote…" : "Encontrar el más cercano"}</button>
@@ -230,11 +233,12 @@ export default function Finder({ initial }: { initial: string | null }) {
           : "Tu ubicación no sale de este dispositivo. También podés mover el mapa."}</small></div>}
       {best && <button className={styles.best} onClick={() => select(best.id)}><StateIcon state="libre" size={24} />
         <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>a {distanceText(best.metros)}</em></span><Navigation size={20} fill="currentColor" /></button>}
+      {live && !old && !error && <InstallCard />}
       {live && <h2>{elsewhere ? "Cerca de esta zona" : here ? "Todos, por cercanía" : "Cerca del centro del mapa"}</h2>}
       {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => setFilter(noFilter)}>Quitar filtros</button></p>}
-      <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} meters={fromHere(row)} onSelect={select} />)}</ul>
+      <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} old={old} meters={fromHere(row)} onSelect={select} />)}</ul>
       {list.length > limit && <button className={styles.back} onClick={() => setLimit(limit + 50)}>Ver más</button>}
-      {live && <p className={styles.note}><b>Última actualización: {clockText(live.actualizado)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Estado informado por la app <a href={chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve</a>. Atlas no es un sitio de UTE. Las distancias son en línea recta.</p>}
+      {live && <p className={styles.note}><b>Última actualización: {momentText(live.actualizado, now)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Estado informado por la app <a href={chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve</a>. Atlas no es un sitio de UTE. Las distancias son en línea recta.</p>}
     </Sheet>}
   </main>;
 }

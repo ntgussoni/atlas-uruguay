@@ -1,32 +1,33 @@
 .shell { position: relative; height: 100dvh; overflow: hidden; background: #e2edf7; }
 .map { position: absolute; inset: 0; }
 
-.top { position: absolute; top: 12px; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 9px; padding-left: 12px; pointer-events: none; }
+.top { position: absolute; top: calc(12px + var(--safe-top)); left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 9px; padding-left: 12px; pointer-events: none; }
 .top > * { pointer-events: auto; }
 .home { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; background: white; box-shadow: 0 4px 18px #10234a26; }
 .chips { display: flex; gap: 7px; min-width: 0; overflow-x: auto; padding: 6px 12px 10px 0; margin-bottom: -4px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
 .chips button { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 15px; border-radius: 20px; background: white; box-shadow: 0 3px 12px #10234a21; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .2s, color .2s; }
 .chips button[aria-pressed=true] { background: var(--ink); color: white; }
-.area { position: absolute; top: 72px; left: 50%; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--brand); color: white; font-weight: 650; box-shadow: 0 4px 16px #10234a3d; white-space: nowrap; animation: appear .25s; }
+.area { position: absolute; top: calc(72px + var(--safe-top)); left: 50%; z-index: 3; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 20px; background: var(--brand); color: white; font-weight: 650; box-shadow: 0 4px 16px #10234a3d; white-space: nowrap; animation: appear .25s; }
 .locate { position: absolute; right: 14px; bottom: calc(52dvh + 14px); z-index: 3; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: white; color: var(--brand); box-shadow: 0 4px 18px #10234a33; transition: bottom .34s cubic-bezier(.2, .9, .3, 1); }
-.locate[data-snap=peek] { bottom: 162px; }
+.locate[data-snap=peek] { bottom: calc(162px + var(--safe-bottom)); }
 .locate[data-snap=full] { visibility: hidden; }
 
 /* The heights are repeated in finder.tsx. */
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; height: 52dvh; display: flex; flex-direction: column; border-radius: 26px 26px 0 0; background: white; box-shadow: 0 -10px 40px #10234a2b; transition: height .34s cubic-bezier(.2, .9, .3, 1); }
-.sheet[data-snap=peek] { height: 148px; }
-.sheet[data-snap=full] { height: calc(100dvh - 64px); }
+.sheet[data-snap=peek] { height: calc(148px + var(--safe-bottom)); }
+.sheet[data-snap=full] { height: calc(100dvh - 64px - var(--safe-top)); }
 .sheet[data-dragging=true] { transition: none; }
 .head { flex: none; padding: 0 20px 14px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .grip { display: grid; place-items: center; width: 100%; height: 26px; padding: 0; touch-action: none; }
 .grip i { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
-.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px calc(24px + env(safe-area-inset-bottom)); animation: appear .28s; }
+.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px calc(24px + var(--safe-bottom)); animation: appear .28s; }
 .body h2 { margin: 22px 0 4px; font-size: 16px; }
 
 .title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .title h1 { font-size: 27px; line-height: 1.1; white-space: nowrap; }
 .title h1 b { color: #0b8a52; }
+.shell[data-old=true] .title h1 b { color: inherit; }
 .title h1 span { font-size: 16px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .live { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text); white-space: nowrap; }
 .live i { width: 8px; height: 8px; border-radius: 50%; background: #0b8a52; animation: pulse 2.4s infinite; }
@@ -36,6 +37,9 @@
 .state[data-state=ocupado] { background: var(--tint); color: var(--brand); }
 .state[data-state=no-disponible] { background: #eceff4; color: #5b6880; }
 .state[data-state=con-falla] { background: #fdeeda; color: #a2470a; }
+/* What was true a while ago does not look like now. */
+.shell[data-old=true] .state { background: #eceff4; color: #5b6880; animation: none; }
+.shell[data-old=true] :is(small, p)[data-state] { color: #5b6880; }
 .shell [data-state=libre]:is(small, p) { color: #08713f; }
 .shell [data-state=ocupado]:is(small, p) { color: var(--brand-deep); }
 .shell [data-state=no-disponible]:is(small, p) { color: #5b6880; }
@@ -91,6 +95,15 @@
 .back { margin-top: 8px; }
 .message { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; color: var(--text); }
 .warning { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: 13px; background: #fff4d6; color: #5c4300; line-height: 1.45; }
+
+.install { position: relative; display: flex; align-items: center; gap: 13px; margin-top: 16px; padding: 13px 40px 13px 14px; border-radius: 18px; background: var(--soft); }
+.install > img { flex: none; border-radius: 12px; box-shadow: 0 1px 5px #10234a26; }
+.install strong { display: block; font-size: 15px; font-weight: 650; }
+.install p { color: var(--text); font-size: 13px; line-height: 1.45; }
+.install p svg { display: inline; vertical-align: -2px; color: var(--brand); }
+.install .add { min-height: 40px; margin-top: 8px; padding: 0 16px; border-radius: 12px; background: var(--brand); color: white; font-weight: 650; }
+.install .add:hover { background: var(--brand-deep); }
+.install .no { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 40px; height: 40px; color: var(--muted); }
 
 @keyframes appear { from { opacity: 0; } }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 #0b8a5266; } 70%, 100% { box-shadow: 0 0 0 8px #0b8a5200; } }

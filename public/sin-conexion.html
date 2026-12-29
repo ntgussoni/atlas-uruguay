@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#174FE4">
+<title>Sin conexión · Atlas Uruguay</title>
+<style>
+  body { margin: 0; min-height: 100dvh; box-sizing: border-box; padding: 24px; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; background: #f7f9fe; color: #10234a; font: 16px/1.5 "Public Sans Variable", system-ui, sans-serif; }
+  h1 { margin: 6px 0 0; font-size: 26px; line-height: 1.15; }
+  p { margin: 0; max-width: 34ch; color: #354968; }
+  button, a { display: block; box-sizing: border-box; width: min(300px, 100%); padding: 14px; border: 0; border-radius: 14px; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+  button { margin-top: 10px; background: #174fe4; color: white; }
+  a { background: #e3edff; color: #123db6; }
+</style>
+</head>
+<body>
+<svg width="56" height="56" viewBox="0 0 40 40" aria-hidden="true"><path fill="#174FE4" d="M17.3 4a3 3 0 0 1 5.4 0l16 31.7a1 1 0 0 1-1.3 1.4l-10.6-4.9L20 18.5l-6.8 13.7-10.6 4.9a1 1 0 0 1-1.3-1.4Z"/><path fill="#102A64" d="M20 18.5 26.8 12l11.9 23.7a1 1 0 0 1-1.3 1.4l-10.6-4.9Z"/><circle fill="#FFB322" cx="20" cy="33" r="5"/></svg>
+<h1>No hay conexión</h1>
+<p>Esta parte de Atlas necesita internet. El mapa y los cargadores guardan lo último que viste.</p>
+<button onclick="location.reload()">Reintentar</button>
+<a href="/cargadores">Ver los cargadores</a>
+<a href="/">Ver el mapa</a>
+<script>addEventListener("online", () => location.reload());</script>
+</body>
+</html>
