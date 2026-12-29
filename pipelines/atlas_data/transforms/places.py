@@ -2,7 +2,7 @@
 
 options.layers is a list. Each entry names a file key and says which column holds each field:
   file, kind (fixed text) or kind_from (column), id (column or list), name, address (list), locality,
-  department, lat, lon, crs, keep {output: column}, where {column: regex}, member (pattern inside an archive)
+  department, lat, lon, crs, keep {output: column}, where {column: regex}, shape (Point, for a file that mixes places and routes), member (pattern inside an archive)
 Everything not mapped is dropped, so contact details never reach a table by accident.
 """
 import html
@@ -107,6 +107,10 @@ def layer(ctx, rule):
             raise SourceError(f"{ctx.id}: {file.name} no longer has {', '.join(sorted(missing))}. It has {', '.join(map(str, frame.columns))}")
         for column, pattern in (rule.get("where") or {}).items():
             frame = frame[frame[column].astype(str).str.contains(pattern, case=False, regex=True)]
+        if rule.get("shape"):
+            other = frame.geometry.geom_type != rule["shape"]
+            ctx.report["other_shapes"] += int(other.sum())
+            frame = frame[~other]
         shapes = None
         if isinstance(frame, geopandas.GeoDataFrame):
             shapes = frame.geometry

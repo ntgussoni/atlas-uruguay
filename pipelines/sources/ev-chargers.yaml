@@ -14,6 +14,6 @@ fetch:
 transform: places
 options:
   layers:
-    - {file: chargers, kind: ev-charger, name: Name, address: Direccion, locality: Ciudad, department: Departamento, keep: {power: Potencia, connectors: Tipo, cable: Tiene_Cable, access: Uso_exclusivo_para_taxis}}
+    - {file: chargers, shape: Point, kind: ev-charger, name: Name, address: Direccion, locality: Ciudad, department: Departamento, keep: {power: Potencia, connectors: Tipo, cable: Tiene_Cable, access: Uso_exclusivo_para_taxis}}
 checks:
-  features: {min_rows: 140, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}
+  features: {min_rows: 65, unique: [kind, id], not_null: [kind, id], filled: {lon: 0.95}}

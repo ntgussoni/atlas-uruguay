@@ -100,6 +100,8 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REFRESH_PARCELS: ${{ inputs.padrones }}
+          # La baja que alguien revisó también vale para el mapa.
+          ATLAS_ACCEPTED_DROPS: ${{ inputs.aceptar_baja && inputs.fuentes || '' }}
         run: |
           args=()
           # En el primer domingo del mes también se actualiza el catastro.
