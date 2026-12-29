@@ -84,7 +84,7 @@ To go back, copy an earlier `site/editions/<edition>.json` over `site/latest.jso
 ## When something goes wrong
 
 - A source that fails, loses columns, drops more than 10% of its rows or ends earlier than before keeps its last good version. The others continue and the run ends in error.
-- After reviewing a real drop, accept it with `python -m atlas_data run <source> --accept-drop`.
+- After reviewing a real drop, accept it with `python -m atlas_data run <source> --accept-drop`. The map has its own check: set `ATLAS_ACCEPTED_DROPS` to the same names when building its files. The workflow does both with **Aceptar menos filas**.
 - A release is published only when no place, feature or observation is repeated and every observation has a known place and indicator.
 
 ## Privacy

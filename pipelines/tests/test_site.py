@@ -1,8 +1,10 @@
 """The files of the national map, from a small invented country."""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import duckdb
 import numpy
@@ -58,7 +60,7 @@ class Site(unittest.TestCase):
 
     def test_a_loss_of_coverage_stops_the_update(self):
         def files(total, last):
-            return {"mapa.json": {"areas": {"departamento": [{}] * 19, "seccional": [{}] * 280}, "lugares": [{"id": "escuelas", "total": total}],
+            return {"mapa.json": {"areas": {"departamento": [{}] * 19, "seccional": [{}] * 280}, "lugares": [{"id": "escuelas", "fuente": "primary-schools", "total": total}],
                                   "indicadores": [{"id": "hurtos", "periodos": [{"hasta": last}]}]}}
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "mapa.json").write_text(json.dumps(files(100, "2026-09")["mapa.json"]), encoding="utf-8")
@@ -66,6 +68,8 @@ class Site(unittest.TestCase):
             for worse in (files(40, "2026-12"), files(100, "2026-06")):
                 with self.assertRaises(SourceError):
                     site.review(worse, folder)
+            with mock.patch.dict(os.environ, {"ATLAS_ACCEPTED_DROPS": "ev-chargers primary-schools"}):
+                site.review(files(40, "2026-12"), folder)
 
     def test_squares_count_each_parcel_once_and_stay_in_their_department(self):
         # Four parcels at one place and one of them cut in two. A fifth, next to them, is in another department.

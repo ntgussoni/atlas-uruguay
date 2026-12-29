@@ -3,6 +3,7 @@
 They are read from the published release, so the map never shows data that did not pass its checks.
 """
 import json
+import os
 import re
 from pathlib import Path
 
@@ -615,7 +616,8 @@ def build(database, release, out=OUT, tables=None):
 
 
 def review(files, out):
-    """Compare with the published files. A loss of coverage stops the update."""
+    """Compare with the published files. A loss of coverage stops the update, except in the sources whose drop someone reviewed."""
+    accepted = os.environ.get("ATLAS_ACCEPTED_DROPS", "").split()
     new, problems = files["mapa.json"], []
     if len(new["areas"]["departamento"]) != 19:
         problems.append(f"{len(new['areas']['departamento'])} departments")
@@ -631,7 +633,7 @@ def review(files, out):
             if new_squares < (1 - MAX_DROP) * old_squares:
                 problems.append(f"land squares fell from {old_squares} to {new_squares}")
         for place in old["lugares"]:
-            if place["id"] in layers and layers[place["id"]]["total"] < (1 - MAX_DROP) * place["total"]:
+            if place["id"] in layers and place["fuente"] not in accepted and layers[place["id"]]["total"] < (1 - MAX_DROP) * place["total"]:
                 problems.append(f"{place['id']} fell from {place['total']} to {layers[place['id']]['total']}")
         for item in old["indicadores"]:
             if item["id"] in series and series[item["id"]]["periodos"][0]["hasta"] < item["periodos"][0]["hasta"]:
