@@ -41,7 +41,7 @@ export function useChargers() {
         if (!active || request.signal.aborted) return;
         showSaved();
         // The browser gives a TypeError when it cannot reach Atlas at all.
-        setError(!navigator.onLine || reason instanceof TypeError ? "No hay conexión. Reintentamos solos." : "UTE no está informando el estado de los cargadores. Reintentamos solos.");
+        setError(!navigator.onLine || reason instanceof TypeError ? "No hay conexión. Reintentamos solos." : "No pudimos consultar el estado de los cargadores. Reintentamos solos.");
       } finally {
         if (active && !request.signal.aborted) timer = setTimeout(update, untilRefresh(Date.now()) + 1000 + Math.random() * 4000);
       }

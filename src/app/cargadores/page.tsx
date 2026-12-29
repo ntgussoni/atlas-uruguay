@@ -13,9 +13,9 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Cargadores", statusBarStyle: "default" },
   ...pageMetadata({
     title: "Cargadores de autos eléctricos libres ahora en Uruguay",
-    description: "Encontrá el cargador más cerca, mirá si está libre u ocupado según UTE y abrí el camino en Google Maps, Waze o tu app de mapas.",
+    description: "Encontrá el cargador más cerca, mirá si está libre u ocupado y abrí el camino en Google Maps, Waze o tu app de mapas.",
     path: "/cargadores",
-    keywords: ["cargadores eléctricos", "autos eléctricos", "UTE Mueve", "Ruta Eléctrica", "cargador libre", "CCS2", "Tipo 2", "Uruguay"],
+    keywords: ["cargadores eléctricos", "autos eléctricos", "Ruta Eléctrica", "cargador libre", "CCS2", "Tipo 2", "Uruguay"],
     image: pageCard("cargadores"),
   }),
 };
