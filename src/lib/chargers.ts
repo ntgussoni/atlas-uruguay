@@ -99,17 +99,25 @@ export function ageText(ms: number) {
   return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
+/** The connectors that a filter leaves. No Tipo 2 of the country reaches `fastFrom`. */
+const usable = (row: Charger, { conector, rapidos }: Pick<ChargerFilter, "conector" | "rapidos">) =>
+  Object.entries(row.porConector ?? {}).filter(([type]) => conector ? type === conector : !rapidos || type !== "Tipo 2");
 /** Free for someone who needs that connector, or a fast one. Without its state, the one of the station counts. */
 export function isFree(row: Charger, { conector = null, rapidos = false }: Partial<Pick<ChargerFilter, "conector" | "rapidos">> = {}) {
-  if (row.estado !== "libre" || !row.porConector) return row.estado === "libre";
-  // No Tipo 2 of the country reaches `fastFrom`.
-  const states = Object.entries(row.porConector).filter(([type]) => conector ? type === conector : !rapidos || type !== "Tipo 2");
+  const states = usable(row, { conector, rapidos });
+  if (row.estado !== "libre") return false;
   return !states.length || states.some(([, state]) => state === "libre" || state === "parcial");
 }
-/** The connectors that are taken or out of service at a station that is free. */
-export const takenConnectors = (row: Charger) => row.estado !== "libre" ? [] : connectorTypes.flatMap((tipo) => {
+/** The station as someone with that filter finds it: taken when the connectors they can use are taken, even if another one is free. */
+export function seenWith(row: Charger, filter: Pick<ChargerFilter, "conector" | "rapidos">): Charger {
+  if (row.estado !== "libre" || isFree(row, filter)) return row;
+  const busy = usable(row, filter).some(([, state]) => state === "ocupado");
+  return { ...row, estado: busy ? "ocupado" : "no-disponible" };
+}
+/** The connectors that are not like the station: the taken ones where it is free, and the free ones where it is not. */
+export const otherConnectors = (row: Charger) => connectorTypes.flatMap((tipo) => {
   const estado = row.porConector?.[tipo];
-  return estado === "ocupado" || estado === "no-disponible" ? [{ tipo, estado }] : [];
+  return estado && (estado === "libre" || estado === "parcial") !== (row.estado === "libre") ? [{ tipo, estado }] : [];
 });
 
 export type ChargerFilter = { libres: boolean; conector: ConnectorType | null; taxis: boolean; rapidos: boolean; cable: boolean };

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, t
 import { ArrowLeft, ArrowUpRight, Cable, Check, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, Zap } from "lucide-react";
 import { AtlasMark } from "@/components/atlas-brand";
 import { Map as BaseMap, type MapRef } from "@/components/ui/map";
-import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, isFree, momentText, nearest, noFilter, pastStateNames, refreshMs, stateNames, takenConnectors, uteAppAndroid,
+import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, isFree, momentText, nearest, noFilter, pastStateNames, otherConnectors, refreshMs, seenWith, stateNames, uteAppAndroid,
   type Charger, type ChargerFilter, type ChargerState, type ConnectorType } from "@/lib/chargers";
 import { useBaseStyle } from "@/lib/use-base-style";
 import ChargerLayer from "./charger-layer";
@@ -70,12 +70,12 @@ function StateIcon({ state, size = 18 }: { state: ChargerState; size?: number })
   return <span className={styles.state} data-state={state} aria-hidden="true"><Icon size={size} strokeWidth={2.4} fill={state === "libre" ? "currentColor" : "none"} /></span>;
 }
 
-/** What changes the plan of the driver: bringing a cable, or a connector that is taken at a free station. */
+/** What changes the plan of the driver: bringing a cable, or a connector that is not like the rest of the station. */
 function Heads({ charger, old }: { charger: Charger; old: boolean }) {
-  const taken = old ? [] : takenConnectors(charger);
-  if (charger.cable !== "propio" && !taken.length) return null;
+  const others = old ? [] : otherConnectors(charger);
+  if (charger.cable !== "propio" && !others.length) return null;
   return <span className={styles.heads}>{charger.cable === "propio" && <em><Cable size={13} aria-hidden="true" /> {cableNames.propio}</em>}
-    {taken.map(({ tipo, estado }) => <em key={tipo} data-taken>{tipo} {connectorStateNames[estado].toLowerCase()}</em>)}</span>;
+    {others.map(({ tipo, estado }) => <em key={tipo} data-other>{tipo} {connectorStateNames[estado].toLowerCase()}</em>)}</span>;
 }
 
 function Row({ charger, old = false, meters, onSelect }: { charger: Charger; old?: boolean; meters: number | null; onSelect: (id: string) => void }) {
@@ -144,17 +144,18 @@ export default function Finder({ initial }: { initial: string | null }) {
   const map = useRef<MapRef>(null);
   const base = useBaseStyle();
   const padding = useCallback((at: Snap) => wide() ? { left: 408, top: 0, right: 0, bottom: 0 } : { left: 0, right: 0, top: 104, bottom: Math.min(heightOf(at), heightOf("half")) }, []);
-  const everyone = useMemo(() => live?.cargadores ?? [], [live]);
+  /** With the state that matters for the chosen connector, everywhere: list, pins, counts and the open charger. */
+  const everyone = useMemo(() => (live?.cargadores ?? []).map((row) => seenWith(row, filter)), [live, filter]);
   const rows = useMemo(() => filterChargers(everyone, filter), [everyone, filter]);
 
   /** Shows the person and the free chargers around them in one view. */
   const frame = useCallback((at: [number, number]) => {
-    const around = nearest(rows, at), free = around.filter((row) => isFree(row, filter));
+    const around = nearest(rows, at), free = around.filter((row) => row.estado === "libre");
     const points = [at, ...(free.length ? free : around).slice(0, 3).map((row) => row.coordenadas)];
     const x = points.map(([lon]) => lon), y = points.map(([, lat]) => lat);
     map.current?.setPadding(padding(snap));
     map.current?.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: 46, maxZoom: 15, duration: still() ? 0 : 900 });
-  }, [rows, filter, padding, snap]);
+  }, [rows, padding, snap]);
   const waiting = useRef(false);
   const [ready, setReady] = useState(false);
   const { where, locate } = useLocation((at) => {
@@ -176,11 +177,11 @@ export default function Finder({ initial }: { initial: string | null }) {
   const charger = everyone.find((row) => row.id === selected) ?? null;
   // The chosen one stays on the map even when the filters leave it out.
   const pins = useMemo(() => charger && !rows.includes(charger) ? [...rows, charger] : rows, [rows, charger]);
-  const best = here && !elsewhere && !old ? list.find((row) => isFree(row, filter)) : undefined;
-  const alternatives = useMemo(() => charger ? nearest(everyone.filter((row) => isFree(row) && row.red !== "TAXI" && row.id !== charger.id
-    && (!charger.conectores?.length || !row.conectores || row.conectores.some((type) => charger.conectores!.includes(type) && isFree(row, { conector: type })))), charger.coordenadas).slice(0, 3) : [], [charger, everyone]);
+  const best = here && !elsewhere && !old ? list.find((row) => row.estado === "libre") : undefined;
+  const alternatives = useMemo(() => charger ? nearest((filter.conector || filter.rapidos ? rows : everyone).filter((row) => row.estado === "libre" && row.red !== "TAXI" && row.id !== charger.id
+    && (!charger.conectores?.length || !row.conectores || row.conectores.some((type) => charger.conectores!.includes(type) && isFree(row, { conector: type })))), charger.coordenadas).slice(0, 3) : [], [charger, everyone, rows, filter]);
   const fromHere = (row: Charger) => here ? distance(here, row.coordenadas) : null;
-  const free = rows.filter((row) => isFree(row, filter)).length;
+  const free = rows.filter((row) => row.estado === "libre").length;
 
   const select = useCallback((id: string | null) => {
     setSelected(id);
@@ -227,7 +228,7 @@ export default function Finder({ initial }: { initial: string | null }) {
 
     {charger ? <Sheet key="detail" snap={snap} onSnap={slide} label={`Cargador ${charger.nombre}`} head={<div className={styles.hero} data-state={charger.estado}>
       <StateIcon state={charger.estado} size={26} />
-      <div><p data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
+      <div><p data-state={charger.estado}>{(old ? pastStateNames : stateNames)[charger.estado]}{!old && otherConnectors(charger).map(({ tipo, estado }) => ` · ${tipo} ${connectorStateNames[estado].toLowerCase()}`)}{charger.red === "TAXI" && " · solo taxis"}</p><h1>{charger.nombre}</h1>
         <small>{[fromHere(charger) !== null && `a ${distanceText(fromHere(charger)!)}`, `${old || error ? "último dato" : "actualizado"} ${ageText(age)}`].filter(Boolean).join(" · ")}</small></div>
       <button className={styles.close} aria-label="Volver a la lista" onClick={() => setSelected(null)}><ArrowLeft size={20} /></button>
     </div>}>
@@ -245,7 +246,7 @@ export default function Finder({ initial }: { initial: string | null }) {
           : where.status === "failed" ? "No pudimos saber dónde estás. Probá de nuevo o mové el mapa hasta donde estés."
           : "Tu ubicación no sale de este dispositivo. También podés mover el mapa."}</small></div>}
       {best && <button className={styles.best} onClick={() => select(best.id)}><StateIcon state="libre" size={24} />
-        <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>{[`a ${distanceText(best.metros)}`, !takenConnectors(best).length && best.potencia && `${best.potencia} kW`, best.cable === "propio" && "llevá tu cable"].filter(Boolean).join(" · ")}</em></span><Navigation size={20} fill="currentColor" /></button>}
+        <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>{[`a ${distanceText(best.metros)}`, !otherConnectors(best).length && best.potencia && `${best.potencia} kW`, best.cable === "propio" && "llevá tu cable"].filter(Boolean).join(" · ")}</em></span><Navigation size={20} fill="currentColor" /></button>}
       {live && !old && !error && <InstallCard />}
       {live && <h2>{elsewhere ? "Cerca de esta zona" : here ? "Todos, por cercanía" : "Cerca del centro del mapa"}</h2>}
       {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => setFilter(noFilter)}>Quitar filtros</button></p>}

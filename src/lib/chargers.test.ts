@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, saveChargers, takenConnectors, type Charger } from "./chargers";
+import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, otherConnectors, saveChargers, seenWith, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
 /** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
@@ -109,7 +109,12 @@ describe("finding a charger", () => {
     const mixed = row({ conectores: ["Tipo 2", "CCS2"], porConector: { "Tipo 2": "parcial", CCS2: "ocupado" } });
     expect([isFree(mixed), isFree(mixed, { conector: "Tipo 2" }), isFree(mixed, { conector: "CCS2" }), isFree(mixed, { rapidos: true }), isFree(row({}), { conector: "CCS2" }), isFree(row({ estado: "ocupado" }))]).toEqual([true, true, false, false, true, false]);
     expect(filterChargers([mixed], { ...noFilter, libres: true, conector: "CCS2" })).toEqual([]);
-    expect(takenConnectors(mixed)).toEqual([{ tipo: "CCS2", estado: "ocupado" }]);
+    expect(otherConnectors(mixed)).toEqual([{ tipo: "CCS2", estado: "ocupado" }]);
+    // The page shows the station with the state of the chosen connector.
+    expect([{}, { conector: "Tipo 2" as const }, { conector: "CCS2" as const }, { rapidos: true }, { conector: "GB/T" as const }].map((patch) => seenWith(mixed, { ...noFilter, ...patch }).estado))
+      .toEqual(["libre", "libre", "ocupado", "ocupado", "libre"]);
+    expect(otherConnectors(seenWith(mixed, { ...noFilter, conector: "CCS2" }))).toEqual([{ tipo: "Tipo 2", estado: "parcial" }]);
+    expect(seenWith(row({ conectores: ["CCS2", "GB/T"], porConector: { CCS2: "no-disponible", "GB/T": "libre" } }), { ...noFilter, conector: "CCS2" }).estado).toBe("no-disponible");
     expect(filterChargers([row({ cable: "propio" }), row({ cable: "algunos" }), row({ cable: null })], { ...noFilter, cable: true })).toHaveLength(1);
   });
 

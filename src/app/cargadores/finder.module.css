@@ -65,7 +65,7 @@
 .what small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
 .heads { display: flex; flex-wrap: wrap; gap: 3px 6px; margin-top: 2px; }
 .heads em { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 7px; background: #fff4d6; color: #5c4300; font-size: 12px; font-style: normal; font-weight: 600; }
-.heads em[data-taken] { background: var(--soft); color: var(--text); }
+.heads em[data-other] { background: var(--soft); color: var(--text); }
 .much { flex: none; display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; }
 .much b { font-size: 15px; }
 .much small { font-size: 12.5px; font-weight: 600; }
