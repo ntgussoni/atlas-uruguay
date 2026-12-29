@@ -6,12 +6,13 @@ import { areaOf, nationalPath, nationalView, periodName, type National } from "@
 import { placeCard } from "@/lib/place-card";
 import { readPublicData } from "@/lib/public-data";
 import { placeName, sharedView } from "@/lib/share";
+import { absoluteUrl } from "@/lib/site";
 
 /** The share card of a map link, such as /og/mapa?mapa=hurtos&lugar=SA. */
 export async function GET(request: NextRequest) {
   const data = await readPublicData<National>(nationalPath);
   const shared = sharedView(data, Object.fromEntries(request.nextUrl.searchParams));
-  if (!shared) return Response.redirect(new URL("/opengraph-image", request.url), 307);
+  if (!shared) return Response.redirect(absoluteUrl("/opengraph-image"), 307);
   const { ref, item, own, topic } = shared, area = ref && areaOf(data, ref)!;
   const plain = !!ref && !item;
   const card = topic.mvd && !shared.query.has("ver") && !shared.query.has("padron")

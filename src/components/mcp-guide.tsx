@@ -2,9 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { absoluteUrl } from "@/lib/site";
 import styles from "./mcp-guide.module.css";
 
-export const mcpEndpoint = "https://atlas-uruguay.vercel.app/mcp";
+export const mcpEndpoint = absoluteUrl("/mcp");
 const name = "atlas-uruguay";
 const json = (value: object) => JSON.stringify(value, null, 2);
 const cursorLink = `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${encodeURIComponent(btoa(JSON.stringify({ url: mcpEndpoint })))}`;

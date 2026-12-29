@@ -126,6 +126,9 @@ jobs:
         # Si el aviso falla, el sitio muestra la edición nueva al día siguiente.
         continue-on-error: true
         working-directory: pipelines
+        env:
+          # La dirección del sitio, si no es la de siempre. Es una variable del repositorio, no un secreto.
+          ATLAS_SITE: ${{ vars.ATLAS_SITE }}
         # Los servidores del sitio tardan hasta un minuto en ver la edición nueva.
         run: sleep 75 && python -m atlas_data announce
       - name: Resumen

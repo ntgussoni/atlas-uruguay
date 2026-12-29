@@ -1,0 +1,12 @@
+.git
+.github
+.next
+.duckdb
+.vercel
+.env*
+.data-*
+.venv-data
+node_modules
+public/data
+pipelines
+docs

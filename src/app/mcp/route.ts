@@ -1,11 +1,13 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createAtlasMcp } from "@/lib/atlas-mcp";
+import { siteUrl } from "@/lib/site";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) {
+  // Behind a proxy, such as the one of Coolify, request.url has the inner address of the server.
+  if (origin && origin !== new URL(siteUrl).origin && origin !== new URL(request.url).origin) {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Origen no permitido" } }, { status: 403 });
   }
 

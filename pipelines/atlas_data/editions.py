@@ -7,6 +7,7 @@ moves last, so the site never mixes a half-uploaded edition with the previous on
 import gzip
 import hashlib
 import json
+import os
 import secrets
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ from .store import ROOT, read_json, work_dir, write_json
 from .tables import add_site_tables
 
 DATA = ROOT / "public/data"
-SITE = "https://atlas-uruguay.vercel.app"
+SITE = (os.environ.get("ATLAS_SITE") or "https://atlas-uruguay.vercel.app").rstrip("/")
 LATEST = "site/latest.json"
 NOTICE = "site/notice.json"
 PACKED = {".json", ".geojson"}
