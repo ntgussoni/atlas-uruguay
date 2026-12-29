@@ -28,7 +28,6 @@ export async function GET(request: NextRequest) {
       subtitle: item ? periodName(item.periodo) : topic.indicador.unidad,
       stats: item ? [{ value: signed(item), label: `${item.unidad}${own && own.area.id !== ref!.id ? `, en todo ${own.area.nombre}` : ""}` }] : [],
       map: { ...place, view },
-      caption: view && (topic.indicador.id === "cambio-poblacion" ? "Azul: creció. Naranja: bajó." : `Más oscuro: ${topic.indicador.id === "anio-construccion" ? "más nuevo" : "valor más alto"}`),
     });
   })();
   card.headers.set("Cache-Control", "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400");

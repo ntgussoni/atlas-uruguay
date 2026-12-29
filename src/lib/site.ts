@@ -16,7 +16,7 @@ export const siteDescription =
 export const repositoryUrl = "https://github.com/ntgussoni/atlas-uruguay";
 
 /** Site-wide share card from src/app/opengraph-image.tsx. Explicit images override file-based ones, so routes with their own card pass it in. */
-const defaultImage = { url: "/opengraph-image", alt: `${siteName}: ${siteTagline.toLowerCase()}` };
+const defaultImage = { url: "/opengraph-image?v=2", alt: `${siteName}: ${siteTagline.toLowerCase()}` };
 
 export const absoluteUrl = (path = "/") => new URL(path, `${siteUrl}/`).toString();
 
