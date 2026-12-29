@@ -15,13 +15,13 @@ const mark = (
 
 /** The font of the site. The image generator cannot read the WOFF2 files that the pages use. */
 let fonts: Promise<{ name: string; data: Buffer; weight: 500 | 700; style: "normal" }[]> | undefined;
-const loadFonts = () => fonts ??= Promise.all(([500, 700] as const).map(async (weight) =>
+export const loadFonts = () => fonts ??= Promise.all(([500, 700] as const).map(async (weight) =>
   ({ name: "Space Grotesk", weight, style: "normal" as const, data: await readFile(join(process.cwd(), "src/assets/og", `space-grotesk-${weight}.ttf`)) })));
 
-type Card = { eyebrow: string; title: string; subtitle?: string; stats?: { value: string; label: string }[]; map: CardMap; caption?: string };
+type Card = { eyebrow: string; title: string; subtitle?: string; stats?: { value: string; label: string }[]; map: CardMap };
 
 /** Branded 1200×630 social card, with the text on the left and a map on the right. */
-export async function ogCard({ eyebrow, title, subtitle, stats = [], map, caption }: Card) {
+export async function ogCard({ eyebrow, title, subtitle, stats = [], map }: Card) {
   const [image, loaded] = await Promise.all([mapImage(map), loadFonts()]);
   return new ImageResponse(
     (
@@ -44,10 +44,9 @@ export async function ogCard({ eyebrow, title, subtitle, stats = [], map, captio
             </div>)}
           </div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: mapSize.width }}>
+        <div style={{ display: "flex", alignItems: "center", width: mapSize.width }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={image} width={caption ? mapSize.width * 0.94 : mapSize.width} height={caption ? mapSize.height * 0.94 : mapSize.height} alt="" />
-          {caption && <span style={{ fontSize: 20, color: "#354968", textAlign: "center" }}>{caption}</span>}
+          <img src={image} width={mapSize.width} height={mapSize.height} alt="" />
         </div>
       </div>
     ),

@@ -65,6 +65,16 @@ export async function mapImage({ division, view, selected, point }: CardMap) {
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 }
 
+/** The outline of the country in one pale color, with a dot at each point. */
+export async function dotsImage(points: [number, number][], color: string) {
+  const { areas, project } = await drawing("departamento");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="0 0 ${box.width} ${box.height}">`
+    + `<path d="${areas.map(({ d }) => d).join("")}" fill="#fff" fill-opacity=".16"/>`
+    + points.map((point) => { const [x, y] = project(point); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.5" fill="#fff" stroke="${color}" stroke-width="1.5"/>`; }).join("")
+    + "</svg>";
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
 /** Where a place goes in a card. A town is a dot in its department. */
 export const cardMapOf = ({ division, id }: AreaRef, area: { departamento: string; centro?: [number, number] }): CardMap =>
   division === "barrio" ? { division: "barrio", selected: id } : { division: "departamento", selected: area.departamento, point: division === "departamento" ? undefined : area.centro };

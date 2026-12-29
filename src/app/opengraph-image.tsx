@@ -8,6 +8,7 @@ export const contentType = "image/png";
 /** A new edition of the data shows up within the hour, without a deployment. */
 export const revalidate = 3600;
 
+/** The address of the image comes from the text of this file. Raise the number when the drawing changes, so the apps that kept the old one ask again: 2. */
 export default function Image() {
   return summaryCard({
     eyebrow: "Datos abiertos",

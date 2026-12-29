@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { pageCard } from "@/lib/og-pages";
 import { single, type SearchParams } from "@/lib/params";
 import { pageMetadata } from "@/lib/site";
 import Finder from "./finder";
@@ -16,7 +15,7 @@ export const metadata: Metadata = {
     description: "Encontrá el cargador más cerca, mirá si está libre u ocupado y abrí el camino en Google Maps, Waze o tu app de mapas.",
     path: "/cargadores",
     keywords: ["cargadores eléctricos", "autos eléctricos", "Ruta Eléctrica", "cargador libre", "CCS2", "Tipo 2", "Uruguay"],
-    image: pageCard("cargadores"),
+    image: { url: "/og/cargadores", alt: "Mapa de Uruguay con los cargadores de autos eléctricos" },
   }),
 };
 
