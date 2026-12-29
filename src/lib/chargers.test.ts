@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, otherConnectors, saveChargers, seenWith, type Charger } from "./chargers";
+import { ageText, directions, distance, distanceText, filterChargers, isFree, momentText, nearest, noFilter, powerSteps, savedChargers, otherConnectors, savedFilter, saveChargers, saveFilter, seenWith, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
 /** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
@@ -137,6 +137,19 @@ describe("finding a charger", () => {
     expect(savedChargers()).toEqual(live);
     for (const key of store.keys()) store.set(key, "{broken");
     expect(savedChargers()).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it("remembers what describes the car, not that it wants a free one now", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => { store.set(key, value); } });
+    expect(savedFilter()).toEqual(noFilter);
+    saveFilter({ libres: true, conector: "CCS2", rapidos: true, cable: true, taxis: false });
+    expect(savedFilter()).toEqual({ libres: false, conector: "CCS2", rapidos: true, cable: true, taxis: false });
+    for (const key of store.keys()) store.set(key, JSON.stringify({ conector: "Otro", rapidos: "si" }));
+    expect(savedFilter()).toEqual(noFilter);
+    for (const key of store.keys()) store.set(key, "{broken");
+    expect(savedFilter()).toEqual(noFilter);
     vi.unstubAllGlobals();
   });
 

@@ -99,6 +99,18 @@ export function ageText(ms: number) {
   return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
+const filterKey = "atlas-cargadores-filtros";
+/** Leaves in this device what describes the car. "Libres" is about right now, so every visit starts without it. */
+export function saveFilter({ conector, rapidos, cable, taxis }: ChargerFilter) {
+  try { localStorage.setItem(filterKey, JSON.stringify({ conector, rapidos, cable, taxis })); } catch { /* Without space it is not remembered. */ }
+}
+export function savedFilter(): ChargerFilter {
+  try {
+    const data = JSON.parse(localStorage.getItem(filterKey) ?? "null") as Partial<ChargerFilter> | null;
+    return { ...noFilter, conector: connectorTypes.find((type) => type === data?.conector) ?? null, rapidos: data?.rapidos === true, cable: data?.cable === true, taxis: data?.taxis === true };
+  } catch { return noFilter; }
+}
+
 /** The connectors that a filter leaves. No Tipo 2 of the country reaches `fastFrom`. */
 const usable = (row: Charger, { conector, rapidos }: Pick<ChargerFilter, "conector" | "rapidos">) =>
   Object.entries(row.porConector ?? {}).filter(([type]) => conector ? type === conector : !rapidos || type !== "Tipo 2");

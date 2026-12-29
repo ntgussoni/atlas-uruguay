@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowUpRight, Cable, Check, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, Zap } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Cable, CarTaxiFront, Check, Gauge, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, X, Zap, type LucideIcon } from "lucide-react";
 import { AtlasMark } from "@/components/atlas-brand";
 import { Map as BaseMap, type MapRef } from "@/components/ui/map";
-import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, isFree, momentText, nearest, noFilter, pastStateNames, otherConnectors, refreshMs, seenWith, stateNames, uteAppAndroid,
-  type Charger, type ChargerFilter, type ChargerState, type ConnectorType } from "@/lib/chargers";
+import { ageText, cableNames, chargerNetworks, chargerSourceUrl, connectorStateNames, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, isFree, momentText, nearest, noFilter, pastStateNames, otherConnectors, refreshMs, savedFilter, saveFilter, seenWith, stateNames, uteAppAndroid,
+  type Charger, type ChargerFilter, type ChargerState } from "@/lib/chargers";
 import { useBaseStyle } from "@/lib/use-base-style";
 import ChargerLayer from "./charger-layer";
 import InstallCard from "./install-card";
@@ -86,6 +86,11 @@ function Row({ charger, old = false, meters, onSelect }: { charger: Charger; old
   </button></li>;
 }
 
+/** A filter. When it is on it changes color and icon, so it is clear without reading. */
+function Chip({ on, icon: Icon, onClick, children }: { on: boolean; icon: LucideIcon; onClick: () => void; children: ReactNode }) {
+  return <button aria-pressed={on} onClick={onClick}>{on ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : <Icon size={16} aria-hidden="true" />} {children}</button>;
+}
+
 /** The apps of this device. It is only known in the browser. */
 function useDevice() {
   const [device, setDevice] = useState<"apple" | "android" | null>(null);
@@ -134,6 +139,9 @@ function Detail({ charger, old, moment, meters, near, onSelect, onBack }: { char
 export default function Finder({ initial }: { initial: string | null }) {
   const { live, error, age, now, old, retry } = useChargers();
   const [filter, setFilter] = useState<ChargerFilter>(noFilter);
+  // Only the browser knows what this device remembers.
+  useEffect(() => { setFilter(savedFilter()); }, []);
+  const change = (patch: Partial<ChargerFilter>) => { const next = { ...filter, ...patch }; setLimit(25); setFilter(next); saveFilter(next); };
   const [selected, setSelected] = useState<string | null>(initial);
   const [snap, setSnap] = useState<Snap>("half");
   const [limit, setLimit] = useState(25);
@@ -203,7 +211,13 @@ export default function Finder({ initial }: { initial: string | null }) {
 
   const connectors = connectorTypes.filter((type) => everyone.some((row) => row.conectores?.includes(type)));
   const hasTaxis = everyone.some((row) => row.red === "TAXI");
-  const pick = (conector: ConnectorType) => { setLimit(25); setFilter((state) => ({ ...state, conector: state.conector === conector ? null : conector })); };
+  const active: { label: string; off: Partial<ChargerFilter> }[] = [
+    ...filter.conector ? [{ label: filter.conector, off: { conector: null } }] : [],
+    ...filter.rapidos ? [{ label: `${fastFrom}+ kW`, off: { rapidos: false } }] : [],
+    ...filter.cable ? [{ label: "Con cable", off: { cable: false } }] : [],
+    ...filter.libres ? [{ label: old ? "Estaban libres" : "Libres", off: { libres: false } }] : [],
+    ...filter.taxis ? [{ label: "También los de taxis", off: { taxis: false } }] : [],
+  ];
   const status = live ? <span className={styles.live} data-stale={old || !!error}><i />{old || error ? "Último dato" : "Actualizado"} {ageText(age)}</span> : null;
 
   return <main className={styles.shell} data-old={old}>
@@ -216,11 +230,11 @@ export default function Finder({ initial }: { initial: string | null }) {
     <header className={styles.top}>
       <Link href="/" className={styles.home} aria-label="Volver al mapa de Atlas Uruguay"><AtlasMark size={26} /></Link>
       <div className={styles.chips} role="group" aria-label="Filtros">
-        <button aria-pressed={filter.libres} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, libres: !state.libres })); }}><Zap size={15} /> {old ? "Estaban libres" : "Libres ahora"}</button>
-        {everyone.some((row) => row.potencia) && <button aria-pressed={filter.rapidos} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, rapidos: !state.rapidos })); }}>Rápidos · {fastFrom}+ kW</button>}
-        {everyone.some((row) => row.cable) && <button aria-pressed={filter.cable} onClick={() => { setLimit(25); setFilter((state) => ({ ...state, cable: !state.cable })); }}><Cable size={15} /> Con cable</button>}
-        {connectors.map((type) => <button key={type} aria-pressed={filter.conector === type} onClick={() => pick(type)}>{type}</button>)}
-        {hasTaxis && <button aria-pressed={filter.taxis} onClick={() => setFilter((state) => ({ ...state, taxis: !state.taxis }))}>Incluir los de taxis</button>}
+        <Chip on={filter.libres} icon={Zap} onClick={() => change({ libres: !filter.libres })}>{old ? "Estaban libres" : "Libres ahora"}</Chip>
+        {connectors.map((type) => <Chip key={type} on={filter.conector === type} icon={Plug} onClick={() => change({ conector: filter.conector === type ? null : type })}>{type}</Chip>)}
+        {everyone.some((row) => row.potencia) && <Chip on={filter.rapidos} icon={Gauge} onClick={() => change({ rapidos: !filter.rapidos })}>Rápidos · {fastFrom}+ kW</Chip>}
+        {everyone.some((row) => row.cable) && <Chip on={filter.cable} icon={Cable} onClick={() => change({ cable: !filter.cable })}>Con cable</Chip>}
+        {hasTaxis && <Chip on={filter.taxis} icon={CarTaxiFront} onClick={() => change({ taxis: !filter.taxis })}>Incluir los de taxis</Chip>}
       </div>
     </header>
     {here && panned && selected === null && distance(center, origin) > 1500 && <button className={styles.area} onClick={() => { setElsewhere(center); setPanned(false); setSnap("half"); }}><Search size={15} /> Buscar en esta zona</button>}
@@ -236,6 +250,9 @@ export default function Finder({ initial }: { initial: string | null }) {
     </Sheet> : <Sheet key="list" snap={snap} onSnap={slide} label="Cargadores por cercanía" head={<div className={styles.title}>
       <h1>{old ? <><b>{rows.length}</b> {rows.length === 1 ? "cargador" : "cargadores"}</> : live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
     </div>}>
+      {live && active.length > 0 && <div className={styles.active} role="group" aria-label="Filtros puestos"><span>Filtros</span>
+        {active.map(({ label, off }) => <button key={label} aria-label={`Quitar el filtro ${label}`} onClick={() => change(off)}>{label} <X size={14} strokeWidth={2.6} aria-hidden="true" /></button>)}
+        {active.length > 1 && <button className={styles.clear} aria-label="Quitar todos los filtros" onClick={() => change(noFilter)}>Quitar</button>}</div>}
       {!live && !error && <p className={styles.message} role="status"><span className="loader" /> Buscando cargadores…</p>}
       {error && <p className={styles.warning} role="alert">{old && `Son los últimos estados que tenemos (${ageText(age)}) y pueden haber cambiado. `}{error} <button onClick={retry}><RotateCw size={14} /> Reintentar</button></p>}
       {old && !error && <p className={styles.warning} role="status">Son los últimos estados que tenemos ({ageText(age)}) y pueden haber cambiado. <button onClick={retry}><RotateCw size={14} /> Actualizar</button></p>}
@@ -249,7 +266,7 @@ export default function Finder({ initial }: { initial: string | null }) {
         <span><small>El libre más cerca</small><strong>{best.nombre}</strong><em>{[`a ${distanceText(best.metros)}`, !otherConnectors(best).length && best.potencia && `${best.potencia} kW`, best.cable === "propio" && "llevá tu cable"].filter(Boolean).join(" · ")}</em></span><Navigation size={20} fill="currentColor" /></button>}
       {live && !old && !error && <InstallCard />}
       {live && <h2>{elsewhere ? "Cerca de esta zona" : here ? "Todos, por cercanía" : "Cerca del centro del mapa"}</h2>}
-      {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => setFilter(noFilter)}>Quitar filtros</button></p>}
+      {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => change(noFilter)}>Quitar filtros</button></p>}
       <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} old={old} meters={fromHere(row)} onSelect={select} />)}</ul>
       {list.length > limit && <button className={styles.back} onClick={() => setLimit(limit + 50)}>Ver más</button>}
       {live && <p className={styles.note}><b>Última actualización: {momentText(live.actualizado, now)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Atlas no opera los cargadores. <Link href="/fuentes">Fuentes de los datos</Link>. Las distancias son en línea recta.</p>}
