@@ -84,6 +84,7 @@
 .plugs span { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 10px; background: var(--soft); font-size: 13px; }
 
 .note { margin-top: 18px; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.note b { color: var(--text); font-weight: 650; }
 .note a { color: var(--brand); font-weight: 650; }
 .note a svg { display: inline; vertical-align: -2px; }
 .back, .message button, .warning button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; color: var(--brand); font-weight: 650; }

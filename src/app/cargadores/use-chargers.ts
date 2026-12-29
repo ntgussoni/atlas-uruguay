@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { maxChargerAgeMs, pollMs, type LiveChargers } from "@/lib/chargers";
+import { maxChargerAgeMs, untilRefresh, type LiveChargers } from "@/lib/chargers";
 
-/** Asks Atlas for the state every minute while the page is in sight. */
+/** Asks Atlas for the state when a newer one can exist, while the page is in sight. */
 export function useChargers() {
   const [live, setLive] = useState<LiveChargers | null>(null);
   const [error, setError] = useState("");
@@ -27,12 +27,12 @@ export function useChargers() {
         if (!active || request.signal.aborted) return;
         setError("UTE no está informando el estado de los cargadores. Reintentamos solos.");
       } finally {
-        if (active && !request.signal.aborted) timer = setTimeout(update, pollMs);
+        if (active && !request.signal.aborted) timer = setTimeout(update, untilRefresh(Date.now()) + 1000 + Math.random() * 4000);
       }
     };
     refresh.current = update;
     void update();
-    const tick = setInterval(() => setNow(Date.now()), 10_000);
+    const tick = setInterval(() => setNow(Date.now()), 5_000);
     document.addEventListener("visibilitychange", update);
     return () => { active = false; clearTimeout(timer); clearInterval(tick); controller?.abort(); document.removeEventListener("visibilitychange", update); };
   }, []);

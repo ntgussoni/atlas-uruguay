@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ageText, directions, distance, distanceText, filterChargers, nearest, noFilter, type Charger } from "./chargers";
 
 vi.mock("./charger-sites", () => ({ loadSites: async () => ({ addresses: [{ coordenadas: [-56.1802, -34.9], direccion: "18 de Julio y Ejido" }], placeOf: () => "Centro, Montevideo" }) }));
-vi.mock("./charger-cache", () => ({ dailyTraits: (ask: () => unknown) => ask() }));
+/** Like the shared cache: one answer per period, whichever instance asks, and no failures. */
+const { shared, kept } = vi.hoisted(() => {
+  const kept = new Map<number, unknown>();
+  return { kept, shared: async (period: number, ask: () => Promise<unknown>) => { if (!kept.has(period)) kept.set(period, await ask()); return kept.get(period); } };
+});
+vi.mock("./charger-cache", () => ({ dailyTraits: (ask: () => unknown) => ask(), sharedStates: shared }));
 
 const station = { id: 1, name: " Plaza  Uno ", lat: -34.9, lng: -56.18, chargeNetworkName: "PUBLIC", status: 0, statusDetails: "Available", source: "CargaME", countryCode: "UY" };
 const row = (patch: Partial<Charger>): Charger => ({ id: "ute-1", nombre: "Uno", coordenadas: [-56.18, -34.9], red: "PUBLIC", estado: "libre", direccion: null, lugar: null, conectores: ["CCS2"], potenciaDesde: 50, ...patch });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-beforeEach(() => { vi.resetModules(); vi.useFakeTimers({ now: Date.parse("2026-12-29T12:00:00Z") }); });
+beforeEach(() => { kept.clear(); vi.resetModules(); vi.useFakeTimers({ now: Date.parse("2026-12-29T12:00:00Z") }); });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 /** Answers like UTE. `stations` can change between calls. */
@@ -42,6 +47,10 @@ describe("state of the chargers", () => {
     expect(fetcher).toHaveBeenCalledTimes(10);
     vi.advanceTimersByTime(60_000);
     await loadLiveChargers();
+    expect(fetcher).toHaveBeenCalledTimes(11);
+    // Another instance of the server finds the answer of this period.
+    vi.resetModules();
+    await (await import("./chargers-api")).loadLiveChargers();
     expect(fetcher).toHaveBeenCalledTimes(11);
     expect(JSON.stringify(first)).not.toContain("secret-token");
   });

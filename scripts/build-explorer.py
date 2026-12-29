@@ -87,7 +87,7 @@ def catalog_sources(atlas, census, parcels, valuations, gtfs=None, stop_times=No
     add("ute-live", "Cargadores eléctricos en tiempo real", "Transporte", "UTE",
         "https://apps.apple.com/uy/app/ute-mueve/id1463591379", None,
         "Qué cargadores de autos eléctricos de todo el país están libres, ocupados, no disponibles o con falla, según UTE. "
-        "Atlas lo consulta como máximo cada 45 segundos en el servicio que usa la app UTE Mueve. "
+        "Atlas lo consulta como máximo una vez por minuto en el servicio que usa la app UTE Mueve. "
         "No es un conjunto de datos abiertos ni una API documentada: UTE puede cambiarla. El estado es de toda la estación. "
         "Los conectores y la potencia se actualizan una vez por día y la dirección sale del mapa de la Ruta Eléctrica.",
         mcp="extraer_dataset · fuente ute-live · filtros por estado, conector, red y potencia_minima, con paginación")

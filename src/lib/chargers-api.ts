@@ -2,18 +2,18 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { normalizeName } from "./data";
-import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, powerSteps, type Charger, type ChargerNetwork, type ConnectorType, type LiveChargers } from "./chargers";
-import { dailyTraits } from "./charger-cache";
+import { chargerNetworks, chargerStates, connectorTypes, distance, maxChargerAgeMs, periodOf, powerSteps, type Charger, type ChargerNetwork, type ConnectorType, type LiveChargers } from "./chargers";
+import { dailyTraits, sharedStates } from "./charger-cache";
 import { loadSites } from "./charger-sites";
 
 const base = "https://movilidadelectrica.ute.com.uy/api/v2";
-const cacheMs = 45_000, retryMs = 30_000;
+const retryMs = 30_000;
 /** UTE asks for an identifier per installation. It names no person. */
 const installation = randomBytes(7).toString("hex");
 
 let token: { value: string; expiresAt: number } | undefined;
 let pendingToken: Promise<string> | undefined;
-let snapshot: LiveChargers | undefined;
+let snapshot: { period: number; data: LiveChargers } | undefined;
 let pending: Promise<LiveChargers> | undefined;
 let retryAt = 0;
 
@@ -118,24 +118,26 @@ async function loadTraits() {
   catch { traitsRetryAt = Date.now() + 10 * 60_000; }
 }
 
+async function askStates(): Promise<LiveChargers> {
+  const [rows, sites] = await Promise.all([stations(), loadSites().catch(() => null), loadTraits()]);
+  const parsed = parseChargers(rows);
+  return { ...parsed, cargadores: parsed.cargadores.map((row) => ({ ...row, ...traits?.[row.id], ...sites && { direccion: nearestAddress(row, sites.addresses), lugar: sites.placeOf(row.coordenadas) } })) };
+}
+
 export async function loadLiveChargers(): Promise<LiveChargers> {
-  const age = snapshot ? Date.now() - Date.parse(snapshot.actualizado) : Infinity;
-  if (snapshot && age < cacheMs) return snapshot;
-  if (!pending && Date.now() < retryAt) {
-    if (snapshot && age < maxChargerAgeMs) return snapshot;
+  const now = Date.now(), period = periodOf(now);
+  // The last answer keeps its own time, so the page says how old it is.
+  const last = snapshot && now - Date.parse(snapshot.data.actualizado) < maxChargerAgeMs ? snapshot.data : null;
+  if (snapshot?.period === period) return snapshot.data;
+  if (!pending && now < retryAt) {
+    if (last) return last;
     throw new Error("El servicio de cargadores no está disponible.");
   }
-  pending ??= (async () => {
-    retryAt = Date.now() + retryMs;
-    const [rows, sites] = await Promise.all([stations(), loadSites().catch(() => null), loadTraits()]);
-    const parsed = parseChargers(rows);
-    snapshot = { ...parsed, cargadores: parsed.cargadores.map((row) => ({ ...row, ...traits?.[row.id], ...sites && { direccion: nearestAddress(row, sites.addresses), lugar: sites.placeOf(row.coordenadas) } })) };
-    return snapshot;
-  })().finally(() => { pending = undefined; });
+  pending ??= sharedStates(period, askStates).then((data) => { snapshot = { period, data }; return data; }, (error) => { retryAt = Date.now() + retryMs; throw error; })
+    .finally(() => { pending = undefined; });
   try { return await pending; }
   catch (error) {
-    // The last answer keeps its own time, so the page says how old it is.
-    if (snapshot && Date.now() - Date.parse(snapshot.actualizado) < maxChargerAgeMs) return snapshot;
+    if (last) return last;
     throw error;
   }
 }

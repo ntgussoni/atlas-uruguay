@@ -32,8 +32,13 @@ export type Charger = {
 };
 export type LiveChargers = { actualizado: string; cargadores: Charger[]; descartados: number };
 
-/** Every 60 seconds is polite, and a charge takes much longer than that. */
-export const pollMs = 60_000;
+/** Atlas asks UTE at most once per period, for all visitors together. The README says how it was chosen. */
+export const refreshMs = 60_000;
+export const periodOf = (time: number) => Math.floor(time / refreshMs);
+/** Time left until Atlas can have a newer answer. */
+export const untilRefresh = (now: number) => refreshMs - now % refreshMs;
+const clock = new Intl.DateTimeFormat("es-UY", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "America/Montevideo" });
+export const clockText = (time: string) => clock.format(new Date(time));
 /** Past this age the server stops repeating an answer, and the page warns that it may have changed. */
 export const maxChargerAgeMs = 10 * 60_000;
 

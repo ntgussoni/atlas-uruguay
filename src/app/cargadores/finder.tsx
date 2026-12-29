@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, t
 import { ArrowLeft, ArrowUpRight, Check, Hourglass, LocateFixed, Map as MapIcon, Minus, Navigation, Plug, RotateCw, Search, Share2, TriangleAlert, Zap } from "lucide-react";
 import { AtlasMark } from "@/components/atlas-brand";
 import { Map as BaseMap, type MapRef } from "@/components/ui/map";
-import { ageText, chargerNetworks, chargerSourceUrl, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, nearest, noFilter, stateNames, uteAppAndroid,
+import { ageText, chargerNetworks, chargerSourceUrl, clockText, connectorTypes, directions, distance, distanceText, fastFrom, filterChargers, nearest, noFilter, refreshMs, stateNames, uteAppAndroid,
   type Charger, type ChargerFilter, type ChargerState, type ConnectorType } from "@/lib/chargers";
 import { useBaseStyle } from "@/lib/use-base-style";
 import ChargerLayer from "./charger-layer";
@@ -82,7 +82,7 @@ function useDevice() {
   return device;
 }
 
-function Detail({ charger, meters, near, onSelect, onBack }: { charger: Charger; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
+function Detail({ charger, updated, meters, near, onSelect, onBack }: { charger: Charger; updated: string; meters: number | null; near: Charger[]; onSelect: (id: string) => void; onBack: () => void }) {
   const [copied, setCopied] = useState(false);
   const device = useDevice();
   const links = directions(charger);
@@ -105,6 +105,7 @@ function Detail({ charger, meters, near, onSelect, onBack }: { charger: Charger;
       {charger.potenciaDesde && <div><dt>Potencia</dt><dd>{charger.potenciaDesde} kW o más</dd></div>}
       {!!charger.conectores?.length && <div><dt>Conectores</dt><dd className={styles.plugs}>{charger.conectores.map((type) => <span key={type}><Plug size={14} /> {type}</span>)}</dd></div>}
       <div><dt>Red</dt><dd>{chargerNetworks[charger.red]}</dd></div>
+      <div><dt>Última actualización</dt><dd>{clockText(updated)}</dd></div>
       {meters !== null && <div><dt>Distancia</dt><dd>{distanceText(meters)} en línea recta</dd></div>}
     </dl>
     {charger.estado !== "libre" && near.length > 0 && <><h2>Libres cerca de este</h2>
@@ -187,7 +188,7 @@ export default function Finder({ initial }: { initial: string | null }) {
   const connectors = connectorTypes.filter((type) => everyone.some((row) => row.conectores?.includes(type)));
   const hasTaxis = everyone.some((row) => row.red === "TAXI");
   const pick = (conector: ConnectorType) => { setLimit(25); setFilter((state) => ({ ...state, conector: state.conector === conector ? null : conector })); };
-  const status = live ? <span className={styles.live} data-stale={stale || !!error}><i />{stale || error ? "Último dato" : "En vivo"} · {ageText(age)}</span> : null;
+  const status = live ? <span className={styles.live} data-stale={stale || !!error}><i />{stale || error ? "Último dato" : "Actualizado"} {ageText(age)}</span> : null;
 
   return <main className={styles.shell}>
     <div className={styles.map}>
@@ -214,7 +215,7 @@ export default function Finder({ initial }: { initial: string | null }) {
         <small>{[fromHere(charger) !== null && `a ${distanceText(fromHere(charger)!)}`, `${stale || error ? "dato de" : "actualizado"} ${ageText(age)}`].filter(Boolean).join(" · ")}</small></div>
       <button className={styles.close} aria-label="Volver a la lista" onClick={() => setSelected(null)}><ArrowLeft size={20} /></button>
     </div>}>
-      <Detail key={charger.id} charger={charger} meters={fromHere(charger)} near={stale ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
+      <Detail key={charger.id} charger={charger} updated={live!.actualizado} meters={fromHere(charger)} near={stale ? [] : alternatives} onSelect={select} onBack={() => setSelected(null)} />
     </Sheet> : <Sheet key="list" snap={snap} onSnap={slide} label="Cargadores por cercanía" head={<div className={styles.title}>
       <h1>{live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
     </div>}>
@@ -233,7 +234,7 @@ export default function Finder({ initial }: { initial: string | null }) {
       {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => setFilter(noFilter)}>Quitar filtros</button></p>}
       <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} meters={fromHere(row)} onSelect={select} />)}</ul>
       {list.length > limit && <button className={styles.back} onClick={() => setLimit(limit + 50)}>Ver más</button>}
-      {live && <p className={styles.note}>Estado informado por la app <a href={chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve</a>. Atlas no es un sitio de UTE. Las distancias son en línea recta.</p>}
+      {live && <p className={styles.note}><b>Última actualización: {clockText(live.actualizado)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Estado informado por la app <a href={chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve</a>. Atlas no es un sitio de UTE. Las distancias son en línea recta.</p>}
     </Sheet>}
   </main>;
 }
