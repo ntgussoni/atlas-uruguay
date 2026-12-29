@@ -11,7 +11,7 @@ export async function GET() {
     return Response.json({ ...data, fuente: chargerSourceUrl }, { headers: { "Cache-Control": `public, max-age=0, s-maxage=${seconds}` } });
   } catch {
     // Never return upstream bodies or tokens.
-    return Response.json({ error: "UTE no está informando el estado de los cargadores. Reintentamos solos." }, {
+    return Response.json({ error: "No pudimos consultar el estado de los cargadores. Reintentamos solos." }, {
       status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "30" } });
   }
 }

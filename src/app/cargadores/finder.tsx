@@ -107,14 +107,14 @@ function Detail({ charger, moment, meters, near, onSelect, onBack }: { charger: 
       {(charger.direccion ?? charger.lugar) && <div><dt>{charger.direccion ? "Dirección" : "Lugar"}</dt><dd>{charger.direccion ?? charger.lugar}</dd></div>}
       {charger.potenciaDesde && <div><dt>Potencia</dt><dd>{charger.potenciaDesde} kW o más</dd></div>}
       {!!charger.conectores?.length && <div><dt>Conectores</dt><dd className={styles.plugs}>{charger.conectores.map((type) => <span key={type}><Plug size={14} /> {type}</span>)}</dd></div>}
-      <div><dt>Red</dt><dd>{chargerNetworks[charger.red]}</dd></div>
+      {charger.red !== "PUBLIC" && <div><dt>Red</dt><dd>{chargerNetworks[charger.red]}</dd></div>}
       <div><dt>Última actualización</dt><dd>{moment}</dd></div>
       {meters !== null && <div><dt>Distancia</dt><dd>{distanceText(meters)} en línea recta</dd></div>}
     </dl>
     {charger.estado !== "libre" && near.length > 0 && <><h2>Libres cerca de este</h2>
       <ul className={styles.list}>{near.map((item) => <Row key={item.id} charger={item} meters={distance(charger.coordenadas, item.coordenadas)} onSelect={onSelect} />)}</ul></>}
-    <p className={styles.note}>El estado es de toda la estación y lo informa UTE. Puede cambiar mientras vas en camino. La carga se inicia y se paga en la app{" "}
-      <a href={device === "android" ? uteAppAndroid : chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve <ArrowUpRight size={13} /></a>.</p>
+    <p className={styles.note}>El estado es de toda la estación y puede cambiar mientras vas en camino. La carga se inicia y se paga en{" "}
+      <a href={device === "android" ? uteAppAndroid : chargerSourceUrl} target="_blank" rel="noreferrer">la app de carga <ArrowUpRight size={13} /></a>.</p>
     <button className={styles.back} onClick={onBack}><ArrowLeft size={16} /> Ver todos los cargadores</button>
   </div>;
 }
@@ -222,10 +222,10 @@ export default function Finder({ initial }: { initial: string | null }) {
     </Sheet> : <Sheet key="list" snap={snap} onSnap={slide} label="Cargadores por cercanía" head={<div className={styles.title}>
       <h1>{old ? <><b>{rows.length}</b> {rows.length === 1 ? "cargador" : "cargadores"}</> : live ? <><b>{free}</b> {free === 1 ? "libre" : "libres"} <span>de {rows.length}</span></> : "Cargadores"}</h1>{status}
     </div>}>
-      {!live && !error && <p className={styles.message} role="status"><span className="loader" /> Consultando a UTE…</p>}
+      {!live && !error && <p className={styles.message} role="status"><span className="loader" /> Buscando cargadores…</p>}
       {error && <p className={styles.warning} role="alert">{old && `Son los últimos estados que tenemos (${ageText(age)}) y pueden haber cambiado. `}{error} <button onClick={retry}><RotateCw size={14} /> Reintentar</button></p>}
       {old && !error && <p className={styles.warning} role="status">Son los últimos estados que tenemos ({ageText(age)}) y pueden haber cambiado. <button onClick={retry}><RotateCw size={14} /> Actualizar</button></p>}
-      {live && selected !== null && !charger && <p className={styles.warning} role="status">UTE ya no informa el cargador de ese enlace.</p>}
+      {live && selected !== null && !charger && <p className={styles.warning} role="status">El cargador de ese enlace ya no está disponible.</p>}
       {live && !here && <div className={styles.ask}>
         <button className={styles.primary} onClick={toMe} disabled={where.status === "asking"}><LocateFixed size={19} /> {where.status === "asking" ? "Buscándote…" : "Encontrar el más cercano"}</button>
         <small>{where.status === "denied" ? "El navegador tiene bloqueada tu ubicación. Habilitala en los permisos del sitio, o mové el mapa hasta donde estés."
@@ -238,7 +238,7 @@ export default function Finder({ initial }: { initial: string | null }) {
       {live && !list.length && <p className={styles.message}>No hay cargadores con esos filtros. <button onClick={() => setFilter(noFilter)}>Quitar filtros</button></p>}
       <ul className={styles.list}>{list.slice(0, limit).map((row) => <Row key={row.id} charger={row} old={old} meters={fromHere(row)} onSelect={select} />)}</ul>
       {list.length > limit && <button className={styles.back} onClick={() => setLimit(limit + 50)}>Ver más</button>}
-      {live && <p className={styles.note}><b>Última actualización: {momentText(live.actualizado, now)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Estado informado por la app <a href={chargerSourceUrl} target="_blank" rel="noreferrer">UTE Mueve</a>. Atlas no es un sitio de UTE. Las distancias son en línea recta.</p>}
+      {live && <p className={styles.note}><b>Última actualización: {momentText(live.actualizado, now)}.</b> Se renueva cada {refreshMs / 60_000 === 1 ? "minuto" : `${refreshMs / 60_000} minutos`} mientras tengas la página abierta. Atlas no opera los cargadores. <Link href="/fuentes">Fuentes de los datos</Link>. Las distancias son en línea recta.</p>}
     </Sheet>}
   </main>;
 }
