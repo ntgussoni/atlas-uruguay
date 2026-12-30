@@ -171,7 +171,7 @@ function PlanCard({ data, question }: { data: SidewalkFacts; question: SidewalkQ
         </div>
         <Links items={[["Plan Veredas", officialPage],
           ...plan.listas.map(({ etapa, url }) => [`Lista oficial${etapa ? ` de la etapa ${etapa}` : ""} (PDF)`, url])]}
-          map={["Mapa del estado de las veredas", "/calor?mapa=veredas"]} />
+          map={["Plan Veredas en el mapa", "/?mapa=mvd-plan-veredas&lugar=MO"]} />
       </>}>
       <div className="sidewalk-plan" ref={box}>
         <form onSubmit={search}>
