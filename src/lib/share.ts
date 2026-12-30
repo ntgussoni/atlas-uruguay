@@ -16,8 +16,8 @@ export const placeKind = (data: National, ref: AreaRef) => ref.division === "dep
 const censusYear = (data: National) => data.indicadores.find(({ id }) => id === "poblacion")!.periodos[0].id;
 export const residents = (data: National, area: NationalArea) => `${whole.format(area.poblacion)} habitantes en ${censusYear(data)}`;
 
-const groupNames: Record<string, string> = { Seguridad: "seguridad", "Cerca de casa": "servicios cerca de casa", "Hogares y agua": "hogares",
-  Población: "población", Catastro: "catastro", "Transporte y tránsito": "transporte" };
+const groupNames: Record<string, string> = { Seguridad: "seguridad", "Cerca de casa": "servicios cerca de casa", "Vivienda y terrenos": "vivienda",
+  Población: "población", "Calles y reclamos": "reclamos de agua", "Transporte y tránsito": "transporte" };
 const listed = new Intl.ListFormat("es", { type: "conjunction" });
 /** Only names the subjects that the place has data of its own for: most towns have no crime reports, for example. */
 export function placeDescription(data: National, ref: AreaRef) {
@@ -35,7 +35,7 @@ export const placeFacts = (data: National, ref: AreaRef) => facts.flatMap(([id, 
   return item && item.valor !== null ? [{ value: `${signed(item)} ${id === "internet" ? "%" : "min"}`, label }] : [];
 }).slice(0, 2);
 
-const lower = (text: string) => /^\p{Lu}\p{Lu}/u.test(text) ? text : text[0].toLowerCase() + text.slice(1);
+const lower = (text: string) => /^(\p{Lu}\p{Lu}|Plan Veredas)/u.test(text) ? text : text[0].toLowerCase() + text.slice(1);
 const valueOf = (item: Value) => item.unidad === "año" ? signed(item) : `${signed(item)} ${item.unidad}`;
 
 /** The filters that change what a shared map says. The rest of the address is left out of the preview. */

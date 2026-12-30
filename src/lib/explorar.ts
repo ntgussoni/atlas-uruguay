@@ -2,33 +2,67 @@ import { heatKeys, heatLabels, type HeatKey } from "./heatmaps";
 import { areaOf, detailOf, divisions, hasSquares, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
 
 /** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
-export type Topic = { id: string; grupo: string; etiqueta: string; detalle: string } &
+export type Topic = { id: string; grupo: string; seccion: string; etiqueta: string; detalle: string } &
   ({ indicador: NationalIndicator; mvd?: never } | { mvd: CityTopic; indicador?: never });
-export type CityTopic = HeatKey | "accion" | "omnibus";
+export type CityTopic = HeatKey | "accion" | "omnibus" | "plan-veredas";
 
-const montevideo: Record<string, CityTopic[]> = {
-  Seguridad: ["delitos", "arrebatos", "rapinas-peatones", "rapinas-motociclistas", "homicidios", "microzonas"],
-  "Cerca de casa": ["caminata", "servicios", "brechas", "inversion", "salud", "educacion", "caif", "espacios", "reciclaje"],
-  Población: ["poblacion", "cambio"],
-  Catastro: ["suelo"],
-  Ciudad: ["reclamos", "tendencias", "accion", "alumbrado", "alumbrado-100m", "veredas", "recoleccion"],
-  "Transporte y tránsito": ["omnibus", "frecuencia", "nocturno", "lineas", "paradas", "transporte", "siniestros", "multas", "fallecidos"],
-};
-export const topicGroups = ["Seguridad", "Cerca de casa", "Catastro", "Población", "Hogares y agua", "Ciudad", "Transporte y tránsito", "Lugares"];
 export const mvdId = (key: string) => `mvd-${key}`;
+/** Every subject has one place in the list, by what a person wants to know and not by who publishes it. */
+export const topicGroups: { nombre: string; corto: string; comparaciones?: string; secciones: [nombre: string, ids: string[]][] }[] = [
+  { nombre: "Seguridad", corto: "Seguridad", comparaciones: "seguridad", secciones: [
+    ["Denuncias en todo el país", ["hurtos", "rapinas", "lesiones", "violencia-domestica", "homicidios", "abigeato"]],
+    ["Con más detalle", ["mvd-delitos", "mvd-arrebatos", "mvd-rapinas-peatones", "mvd-rapinas-motociclistas", "mvd-homicidios", "mvd-microzonas"]],
+  ] },
+  { nombre: "Cerca de casa", corto: "Cerca", secciones: [
+    ["Todos los servicios juntos", ["servicios-15", "mvd-caminata", "mvd-servicios", "mvd-brechas", "mvd-inversion"]],
+    ["Cuánto se camina hasta", ["a-pie-salud-asse", "a-pie-farmacias", "a-pie-escuelas", "a-pie-liceos", "a-pie-utu", "a-pie-caif", "a-pie-supermercados", "a-pie-espacios-publicos", "a-pie-comisarias", "a-pie-reciclaje"]],
+    ["En línea recta", ["mvd-salud", "mvd-educacion", "mvd-caif", "mvd-espacios", "mvd-reciclaje"]],
+  ] },
+  { nombre: "Calles y reclamos", corto: "Calles", comparaciones: "servicios", secciones: [
+    ["Veredas", ["mvd-plan-veredas", "mvd-veredas"]],
+    ["Alumbrado y basura", ["mvd-alumbrado", "mvd-alumbrado-100m", "mvd-recoleccion"]],
+    ["Agua", ["roturas-agua", "perdidas-agua", "falta-agua", "calidad-agua"]],
+    ["Reclamos a la Intendencia", ["mvd-reclamos", "mvd-tendencias", "mvd-accion"]],
+  ] },
+  { nombre: "Transporte y tránsito", corto: "Transporte", comparaciones: "transito", secciones: [
+    ["Ómnibus", ["mvd-omnibus", "omnibus-semana", "mvd-frecuencia", "mvd-nocturno", "mvd-lineas", "mvd-paradas", "mvd-transporte"]],
+    ["Tránsito", ["muertes-transito", "mvd-fallecidos", "mvd-siniestros", "mvd-multas"]],
+  ] },
+  { nombre: "Vivienda y terrenos", corto: "Vivienda", secciones: [
+    ["Terrenos y construcciones", ["valor-terreno", "mvd-suelo", "anio-construccion"]],
+    ["Hogares", ["propia", "alquiler", "saneamiento", "agua-red", "internet", "computadora", "inundadas"]],
+  ] },
+  { nombre: "Población", corto: "Población", secciones: [
+    ["Cuánta gente vive", ["poblacion", "densidad", "mvd-poblacion", "cambio-poblacion", "mvd-cambio"]],
+    ["Quiénes viven", ["menores-15", "mayores-65", "nacidos-exterior"]],
+    ["Estudio y trabajo", ["universidad", "desocupacion"]],
+  ] },
+];
 export const actionLabel = "Reclamos que se repiten";
+/** Names that say what is different from the national subject beside them. */
+const cityLabels: Partial<Record<CityTopic, string>> = {
+  accion: actionLabel, omnibus: "Próximos ómnibus", "plan-veredas": "Plan Veredas", delitos: "Denuncias por barrio y mes", fallecidos: "Muertes en el tránsito por barrio",
+  caminata: "Servicios a pie según la edad", poblacion: "Densidad por barrio, según el censo", cambio: "Cambio de población por barrio",
+};
 /** The same place names in the list and in the messages. */
-export const mvdLabel = (key: CityTopic) => key === "accion" ? actionLabel : key === "omnibus" ? "Próximos ómnibus" : heatLabels[key];
+export const mvdLabel = (key: CityTopic) => cityLabels[key] ?? heatLabels[key as HeatKey];
 
 export function topics(data: National): Topic[] {
-  // The summary of its group goes before the services that it adds up.
-  const indicators = data.indicadores.toSorted((a, b) => Number(b.id === "servicios-15") - Number(a.id === "servicios-15"));
-  return topicGroups.flatMap((grupo) => [
-    ...indicators.filter((item) => data.temas[item.tema] === grupo).map((indicador): Topic =>
-      ({ id: indicador.id, grupo, etiqueta: indicador.etiqueta, detalle: detailOf(indicador), indicador })),
-    // The squares of the whole country include the ones of Montevideo.
-    ...(montevideo[grupo] ?? []).filter((mvd) => mvd !== "suelo" || !hasSquares(data)).map((mvd): Topic => ({ id: mvdId(mvd), grupo, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd })),
-  ]);
+  const indicators = new Map(data.indicadores.map((item) => [item.id, item]));
+  const national = (indicador: NationalIndicator, grupo: string, seccion: string): Topic =>
+    ({ id: indicador.id, grupo, seccion, etiqueta: indicador.etiqueta, detalle: detailOf(indicador), indicador });
+  const list = topicGroups.flatMap(({ nombre: grupo, secciones }) => secciones.flatMap(([seccion, ids]) => ids.flatMap((id): Topic[] => {
+    if (id.startsWith("mvd-")) {
+      const mvd = id.slice(4) as CityTopic;
+      // The squares of the whole country include the ones of Montevideo.
+      return mvd === "suelo" && hasSquares(data) ? [] : [{ id, grupo, seccion, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd }];
+    }
+    const indicador = indicators.get(id);
+    return indicador ? [national(indicador, grupo, seccion)] : [];
+  })));
+  // How many places there are has no button of its own. A new edition can also bring something that nobody has put in a group yet.
+  const placed = new Set(list.map(({ id }) => id));
+  return [...list, ...data.indicadores.filter(({ id }) => !placed.has(id)).map((item) => national(item, "Lugares", "Cantidad de lugares"))];
 }
 
 /** The land value of Montevideo was a subject of its own. Its links open the same squares in the national one. */

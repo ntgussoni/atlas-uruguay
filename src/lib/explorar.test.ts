@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { around, busesUrl, contains, currentPlace, fromEarlier, layerTopic, parsePlace, placeUrl, topics } from "./explorar";
+import { around, busesUrl, contains, currentPlace, fromEarlier, layerTopic, parsePlace, placeUrl, topicGroups, topics } from "./explorar";
 import { heatKeys } from "./heatmaps";
 import { hasSquares, withZones, type National, type NationalZones } from "./pais";
 
@@ -40,7 +40,7 @@ describe("explorer links", () => {
 it("lists every national indicator and every map of Montevideo once", () => {
   const ids = topics(data).map((topic) => topic.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 2 - Number(hasSquares(data)));
+  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 3 - Number(hasSquares(data)));
 });
 
 it("opens the links of the land value of Montevideo in the national subject, once it has squares", () => {
@@ -50,6 +50,20 @@ it("opens the links of the land value of Montevideo in the national subject, onc
   expect(topics(at(true)).some(({ id }) => id === "mvd-suelo")).toBe(false);
   expect(currentPlace(at(false), place)).toEqual(place);
   expect(topics(at(false)).some(({ id }) => id === "mvd-suelo")).toBe(true);
+});
+
+it("puts every subject in a group, and leaves only the counts of places without a button", () => {
+  const list = topics(data);
+  expect(list.filter(({ grupo, indicador }) => grupo === "Lugares" && indicador?.tema !== "lugares").map(({ id }) => id)).toEqual([]);
+  for (const { nombre } of topicGroups) expect(list.some(({ grupo }) => grupo === nombre), nombre).toBe(true);
+  const names = list.filter(({ grupo }) => grupo !== "Lugares").map(({ grupo, seccion, etiqueta }) => [grupo, seccion, etiqueta].join());
+  expect(new Set(names).size).toBe(names.length);
+});
+
+it("has the Plan Veredas as a subject of its own, and keeps the links to its comparisons", () => {
+  expect(topics(data).find(({ id }) => id === "mvd-plan-veredas")).toMatchObject({ grupo: "Calles y reclamos", etiqueta: "Plan Veredas" });
+  expect(query(placeUrl(parsePlace({ mapa: "mvd-plan-veredas", lugar: "MO", numero: "146" })))).toEqual({ mapa: "mvd-plan-veredas", lugar: "MO", numero: "146" });
+  expect(parsePlace(fromEarlier("hechos", { tema: "veredas" }))).toMatchObject({ lugar: "MO", ampliar: true, tema: "veredas" });
 });
 
 describe("links to buses and places of the first map", () => {

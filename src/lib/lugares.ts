@@ -5,9 +5,9 @@ import { areaOf, type AreaRef, type Division, type National, type NationalArea }
 export const profile: { grupo: string; ids: string[] }[] = [
   { grupo: "Seguridad", ids: ["hurtos", "rapinas", "lesiones", "violencia-domestica", "homicidios", "abigeato"] },
   { grupo: "Cerca de casa", ids: ["servicios-15", "a-pie-escuelas", "a-pie-liceos", "a-pie-salud-asse", "a-pie-espacios-publicos", "a-pie-supermercados"] },
-  { grupo: "Hogares y agua", ids: ["saneamiento", "internet", "alquiler", "roturas-agua", "falta-agua", "inundadas"] },
+  { grupo: "Vivienda y terrenos", ids: ["valor-terreno", "anio-construccion", "alquiler", "saneamiento", "internet", "inundadas"] },
+  { grupo: "Calles y reclamos", ids: ["roturas-agua", "falta-agua"] },
   { grupo: "Población", ids: ["cambio-poblacion", "menores-15", "mayores-65", "universidad", "desocupacion"] },
-  { grupo: "Catastro", ids: ["valor-terreno", "anio-construccion"] },
   { grupo: "Transporte y tránsito", ids: ["muertes-transito", "omnibus-semana"] },
 ];
 

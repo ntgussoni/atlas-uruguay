@@ -27,6 +27,7 @@ import { formatter, whole } from "./format";
 import Info from "./info";
 import { About, Legend } from "./legend";
 import { CountryLayers, NationalLayers, type Hover, type Link as MapLink, type VisiblePlaces } from "./national-layers";
+import PlanTopic from "./plan-topic";
 import ParcelLayers, { parcelHits } from "./parcel-layers";
 import PlaceCard from "./place-card";
 import PlaceLayers from "./place-layers";
@@ -39,8 +40,6 @@ import styles from "./explorer.module.css";
 
 type Bounds = [number, number, number, number];
 const country: Bounds = [-58.5, -35.05, -53.05, -30.05];
-/** The groups of topics, with the short name of their button. */
-const groups: Record<string, string> = { Seguridad: "Seguridad", "Cerca de casa": "Cerca", Catastro: "Catastro", Población: "Población", "Hogares y agua": "Hogares", Ciudad: "Ciudad", "Transporte y tránsito": "Transporte" };
 const Tour = dynamic(() => import("./tour"), { ssr: false });
 const tourSeen = "atlas-tour";
 /** From this zoom on, a parcel is large enough to tell it from its neighbors. */
@@ -320,6 +319,13 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
     return desde ? links.hacia.flatMap((ref) => { const hasta = at(ref); return hasta ? [{ id: ref.id, desde, hasta, activo: links.activo }] : []; }) : [];
   }, [links, place.ver, national]);
   const ready = zoom > 0;
+  const comparisons = topicGroups.find(({ nombre }) => nombre === group)?.comparaciones;
+  /** The reviewed comparisons are about Montevideo, so the map behind them goes there. */
+  const compare = (tema: string) => {
+    setGroup(null);
+    if (place.lugar !== "MO") toDepartment("MO");
+    update({ ver: "datos", ampliar: true, barrio: undefined, tema, linea: undefined });
+  };
   // Until someone finishes it or closes it, and never over a view that someone shared.
   useEffect(() => {
     try { if (first && !localStorage.getItem(tourSeen)) { before.current = parsePlace({}); setTour(true); } } catch { /* Without storage it would start on every visit. */ }
@@ -374,16 +380,16 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         {place.area && !place.padron && areaOf(data, place.area) && <><ChevronRight size={14} /><span aria-current="location">{areaOf(data, place.area)!.nombre}</span></>}
         {place.padron && <><ChevronRight size={14} /><span aria-current="location">Padrón {place.padron.padron}</span></>}
       </nav>
-      <PlaceSearch data={national} manifest={manifest} lugar={place.lugar} onDepartment={toDepartment} onArea={toArea} onParcel={toParcel} />
+      <PlaceSearch data={national} manifest={manifest} lugar={place.lugar} onDepartment={toDepartment} onArea={toArea} onParcel={toParcel} topics={all} onTopic={choose} />
       <nav className={styles.sections} aria-label="Secciones">
         <Link href="/lugares">Lugares</Link><Link href="/cargadores" className={styles.chargers} aria-label="Cargadores"><Zap size={16} aria-hidden="true" /><span>Cargadores</span></Link><Link href="/accion">Acción</Link><Link href="/fuentes">Fuentes</Link>
         <button onClick={share}>{copied ? <Check size={16} /> : <Share2 size={16} />}<span>{copied ? "Copiado" : "Compartir"}</span></button>
       </nav>
     </header>
     <main className={styles.workspace} data-stop={!!stop}>
-      <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.filter((name) => name in groups).map((name) => {
+      <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.map(({ nombre: name, corto }) => {
         const Icon = groupIcons[name];
-        return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{groups[name]}</span></button>;
+        return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{corto}</span></button>;
       })}
         <button className={styles.help} onClick={startTour}><CircleHelp size={21} aria-hidden="true" /><span>Ayuda</span></button>
         <button className={styles.connect} data-tour="conectar" aria-haspopup="dialog" onClick={() => { setGroup(null); setConnecting(true); }}><PlugZap size={21} aria-hidden="true" /><span>Conectar IA</span></button>
@@ -391,7 +397,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
       {connecting && <Modal wide title="Conectar tu asistente de IA" lead="Preguntale por los datos del Atlas. Es gratis, sin cuenta y de solo lectura." onClose={() => setConnecting(false)}><McpGuide /></Modal>}
       {tour && <Tour onView={tourView} onEnd={endTour} />}
       <div className={styles.stage}>
-        {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)} />}
+        {group && <TopicList key={group} group={group} topics={all} active={topic} lugar={place.lugar} onChoose={choose} onClose={() => setGroup(null)}
+          onCompare={comparisons ? () => compare(comparisons) : undefined} />}
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
           <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
             {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
@@ -425,6 +432,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
                 {topic.mvd && !lost && slots && (topic.mvd === "omnibus"
                   ? <BusTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} padding={padding} onUrl={onUrl} onStop={setStop} onHover={setHover}
                     center={place.area ? areaOf(data, place.area)?.centro : undefined} />
+                  : topic.mvd === "plan-veredas"
+                  ? <PlanTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} padding={padding} onUrl={onUrl} onSelected={setHeatSelected} onMore={() => compare("veredas")} />
                   : topic.mvd === "accion"
                   ? <ActionTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onSelected={setHeatSelected} />
                   : <HeatTopic key={`${topic.mvd}-${heatStart.key}`} mapa={topic.mvd} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onOpen={onOpen} onSelected={setHeatSelected} />)}
