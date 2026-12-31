@@ -2,6 +2,7 @@ import importlib.util
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image
@@ -50,6 +51,22 @@ class Satellite(unittest.TestCase):
         pixels[100:200, 100:200] = True
         west, south, east, north = satellite.extent(pixels, BOX)
         self.assertTrue(satellite.BOUNDS[0] < west < -56.7 and -55 < east < satellite.BOUNDS[2] and south < -32.5 and north > -32)
+
+    def test_an_empty_image_gives_its_place_to_a_near_day(self):
+        inside, asked = np.ones((4, 4), bool), []
+
+        def image(layer, day, box, size):
+            asked.append(day)
+            return Image.new("RGBA", size, (0, 0, 0, 0) if day in ("2023-10-01", "2023-11-04") else (9, 9, 9, 255))
+
+        layer = {"id": "sat-luces", "capa": "LUCES", "modo": "dia", "fechas": [1]}
+        old = [{"desde": "2023-09-01", "hasta": "2023-09-01", "imagenes": []}, {"desde": "2023-10-01", "hasta": "2023-10-01", "imagenes": []}]
+        with mock.patch.object(satellite, "image", image):
+            rows = satellite.periods(layer, [("2023-09-01", "2023-11-04", "P1D")], old, inside, BOX, date(2026, 12, 31))
+            self.assertEqual([row["hasta"] for row in rows], ["2023-09-01", "2023-10-02", "2023-11-01", "2023-11-03"])
+            asked.clear()
+            satellite.periods(layer, [("2023-09-01", "2023-11-04", "P1D")], rows, inside, BOX, date(2026, 12, 31))
+        self.assertEqual(asked, ["2023-10-01", "2023-10-02", "2023-11-04", "2023-11-03"])
 
     def test_a_layer_that_loses_periods_keeps_the_published_file(self):
         layer = lambda count: {"id": "sat-agua", "periodos": [{"hasta": f"2026-{month:02}-01"} for month in range(1, count + 1)]}
