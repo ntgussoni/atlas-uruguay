@@ -128,6 +128,13 @@ jobs:
         working-directory: pipelines
         # Los servidores del sitio tardan hasta un minuto en ver la edición nueva.
         run: sleep 75 && python -m atlas_data announce
+      - name: Guardar las imágenes satelitales
+        id: archivo
+        # Copia propia de lo que publica la NASA. Lo que no entra en el tiempo sigue en la próxima ejecución.
+        if: steps.edicion.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: python scripts/build-satellite.py --archive --minutes 60 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Resumen
         if: always()
         working-directory: pipelines
@@ -144,6 +151,8 @@ jobs:
           VEREDAS: ${{ steps.mapa.outputs.veredas }}
           PLAN_VEREDAS: ${{ steps.mapa.outputs.plan_veredas }}
           PAIS: ${{ steps.mapa.outputs.pais }}
+          SATELITE: ${{ steps.mapa.outputs.satelite }}
+          ARCHIVO: ${{ steps.archivo.outcome }}
           PADRONES: ${{ steps.mapa.outputs.padrones }}
           AVISO: ${{ steps.aviso.outcome }}
         run: |
@@ -158,5 +167,7 @@ jobs:
           [[ "$PLAN_VEREDAS" != "failure" ]] || report "Plan Veredas" "No se pudo revisar y se conserva la edición anterior."
           [[ "$PAIS" != "failure" ]] || report "Mapa del país" "No se pudo actualizar y se conserva la edición anterior."
           [[ "$PADRONES" != "failure" ]] || report "Padrones del país" "No se pudieron actualizar y se conserva la edición anterior."
+          [[ "$SATELITE" != "failure" ]] || report "Imágenes satelitales" "No se pudo revisar la lista de la NASA y se conserva la edición anterior."
+          [[ "$ARCHIVO" != "failure" ]] || report "Copia de las imágenes satelitales" "No se pudieron guardar todas. Se vuelve a intentar en la próxima ejecución."
           [[ "$AVISO" != "failure" ]] || report "Aviso al sitio" "La edición se publicó, pero el sitio puede tardar un día en mostrarla."
           exit "$status"

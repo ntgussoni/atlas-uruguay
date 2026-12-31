@@ -49,6 +49,17 @@ Review diagnostics, observed dates, schema changes and any unmatched geography b
 
 [`pipelines/`](../pipelines/README.md) downloads every official source, keeps the originals, checks them and builds one DuckDB file. It runs every Sunday, before the files of the map are built from it. `python -m atlas_data compare` checks its crime and complaint totals against `public/data/atlas.json`.
 
+### Satellite images
+
+`scripts/build-satellite.py` reads the dates that NASA GIBS offers, asks for a small picture of each one, measures how much of Uruguay it covers and writes `satelite.json` with the dates to show. It takes about ten minutes the first time. Later runs keep the periods that ended more than 20 days ago and check only the recent ones. If NASA does not answer, or a layer loses periods, the published list stays and the weekly run ends in error.
+
+`--archive` keeps our own copy in the bucket, because NASA can replace or remove an image. The weekly run does it after publishing, for up to 60 minutes, and what is left waits for the next one. Each finished period is a PMTiles file with the dates already joined, up to zoom 12. Radar rounds go first. Photos start one year back. Radar and photos are saved as lossy pictures, which are good to look at and not to measure. The site does not read the copy: it keeps asking NASA.
+
+```sh
+python scripts/build-satellite.py
+ATLAS_STORE=/tmp/copy python scripts/build-satellite.py --archive --minutes 5 --only sat-humedad
+```
+
 ### Context overlays
 
 The map also offers dated context markers, independent of the historical period and weighted index:

@@ -23,6 +23,7 @@ The address is `https://atlas-uruguay.vercel.app/mcp`. It is public, read-only a
 | `consultar_serie` | The monthly counts of one of those series |
 | `consultar_fichas` | Neighborhood profiles and comparisons |
 | `consultar_calor` | The [heatmaps of Montevideo](maps.md#heatmaps-of-montevideo) |
+| `consultar_satelite` | The [satellite images](maps.md#satellite-images): dates, coverage and the address of each picture |
 | `consultar_hechos` | Comparisons with their hypothesis, limits and plotted values |
 | `consultar_accion` | The [cases of Atlas Acción](action.md) |
 | `consultar_grafo` | Links between neighborhoods, stops and lines |

@@ -49,6 +49,8 @@ By default everything goes to `.data-store/` in the repository, which Git ignore
 | `site/databases/<edition>.duckdb` | The release plus the `mapa_*` tables |
 | `site/editions/<edition>.json` | The files and the database of each edition |
 | `site/latest.json` | The current edition |
+| `satelite/<map>/<from>_<to>.pmtiles` | Our copy of the [satellite images](../docs/data.md#satellite-images) |
+| `satelite/indice.json` | The size, hash and date of each copy |
 
 ## What is in the database
 

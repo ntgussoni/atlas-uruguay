@@ -1,6 +1,7 @@
 import { ranked, signed, whole, type Value } from "../components/explorer/format";
 import { around, currentPlace, parsePlace, topics, type Topic } from "./explorar";
 import { profile } from "./lugares";
+import { satelliteInfo } from "./satelite";
 import { areaOf, countryReading, periodName, reading, type AreaRef, type National, type NationalArea, type Reading } from "./pais";
 
 /** What a place is called on its own, in titles and previews. A town that repeats the name of its department says that it is the town. */
@@ -54,6 +55,7 @@ export function sharedView(data: National, params: Record<string, string>) {
   if (place.ver === "conexiones") return { ...base, title: `${where}: ómnibus y conexiones`, description: `A dónde llegan los ómnibus desde ${where} y qué lugares conectan, en el mapa de Uruguay.` };
   const title = `${where}: ${lower(topic.etiqueta)}`;
   if (topic.mvd) return { ...base, title, description: `${topic.etiqueta} en el mapa de Montevideo, con datos oficiales y descargas.` };
+  if (topic.satelite) return { ...base, title, description: `${satelliteInfo[topic.satelite].lema}. Imágenes de la NASA por fecha, para comparar antes y después.` };
   const filters = { periodo: params.periodo, medida: params.medida === "total" ? "total" as const : params.medida === "tasa" ? "tasa" as const : undefined };
   const item = ref ? reading(data, topic.id, refs, filters) : countryReading(data, topic.id, filters);
   if (!item || item.valor === null) return { ...base, title, description: `${topic.etiqueta} en el mapa de Uruguay, por departamento, con datos oficiales y descargas.` };
