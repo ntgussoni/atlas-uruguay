@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { signed } from "@/components/explorer/format";
 import { ogCard } from "@/lib/og-card";
 import { cardMapOf } from "@/lib/og-map";
+import { forestLead } from "@/lib/montes";
 import { areaOf, nationalPath, nationalView, periodName, type National } from "@/lib/pais";
 import { placeCard } from "@/lib/place-card";
 import { readPublicData } from "@/lib/public-data";
@@ -18,8 +19,8 @@ export async function GET(request: NextRequest) {
   const card = topic.mvd && !shared.query.has("ver") && !shared.query.has("padron")
     // The subjects of Montevideo have their own files, so their card names the subject over a plain map.
     ? await ogCard({ eyebrow: placeName(data, ref!), title: topic.etiqueta, subtitle: "En el mapa, con datos oficiales.", map: { division: "barrio", selected: ref!.division === "barrio" ? ref!.id : undefined } })
-    : topic.satelite && !shared.query.has("ver") && !shared.query.has("padron")
-    ? await ogCard({ eyebrow: ref ? placeName(data, ref) : "Uruguay", title: topic.etiqueta, subtitle: satelliteInfo[topic.satelite].lema, map: ref ? cardMapOf(ref, area!) : { division: "departamento" } })
+    : (topic.satelite || topic.montes) && !shared.query.has("ver") && !shared.query.has("padron")
+    ? await ogCard({ eyebrow: ref ? placeName(data, ref) : "Uruguay", title: topic.etiqueta, subtitle: topic.satelite ? satelliteInfo[topic.satelite].lema : `${forestLead}.`, map: ref ? cardMapOf(ref, area!) : { division: "departamento" } })
     : !topic.indicador || plain ? await placeCard(data, ref!) : await (() => {
     const place = ref ? cardMapOf(ref, area!) : { division: "departamento" as const };
     // The areas are colored only where the subject has a value for each of them.

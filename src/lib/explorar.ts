@@ -1,10 +1,12 @@
 import { heatKeys, heatLabels, type HeatKey } from "./heatmaps";
+import { forestTopic } from "./montes";
 import { satelliteLabel, isSatellite, type SatelliteKey } from "./satelite";
 import { areaOf, detailOf, divisions, hasSquares, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
 
 /** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
 export type Topic = { id: string; grupo: string; seccion: string; etiqueta: string; detalle: string } &
-  ({ indicador: NationalIndicator; mvd?: never; satelite?: never } | { mvd: CityTopic; indicador?: never; satelite?: never } | { satelite: SatelliteKey; indicador?: never; mvd?: never });
+  ({ indicador: NationalIndicator; mvd?: never; satelite?: never; montes?: never } | { mvd: CityTopic; indicador?: never; satelite?: never; montes?: never }
+    | { satelite: SatelliteKey; indicador?: never; mvd?: never; montes?: never } | { montes: true; indicador?: never; mvd?: never; satelite?: never });
 export type CityTopic = HeatKey | "accion" | "omnibus" | "plan-veredas";
 
 export const mvdId = (key: string) => `mvd-${key}`;
@@ -32,6 +34,11 @@ export const topicGroups: { nombre: string; corto: string; comparaciones?: strin
   { nombre: "Vivienda y terrenos", corto: "Vivienda", secciones: [
     ["Terrenos y construcciones", ["valor-terreno", "mvd-suelo", "anio-construccion"]],
     ["Hogares", ["propia", "alquiler", "saneamiento", "agua-red", "internet", "computadora", "inundadas"]],
+  ] },
+  { nombre: "Campo", corto: "Campo", secciones: [
+    ["Qué hay en la tierra", ["bosque-plantado", forestTopic, "campo-natural", "cultivos", "praderas", "monte-nativo"]],
+    ["Ganado", ["vacunos", "ovinos", "ganaderas"]],
+    ["Tamaño de las explotaciones", ["tamano-campo", "campos-grandes"]],
   ] },
   { nombre: "Población", corto: "Población", secciones: [
     ["Cuánta gente vive", ["poblacion", "densidad", "mvd-poblacion", "cambio-poblacion", "mvd-cambio"]],
@@ -63,6 +70,7 @@ export function topics(data: National): Topic[] {
       return mvd === "suelo" && hasSquares(data) ? [] : [{ id, grupo, seccion, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd }];
     }
     if (isSatellite(id)) return [{ id, grupo, seccion, etiqueta: satelliteLabel(id), detalle: "imágenes de satélite", satelite: id }];
+    if (id === forestTopic) return data.montes ? [{ id, grupo, seccion, etiqueta: "Montes plantados", detalle: "contorno de cada monte", montes: true }] : [];
     const indicador = indicators.get(id);
     return indicador ? [national(indicador, grupo, seccion)] : [];
   })));

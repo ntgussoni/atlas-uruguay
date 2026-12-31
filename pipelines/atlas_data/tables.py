@@ -135,8 +135,9 @@ def add_site_tables(db, root, notes=()):
     listed = {**national["areas"], "zona": zones["areas"]}
     add("pais-poblacion", "pais_indicadores", [{"indicador": i["id"], "nombre": i["etiqueta"], "unidad": i["unidad"], "por_habitantes": i["por"], "nota": i["nota"], "periodos": plain(i["periodos"])} for i in national["indicadores"]],
         "Indicadores de mapa_pais_valores.")
-    add("pais-poblacion", "pais_lugares", [{"division": division, "id": a["id"], "nombre": a["nombre"], "departamento": a["departamento"], "km2": a["km2"], "poblacion": a["poblacion"]} for division, areas in listed.items() for a in areas],
-        "Departamentos, seccionales, barrios, localidades y zonas censales, con su superficie y su población.")
+    add("pais-poblacion", "pais_lugares", [{"division": division, "id": a["id"], "nombre": a["nombre"], "departamento": a["departamento"], "km2": a["km2"], "poblacion": a.get("poblacion"),
+                                          "explotaciones": a.get("explotaciones"), "hectareas_explotadas": a.get("hectareas")} for division, areas in listed.items() for a in areas],
+        "Departamentos, seccionales, barrios, localidades y zonas censales, con su superficie y su población. La división agro son las áreas del Censo Agropecuario, con sus explotaciones en lugar de la población.")
     rows = []
     for item in [*national["indicadores"], *({"id": ident, "valores": {"zona": values}} for ident, values in zones["valores"].items())]:
         for division, periods in item["valores"].items():
@@ -152,6 +153,12 @@ def add_site_tables(db, root, notes=()):
         add("pais-cuadros", "pais_cuadros", [{"id": a["id"], "departamento": a["id"][:2], "lon": a["centro"][0], "lat": a["centro"][1], "padrones": a["padrones"], "valor_m2": value, "anio": built,
                                               **{name: a.get(name) for name in ("seccional", "barrio", "localidad", "zona")}} for a, value, built in zip(grid["areas"], price, year)],
             f"Mediana del valor catastral del terreno, en pesos por m², y del año de construcción en cuadrados de {grid['lado']} m con al menos {grid['minimo']} padrones urbanos. No incluye apartamentos ni terrenos rurales.")
+
+    # The outline of each stand is in `planted_forests_stands`, which comes from the release.
+    if (root / "pais/montes.json").exists():
+        forests = read("pais/montes.json")
+        add("pais-montes", "pais_montes", [{"departamento": place["id"], "tipo": kind, "hectareas": value, "anio": forests["anio"]} for place in forests["departamentos"] for kind, value in place["tipos"].items()],
+            "Hectáreas de montes plantados por departamento y tipo, según la Cartografía Forestal Nacional. joven son los cosechados o recién plantados. Es lo que se vio desde el satélite y no lo que las explotaciones declararon al censo.")
 
     # The first editions had no satellite images.
     if (root / "satelite.json").exists():

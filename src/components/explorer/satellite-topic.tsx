@@ -52,11 +52,34 @@ const sourceId = "satellite";
 const sourceOf = (data: Satellite, layer: SatelliteLayer, period: SatellitePeriod): RasterSourceSpecification => ({
   type: "raster", tiles: [`${protocol}://${layer.id}/${period.hasta}/{z}/{x}/{y}`], tileSize: 256, minzoom: 4, maxzoom: layer.zoom, bounds: data.limites, attribution: satelliteCredit });
 function draw(map: MapLibreMap, source: RasterSourceSpecification, sharp: boolean) {
+  erase(map);
+  map.addSource(sourceId, source);
+  const before = ["outside-fill", "forest-fill", "country-borders"].find((id) => map.getLayer(id)) ?? map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
+  map.addLayer({ id: sourceId, source: sourceId, type: "raster", paint: { "raster-fade-duration": 150, "raster-resampling": sharp ? "nearest" : "linear" } }, before);
+}
+
+const erase = (map: MapLibreMap) => {
   if (map.getLayer(sourceId)) map.removeLayer(sourceId);
   if (map.getSource(sourceId)) map.removeSource(sourceId);
-  map.addSource(sourceId, source);
-  const before = map.getLayer("country-borders") ? "country-borders" : map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-  map.addLayer({ id: sourceId, source: sourceId, type: "raster", paint: { "raster-fade-duration": 150, "raster-resampling": sharp ? "nearest" : "linear" } }, before);
+};
+
+/** The latest photo of the whole country, under the colored areas of another subject. */
+export function SatelliteBackground({ onDate }: { onDate: (text: string | null) => void }) {
+  const { map, mapLib, isLoaded } = useMap();
+  const { data, failed } = useFile<Satellite>(satellitePath);
+  useEffect(() => {
+    if (failed) onDate("No se pudo cargar la foto satelital.");
+    if (!map || !mapLib || !isLoaded || !data) return;
+    const layer = data.capas.find(({ id }) => id === "sat-foto");
+    if (!layer) { onDate("Todavía no tenemos la foto satelital."); return; }
+    const period = layer.periodos.findLast(({ cobertura, abierto }) => !abierto && (cobertura ?? 100) >= 97) ?? layer.periodos.at(-1)!;
+    layers.set(layer.id, layer);
+    if (!registered) { mapLib.addProtocol(protocol, tile); registered = true; }
+    draw(map, sourceOf(data, layer, period), false);
+    onDate(`Foto: ${satelliteDate(period, true)}, Sentinel-2.`);
+    return () => erase(map);
+  }, [map, mapLib, isLoaded, data, failed, onDate]);
+  return null;
 }
 
 /** Moves between the dates of a layer. The map waits until the hand stops, because each date is many images. */
@@ -156,8 +179,7 @@ export default function SatelliteTopic({ id, initial, slots, onUrl }: { id: Sate
     map.on("error", error);
     return () => {
       map.off("error", error);
-      if (map.getLayer(sourceId)) map.removeLayer(sourceId);
-      if (map.getSource(sourceId)) map.removeSource(sourceId);
+      erase(map);
     };
   }, [map, mapLib, isLoaded, current, sharp]);
 

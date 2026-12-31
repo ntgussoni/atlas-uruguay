@@ -5,7 +5,7 @@ export const nationalPath = "/data/pais/mapa.json";
 export const zonesPath = "/data/pais/zonas.json";
 export const squaresPath = "/data/pais/cuadros.json";
 export const cardsPath = "/data/pais/fichas.json";
-export const divisions = ["departamento", "seccional", "barrio", "localidad", "zona", "cuadro"] as const;
+export const divisions = ["departamento", "seccional", "barrio", "localidad", "zona", "cuadro", "agro"] as const;
 export const measures = ["tasa", "total"] as const;
 export type Division = typeof divisions[number];
 export type Measure = typeof measures[number];
@@ -16,6 +16,7 @@ export const divisionNames: Record<Division, { singular: string; plural: string 
   localidad: { singular: "localidad", plural: "localidades" },
   zona: { singular: "zona censal", plural: "zonas censales" },
   cuadro: { singular: "cuadrado de 250 m", plural: "cuadrados de 250 m" },
+  agro: { singular: "área rural del censo", plural: "áreas rurales del censo" },
 };
 /** Census zones and squares are many, so each department has its own outlines. */
 export function shapesPath(division: Division, departamento?: string | null) {
@@ -23,13 +24,15 @@ export function shapesPath(division: Division, departamento?: string | null) {
     if (!departamento) throw new Error(`Los contornos de ${divisionNames[division].plural} se piden por departamento`);
     return `/data/pais/${division}s-${departamento.toLowerCase()}.geojson`;
   }
-  return `/data/pais/${{ departamento: "departamentos", seccional: "seccionales", barrio: "barrios", localidad: "localidades" }[division]}.geojson`;
+  return `/data/pais/${{ departamento: "departamentos", seccional: "seccionales", barrio: "barrios", localidad: "localidades", agro: "areas-agro" }[division]}.geojson`;
 }
 /** Fewer residents than this make a rate jump with a single case. */
 export const minResidents = 500;
 
 export type NationalArea = { id: string; nombre: string; departamento: string; km2: number; poblacion: number;
-  centro?: [number, number]; seccional?: string; barrio?: string; localidad?: string; zona?: string; padrones?: number };
+  centro?: [number, number]; seccional?: string; barrio?: string; localidad?: string; zona?: string; padrones?: number;
+  /** The areas of the agricultural census have farms and their land. Nobody counted their residents, so they come without `poblacion`. */
+  explotaciones?: number; hectareas?: number };
 type Period = { id: string; desde: string; hasta: string };
 export type NationalIndicator = {
   id: string; tema: string; fuente: string; etiqueta: string; unidad: string; por: number | null; nota: string | null;
@@ -43,9 +46,11 @@ export type PlaceLayer = {
 };
 export type National = {
   version: number; generatedAt: string; release: string; temas: Record<string, string>; por: Record<string, string>;
-  areas: Record<Exclude<Division, "zona" | "cuadro">, NationalArea[]> & { zona?: NationalArea[]; cuadro?: NationalArea[] };
+  areas: Record<Exclude<Division, "zona" | "cuadro" | "agro">, NationalArea[]> & { zona?: NationalArea[]; cuadro?: NationalArea[]; agro?: NationalArea[] };
   calidad: { denunciasSinSeccional: number; poblacionRepartida: number; poblacionSinSeccional: number };
   indicadores: NationalIndicator[]; lugares: PlaceLayer[];
+  /** The official map of planted forests, in its own files. The first editions had none. */
+  montes?: { anio: string };
   fuentes: { id: string; titulo: string; organismo: string; url: string; licencia: string; limites: string | null; revisado: string; actualizado: string }[];
 };
 export type NationalShapes = FeatureCollection<Polygon | MultiPolygon, { id: string; name: string; department: string; km2: number; center: [number, number] }>;
@@ -98,17 +103,20 @@ export const zoneIndicators = (id: string) => id === "poblacion" || id === "dens
 export function divisionsAt(indicator: NationalIndicator, departamento?: string | null): Division[] {
   const has = (division: Division) => division === "cuadro" ? !!departamento && !!indicator.cuadros : division === "zona" ? !!departamento && zoneIndicators(indicator.id)
     : !!indicator.valores[division] && (division !== "barrio" || departamento === "MO") && (division !== "localidad" || departamento !== "MO");
-  return (["cuadro", "zona", "barrio", "seccional", "localidad", "departamento"] as const).filter(has);
+  return (["cuadro", "zona", "barrio", "seccional", "localidad", "agro", "departamento"] as const).filter(has);
 }
 /** From this zoom on, a square is large enough to tell it from its neighbors. */
 const squareZoom = 10;
 /** The division that the map shows until someone chooses one. It gets finer as the map comes closer. */
 export const divisionFor = (options: Division[], zoom: number): Division => options.find((division) => division !== "cuadro" || zoom >= squareZoom) ?? "departamento";
+/** What the whole country shows until someone chooses. The countryside is not split by towns, so its areas are clear from afar. */
+export const countryDivision = (options: Division[]): Division => options.includes("agro") ? "agro" : "departamento";
 /** The finest detail of an indicator anywhere, as a reader would say it. */
 export function detailOf(indicator: NationalIndicator) {
   if (indicator.id === "valor-terreno" || indicator.id === "anio-construccion") return "hasta padrón";
   if (zoneIndicators(indicator.id)) return "hasta zona censal";
   if (indicator.valores.seccional) return "hasta seccional";
+  if (indicator.valores.agro) return "hasta área rural";
   return indicator.valores.localidad ? "hasta localidad" : "por departamento";
 }
 
@@ -164,6 +172,8 @@ export function yearsOf(data: National, indicator: NationalIndicator, place?: Ar
     .map(({ id }) => ({ id, valor: place ? series[id][index] ?? 0 : series[id].reduce<number>((sum, value) => sum + (value ?? 0), 0) }));
 }
 
+/** Most of the country has almost no planted forest. Classes of the same size would put 5 % and 70 % in one color. */
+const forestCuts = [0, 1, 5, 15, 30];
 /** Change of population: fell a lot, fell, about the same, grew, grew a lot. */
 const changeCuts = [-100, -10, -2, 2, 10];
 /** One map of the country. Unknown filters throw. A division the indicator lacks falls back to departments. */
@@ -191,7 +201,7 @@ export function nationalView(data: National, filters: NationalFilters = {}) {
     row.puesto = place;
   });
   return { indicador: indicator, departamento: inside, division, medida, periodo, filas: rows, decimales,
-    cortes: indicator.id === "cambio-poblacion" ? changeCuts : division === "cuadro" ? parcelCuts(all) : cuts(all.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
+    cortes: indicator.id === "cambio-poblacion" ? changeCuts : indicator.id === "bosque-plantado" ? forestCuts : division === "cuadro" ? parcelCuts(all) : cuts(all.flatMap((row) => row.valor === null ? [] : shownValue(row.valor, decimales))),
     unidad: unitOf(data, indicator, medida) };
 }
 export type NationalView = ReturnType<typeof nationalView>;

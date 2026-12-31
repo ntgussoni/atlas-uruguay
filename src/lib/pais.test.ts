@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createAtlasMcp } from "./atlas-mcp";
 import type { Dataset } from "./data";
 import { around } from "./explorar";
-import { classOf, cuts, divisionFor, divisions, divisionsAt, hasSquares, nationalView, reading, shapesPath, squaresPath, withSquares, withZones, type Division, type National, type NationalCards, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalZones } from "./pais";
+import { forestPath, type Forests } from "./montes";
+import { classOf, countryDivision, cuts, divisionFor, divisions, divisionsAt, hasSquares, nationalView, reading, shapesPath, squaresPath, withSquares, withZones, type Division, type National, type NationalCards, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalZones } from "./pais";
 
 const read = <T,>(path: string): T => JSON.parse(readFileSync("public" + path, "utf8"));
 const data = read<National>("/data/pais/mapa.json");
@@ -190,12 +191,56 @@ describe.runIf(hasSquares(data))("published squares", () => {
   });
 });
 
+describe.runIf(!!data.areas.agro)("the agricultural census", () => {
+  const share = (id: string, division: Division) => nationalView(data, { indicador: id, division });
+  it("opens the country by rural area and a department by its areas", () => {
+    const item = data.indicadores.find(({ id }) => id === "bosque-plantado")!;
+    expect(countryDivision(divisionsAt(item))).toBe("agro");
+    expect(divisionsAt(item, "RN")).toEqual(["agro", "departamento"]);
+    expect(share("bosque-plantado", "agro").filas).toHaveLength(data.areas.agro!.length);
+    expect(countryDivision(divisionsAt(data.indicadores.find(({ id }) => id === "campos-grandes")!))).toBe("departamento");
+  });
+  it("tells the few forest areas from the rest of the country", () => {
+    const view = share("bosque-plantado", "agro"), known = view.filas.filter((row) => row.valor !== null);
+    const top = known.filter((row) => classOf(view, row.valor!) === view.cortes.length - 1);
+    expect(top.length).toBeGreaterThan(0);
+    expect(top.length).toBeLessThan(known.length / 5);
+    expect(top.every((row) => row.valor! >= 30)).toBe(true);
+  });
+  it("never mixes its areas with the ones that have residents", () => {
+    expect(data.areas.agro!.every((area) => area.explotaciones! > 0 && area.poblacion === undefined)).toBe(true);
+    for (const { id, valores } of data.indicadores) if (valores.agro) expect(Object.keys(valores).toSorted(), id).toEqual(["agro", "departamento"]);
+  });
+  it("answers in the MCP like the map", async () => {
+    const mcp = await client(), view = share("vacunos", "agro");
+    const answer = (await mcp.callTool({ name: "consultar_pais", arguments: { indicador: "vacunos", division: "agro", limite: 2 } })).structuredContent;
+    expect(answer).toMatchObject({ total: view.filas.length, unidad: view.unidad, geografia: shapesPath("agro"), filas: view.filas.slice(0, 2).map(({ id, valor }) => ({ id, valor })) });
+    expect((await mcp.callTool({ name: "extraer_dataset", arguments: { fuente: "pais-areas-agro", limite: 1 } })).isError).toBeFalsy();
+    await mcp.close();
+  });
+});
+
+describe.runIf(!!data.montes)("the map of planted forests", () => {
+  const forests = data.montes ? read<Forests>(forestPath) : undefined!;
+  it("adds up the same by department, kind and species", () => {
+    for (const total of [sum(Object.values(forests.tipos)), sum(forests.departamentos.map(({ hectareas }) => hectareas)), sum(forests.especies.map(({ hectareas }) => hectareas))])
+      expect(Math.abs(total - forests.hectareas)).toBeLessThan(5);
+    expect(forests.departamentos.map(({ id }) => id).toSorted()).toEqual(data.areas.departamento.map(({ id }) => id).toSorted());
+    expect(existsSync("public" + forests.archivo)).toBe(true);
+  });
+  it("is in the MCP apart from the census", async () => {
+    const mcp = await client(), answer = (await mcp.callTool({ name: "extraer_dataset", arguments: { fuente: "pais-montes" } })).structuredContent;
+    expect(answer).toMatchObject({ anio: forests.anio, hectareas: forests.hectareas, contornos: expect.stringMatching(/montes\.pmtiles$/), nota: expect.stringContaining("censo") });
+    await mcp.close();
+  });
+});
+
 it("serves the national data through the MCP with its sources", async () => {
   const mcp = await client();
   const call = async (name: string, args: Record<string, unknown>) => mcp.callTool({ name, arguments: args });
   const catalog = (await call("listar_fuentes", {})).structuredContent as { sources: { id: string; file: string | null }[] };
   const listed = catalog.sources.filter((source) => source.id.startsWith("pais-"));
-  expect(listed).toHaveLength(data.lugares.length + 20 + Number(hasSquares(data)));
+  expect(listed).toHaveLength(data.lugares.length + 20 + Number(hasSquares(data)) + 2 * Number(!!data.areas.agro) + Number(!!data.montes));
   for (const source of listed) expect(existsSync("public" + source.file)).toBe(true);
   expect((await call("consultar_pais", {})).structuredContent).toMatchObject({ total: data.indicadores.length });
   const view = nationalView(data, { indicador: "hurtos", division: "seccional" });

@@ -6,7 +6,7 @@ import yaml
 
 SOURCES = Path(__file__).resolve().parents[1] / "sources"
 REQUIRED = ("title", "publisher", "theme", "url", "license", "coverage", "place", "description")
-KINDS = ("ckan", "arcgis", "wfs", "http", "link", "derived")
+KINDS = ("ckan", "arcgis", "wfs", "http", "page", "link", "derived")
 
 
 class CatalogError(ValueError):

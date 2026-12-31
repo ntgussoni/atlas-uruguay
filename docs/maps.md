@@ -9,7 +9,7 @@ What each map shows, how it is calculated and where its limits are.
 The home page is one map of the whole country. You choose what to look at (reports, minutes on foot to a service, land value, population, homes or places) and where: the country, a department, a precinct, locality, neighborhood or census zone, and down to each parcel. The card of a place has two views: its data, and the buses that connect it with other places. It reads `public/data/pais`, which [the data pipelines](../pipelines/README.md#the-national-map) write from their latest release.
 
 - `/pais`, `/calor`, `/hechos` and `/grafo` open the same map at the right view, so earlier links keep working. The view stays in the URL.
-- The subjects are in six groups by what a person wants to know, each with sections: `topicGroups` in `src/lib/explorar.ts` is the only list. An indicator that is missing there can still be found with the search. The search box at the top finds subjects too.
+- The subjects are in groups by what a person wants to know, each with sections: `topicGroups` in `src/lib/explorar.ts` is the only list. An indicator that is missing there can still be found with the search. The search box at the top finds subjects too.
 - Maps that use data only Montevideo publishes say so in the list. `/montevideo`, the first map, is gone. Its links open the matching topic: buses, places, or the first of its colored layers.
 - Walking times go along the streets of the country, at 80 meters per minute, from the official addresses. Two hours is the maximum.
 - `/lugares` lists every department, town and neighborhood, with a page for each one that compares it with others. `/accion` shows where people live more than 30 minutes on foot from a service and which towns have broken water pipes every month, plus the repeated complaints of Montevideo.
@@ -20,6 +20,20 @@ The home page is one map of the whole country. You choose what to look at (repor
 - Reports that the source does not place in a precinct count only for their department.
 - The cadastral land value and the year of construction also come in squares of 250 m, in EPSG:32721 like the Montevideo grid. `pais/cuadros.json` has the medians of each square with at least three parcels that have a land value, and `pais/cuadros-<department>.geojson` the outlines. The map shows them by itself from zoom 10, between the census zones and the parcels. Units of shared buildings and rural parcels are left out, so most of the countryside has no squares. The pipeline builds them with the rest of the national map, and `consultar_pais` returns them with `division: cuadro`. They replace the land value map of Montevideo in the list of topics. Its links open the squares, and `consultar_calor` still answers `suelo`.
 - The MCP serves the same values with `consultar_pais`, buses with `consultar_omnibus`, `/accion` with `consultar_accion_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
+
+### The countryside
+
+**Campo** has two kinds of maps, and each one says which it is:
+
+- **What the farms declared.** The General Agricultural Census of the ministry (DIEA), by department and by the 615 areas of its enumeration: land use, livestock and size of the farms. A farm counts whole where its main buildings are, also the land that it has somewhere else. So an area says what its farms are like, and not what each hectare on the map is. The ministry hides the value of an area with three farms or fewer, and those areas have no value here.
+- **What the satellite saw.** `montes-plantados` draws the outline of each planted stand of the National Forest Map (DGF), which the ministry makes with Sentinel-2 images. Up close each stand has its species, age and hectares. From far away the stands that touch are joined.
+
+The two totals of planted forest differ, because they measure different things on different dates. The forest map also has shelter belts, harvested land, and forests of owners that are not in the census.
+
+- Both open over the latest Sentinel-2 photo of the whole country, the same one as `sat-foto`. The strength of the color can be changed, and `fondo=mapa` in the address shows the streets instead. The photo is newer than both sources, so a harvested forest can still be on the map.
+- Departments use the volumes of the final results. Areas use the file by enumeration area. The build stops if they do not add up to the same.
+- *Campos muy grandes* exists only by department, because the ministry does not publish the farm sizes by area.
+- MCP: `consultar_pais` with `division: agro`, and `extraer_dataset` with `fuente: pais-montes`. Each stand is in the table `planted_forests_stands` of the database.
 
 ## Satellite images
 

@@ -121,10 +121,12 @@ export function CountryLayers({ departments, lugar, outline, places, links, onHo
 }
 
 /** The colored areas of a national topic. Inside a department, the others stay pale. */
-export function NationalLayers({ shapes, departments, view, lugar, faded, onHover, format }: {
+export function NationalLayers({ shapes, departments, view, lugar, faded, photo, onHover, format }: {
   shapes: NationalShapes; departments: NationalShapes; view: NationalView; lugar: string | null;
   /** Parcels carry the color themselves when they are on screen. */
   faded: boolean;
+  /** How strong the colors are over a satellite photo, from 0 to 1. Without a photo there is none. */
+  photo?: number;
   onHover: (value: Hover) => void; format: (value: number | null) => string;
 }) {
   const { map, isLoaded } = useMap();
@@ -174,8 +176,11 @@ export function NationalLayers({ shapes, departments, view, lugar, faded, onHove
       : { ...departments, features: departments.features.filter(({ properties }) => properties.id !== lugar) });
   }, [ready, map, departments, lugar, view.division]);
   useEffect(() => {
-    if (ready && map) map.setPaintProperty("area-fill", "fill-opacity", ["interpolate", ["linear"], ["zoom"], 13.5, 0.74, 14.5, faded ? 0 : 0.35]);
-  }, [ready, map, faded]);
+    if (!ready || !map) return;
+    map.setPaintProperty("area-fill", "fill-opacity", photo ?? ["interpolate", ["linear"], ["zoom"], 13.5, 0.74, 14.5, faded ? 0 : 0.35]);
+    map.setPaintProperty("area-borders", "line-color", photo === undefined ? "#415884" : "#ffffff");
+    map.setPaintProperty("outside-fill", "fill-opacity", photo === undefined ? 0.72 : 0.45);
+  }, [ready, map, faded, photo]);
   useEffect(() => {
     // From afar, the lines of the squares would cover their colors.
     if (ready && map) map.setPaintProperty("area-borders", "line-opacity", view.division === "cuadro" ? ["interpolate", ["linear"], ["zoom"], 11, 0, 13, 0.45] : 0.45);

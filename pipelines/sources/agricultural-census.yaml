@@ -1,0 +1,23 @@
+title: Agricultural census
+publisher: Ministerio de Ganadería, Agricultura y Pesca (DIEA)
+theme: economy
+description: Farms, land use, livestock and farm sizes by department and by census enumeration area, with the outline of each area.
+url: https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/datos-y-estadisticas/estadisticas/censo-general-agropecuario-2024
+license: Not stated
+coverage: Whole country
+place: agricultural_area
+cadence: Every census, about every ten years. The files get corrections.
+limits: A farm counts whole where its main buildings are, also the land it has in other areas or departments. The ministry hides a value of an area when three farms or fewer have it. Farms under one hectare are not included.
+fetch:
+  type: page
+  files:
+    - {key: outlines, page: "https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/datos-y-estadisticas/estadisticas/censo-general-agropecuario-2024", link: '/Limites_AAEE\w*\.zip$'}
+    - {key: areas, page: "https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/datos-y-estadisticas/estadisticas/censo-general-agropecuario-2024", link: '/Datos_por_aaee\w*\.xlsx$'}
+    - {key: income, page: "https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/comunicacion/publicaciones/resultados-finales-del-censo-general-agropecuario-2024", link: '/Resultados_Volumen_I_\w*\.xlsx$'}
+    - {key: departments, page: "https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/comunicacion/publicaciones/resultados-finales-del-censo-general-agropecuario-2024", link: '/Resultados_Volumen_II_\w*\.xlsx$'}
+transform: farming:census
+checks:
+  places: {min_rows: 600, unique: [place_type, place_id], not_null: [name, geometry, department]}
+  observations: {min_rows: 6000, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 13, unique: [indicator]}
+  sizes: {min_rows: 200, unique: [department, size], not_null: [farms, hectares], description: Farms and hectares by department and farm size.}

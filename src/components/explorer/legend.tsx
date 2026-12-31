@@ -28,6 +28,7 @@ export function About({ data, view }: { data: National; view: NationalView }) {
     {view.medida === "tasa" && <p>La tasa usa la población del Censo 2023 en todos los años. Sube en los centros y balnearios, porque ahí pasa mucha gente que no vive en la zona.</p>}
     {division === "seccional" && <p>La población de cada seccional es aproximada: sumamos las zonas del censo que caen en ella.
       {indicador.fuente === "crime-reports" && ` El ${decimal.format(data.calidad.denunciasSinSeccional)} % de las denuncias no se puede ubicar en una seccional y no aparece acá.`}</p>}
+    {division === "agro" && <p>Son las zonas que usó el Ministerio de Ganadería para hacer el censo, con unas 70 explotaciones cada una. Las nombramos por la localidad más cercana.</p>}
     {division === "cuadro" && <p>Cada cuadrado mide 250 m de lado. Mostramos los que tienen al menos tres padrones con valor. El dato es el del medio: la mitad de los padrones del cuadrado tiene un valor más alto y la otra mitad, más bajo.</p>}
     <p className={styles.links}>
       <a href={source.url} target="_blank" rel="noreferrer"><CircleHelp size={15} /> {source.organismo}</a>

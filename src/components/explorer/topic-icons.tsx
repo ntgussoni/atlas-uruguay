@@ -1,9 +1,9 @@
 import { Accessibility, Ambulance, Baby, Backpack, Bandage, Beef, BusFront, CalendarClock, Car, ClipboardCheck, Clock3, Construction, Droplet, Droplets, FlaskConical, Footprints, Globe, GraduationCap,
   Grid3x3, HandCoins, HeartCrack, House, KeyRound, LandPlot, Laptop, Lightbulb, MapPinned, MessageSquareWarning, Moon, PersonStanding, Pill, Receipt, Recycle, Repeat2, Route, School, ShieldAlert,
-  ShieldCheck, ShoppingCart, Siren, Stethoscope, Toilet, Trash2, Trees, TrendingUp, TriangleAlert, Users, UserX, Waves, Wifi, Wrench, BriefcaseBusiness, Bike, Cake, SignpostBig, Satellite, Radar, Camera, Sprout, Thermometer, Axe, CloudRainWind, type LucideIcon } from "lucide-react";
+  ShieldCheck, ShoppingCart, Siren, Stethoscope, Toilet, Trash2, Trees, TrendingUp, TriangleAlert, Users, UserX, Waves, Wifi, Wrench, BriefcaseBusiness, Bike, Cake, SignpostBig, Satellite, Radar, Camera, Sprout, Thermometer, Axe, CloudRainWind, Tractor, TreePine, Wheat, Leaf, Cloudy, Scaling, Maximize, type LucideIcon } from "lucide-react";
 
 export const groupIcons: Record<string, LucideIcon> = {
-  Seguridad: ShieldAlert, "Cerca de casa": Footprints, "Calles y reclamos": Construction, Población: Users, "Vivienda y terrenos": House, "Transporte y tránsito": BusFront, Lugares: MapPinned, "Desde el satélite": Satellite,
+  Seguridad: ShieldAlert, "Cerca de casa": Footprints, "Calles y reclamos": Construction, Población: Users, "Vivienda y terrenos": House, "Transporte y tránsito": BusFront, Campo: Tractor, Lugares: MapPinned, "Desde el satélite": Satellite,
 };
 const icons: Record<string, LucideIcon> = {
   hurtos: Backpack, rapinas: HandCoins, lesiones: Bandage, abigeato: Beef, "violencia-domestica": HeartCrack, homicidios: UserX,
@@ -12,6 +12,7 @@ const icons: Record<string, LucideIcon> = {
   "valor-terreno": LandPlot, "anio-construccion": CalendarClock,
   poblacion: Users, densidad: Grid3x3, "cambio-poblacion": TrendingUp, "menores-15": Baby, "mayores-65": Cake, "nacidos-exterior": Globe, universidad: GraduationCap, desocupacion: BriefcaseBusiness,
   "roturas-agua": Wrench, "falta-agua": Droplet, "perdidas-agua": Droplets, "calidad-agua": FlaskConical, saneamiento: Toilet, "agua-red": Droplet, internet: Wifi, computadora: Laptop,
+  "bosque-plantado": TreePine, "montes-plantados": Trees, "campo-natural": Sprout, cultivos: Wheat, praderas: Leaf, "monte-nativo": Trees, vacunos: Beef, ovinos: Cloudy, ganaderas: Tractor, "tamano-campo": Scaling, "campos-grandes": Maximize,
   propia: KeyRound, alquiler: Receipt, inundadas: Waves,
   "muertes-transito": TriangleAlert, "omnibus-semana": BusFront,
   "mvd-delitos": ShieldAlert, "mvd-arrebatos": Backpack, "mvd-rapinas-peatones": PersonStanding, "mvd-rapinas-motociclistas": Bike, "mvd-homicidios": UserX, "mvd-microzonas": Siren,

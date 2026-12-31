@@ -73,6 +73,17 @@ What was checked on December 31, 2026:
 - **One version:** NASA reprocessed the whole series when it moved to version 8, and GIBS lists only that version for this layer. The images have a gap from October 10 to December 11, 2025. Compared with ERA5, another model, the change across that gap is within the one of other years, so there is no sign of a step.
 - **Known disagreement:** SMAP and ERA5 follow each other (correlation 0.87), but in some seasons they differ by 20 to 40 mm. SMAP was drier than ERA5 in 2023 to 2025. A close order between two years can change with the model.
 
+### Agricultural census and forest map
+
+Checked on December 31, 2026 against the final results of the 2024 census, published that month:
+
+- **Census:** 41,918 farms with 16,147,749 hectares. The areas plus their hidden rows, the departments and the country add up to the same in every series.
+- **Forests:** 197,866 stands with 1,161,851 hectares, the total that the ministry announced for its 2024 map. The census has 1,075,713 hectares of planted forest inside farms.
+- **Known problem of the source:** in the file by area, the hidden rows of a few departments (Artigas, Florida and Lavalleja) belong to another one. That is why the values by department come from the published volumes.
+- **Reuse:** the ministry publishes the files for download and states no license, so Atlas records none.
+
+The weekly run opens both official pages, finds the current files by their names and asks the server if they changed. It downloads them again only then. A census comes about every ten years and a forest map about every three, so most weeks nothing changes. A new census has its own page: when it comes out, change the address in `pipelines/sources/agricultural-census.yaml`.
+
 ### Context overlays
 
 The map also offers dated context markers, independent of the historical period and weighted index:

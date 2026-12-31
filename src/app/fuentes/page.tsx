@@ -102,7 +102,7 @@ export default async function SourcesPage() {
                 <li><code>listar_fuentes</code> Organismos, licencias, cobertura y descargas.</li>
                 <li><code>listar_indicadores</code> Nombres y códigos de las series por mes.</li>
                 <li><code>consultar_serie</code> Conteos por barrio o para los 62 barrios de Montevideo.</li>
-                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares, minutos a pie, valor del terreno y lugares de todo el país, por departamento, seccional, localidad, barrio o zona censal. El valor del terreno y el año de construcción, también en cuadrados de 250 m.</li>
+                <li><code>consultar_pais</code> Denuncias, homicidios, población, hogares, minutos a pie, valor del terreno y lugares de todo el país, por departamento, seccional, localidad, barrio o zona censal. También el uso del suelo rural, el ganado y el tamaño de las explotaciones por área del censo agropecuario. El valor del terreno y el año de construcción, también en cuadrados de 250 m.</li>
                 <li><code>consultar_padron</code> Superficie, valor catastral y ubicación de un padrón en cualquier departamento.</li>
                 <li><code>consultar_omnibus</code> Qué ómnibus salen directo de un departamento, una localidad o un barrio, a dónde llegan, con qué empresa y a qué hora.</li>
                 <li><code>consultar_accion_pais</code> Cuántas personas viven lejos de cada servicio y qué localidades tienen roturas de agua que se repiten.</li>

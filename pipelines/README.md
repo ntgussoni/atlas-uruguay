@@ -72,6 +72,7 @@ Department codes are `MO`, `CA`, `MA` and so on. Precincts are `MO-04`. Geometri
 - Domestic violence is never shown by precinct, and homicides are only shown by department.
 - `walking.py` measures the walk from each address to the nearest place of each kind. Each area shows the median of its residents.
 - The hour of a report is shown only for offenses where at least 90% of the reports have one. Most thefts do not.
+- The areas of the agricultural census come in `areas-agro.geojson`, and the planted forests in `montes.json` and `montes.pmtiles` (`stands.py`). A release without those sources leaves them out.
 - `python -m atlas_data parcels` needs `cadastre-map` and `cadastre`. It takes about two minutes and stops if more than 5% of the parcels are missing. With a bucket, it uploads them to `catastro/<edition>` and ends at once if that edition is already there.
 - If a layer loses more than 35% of its places, or a series ends earlier than before, the published files stay and the command ends in error.
 
@@ -111,3 +112,5 @@ Some sources only have addresses. `transform: places:geocoded` looks for the str
 A dashboard without a download uses `fetch: {type: link}`. It appears in the catalog and is never downloaded.
 
 New files are found by matching names in the source catalog. Do not write a year or a file address unless the source has no catalog.
+
+When the files are only linked from an official page, use `fetch: {type: page}`: each file has its `page` and a `link` pattern for its address, and `newest: true` takes the last one when the page also keeps earlier editions. The server's version mark avoids downloading a file that did not change.
