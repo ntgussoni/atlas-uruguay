@@ -37,6 +37,8 @@ SETTLES = 20
 MINIMUM = 60
 # A date is only drawn if it adds this share of the country.
 ADDS = 0.5
+# NASA publishes some dates with an empty image. A date near it, up to these days away, takes its place.
+NEAR = 5
 
 # How the dates of each layer are grouped:
 #   mosaico: consecutive windows of `dias`, the newest image on top.
@@ -182,6 +184,12 @@ def mosaic(masks, inside, newest_first):
     return chosen[::-1], round(covered.sum() / total * 100, 1)
 
 
+def nearby(day, days):
+    """The day itself, the next ones and then the earlier ones."""
+    close = [other for other in days if abs((other - day).days) <= NEAR]
+    return [other for other in close if other >= day] + [other for other in reversed(close) if other < day]
+
+
 def extent(pixels, box):
     """Longitudes and latitudes that hold the pixels, so the map does not ask for empty tiles."""
     rows, columns = np.flatnonzero(pixels.any(axis=1)), np.flatnonzero(pixels.any(axis=0))
@@ -195,7 +203,9 @@ def extent(pixels, box):
 def periods(layer, intervals, previous, inside, box, today):
     """The periods of a layer. The ones that no longer change are taken from the published file."""
     days = available(intervals)
-    settled = {item["hasta"]: item for item in previous if item["hasta"] <= (today - timedelta(days=SETTLES)).isoformat() and not item.get("abierto")}
+    settled = {item["hasta"]: item for item in previous if item["hasta"] <= (today - timedelta(days=SETTLES)).isoformat() and not item.get("abierto")
+               # The first lists did not measure the layers with one image per period.
+               and "cobertura" in item}
     result = []
     size = (inside.shape[1], inside.shape[0])
     # Radar and photos have images on most days, but each one only shows a strip.
@@ -218,7 +228,18 @@ def periods(layer, intervals, previous, inside, box, today):
                 if end == days[-1]:
                     item["abierto"] = True
             else:
-                item["imagenes"] = [[dates[0].isoformat(), list(BOUNDS)]]
+                for day in nearby(first, days) if layer["modo"] == "dia" else dates:
+                    share = mosaic({day: seen(layer["modo"], image(layer["capa"], day.isoformat(), box, size))}, inside, True)[1]
+                    if share >= MINIMUM:
+                        break
+                else:
+                    print(f"{layer['id']} {name}: la NASA publicó la imagen vacía", flush=True)
+                    continue
+                if layer["modo"] == "dia":
+                    item = {"desde": day.isoformat(), "hasta": day.isoformat()}
+                    if result and result[-1]["hasta"] >= item["hasta"]:
+                        continue
+                item |= {"cobertura": share, "imagenes": [[day.isoformat(), list(BOUNDS)]]}
             result.append(item)
     return result
 
@@ -332,16 +353,24 @@ def archive(root, minutes, only=None):
                 pending.append((layer, period, key))
     # The newest radar rounds first: they are the ones that exist nowhere else as a map of the country.
     pending.sort(key=lambda item: (item[0]["id"] != "sat-radar", -date.fromisoformat(item[1]["hasta"]).toordinal()))
-    saved = 0
+    saved = failed = 0
     with ThreadPoolExecutor(6) as pool:
         for layer, period, key in pending:
             if time.monotonic() > limit:
                 break
             zoom = min(layer["zoom"], ARCHIVE_ZOOM)
             path = work_dir() / "satelite.pmtiles"
-            rows = sorted(((zxy_to_tileid(z, x, y), body) for z, x, y, body in tiles(layer, period, zoom, pool)), key=lambda row: row[0])
-            if not rows:
-                raise ValueError(f"{key} quedó vacío")
+            try:
+                rows = sorted(((zxy_to_tileid(z, x, y), body) for z, x, y, body in tiles(layer, period, zoom, pool)), key=lambda row: row[0])
+                if not rows:
+                    raise ValueError("la imagen está vacía")
+            except (OSError, ValueError) as error:
+                # One bad date must not stop the others.
+                print(f"{key}: no se guardó, {error}", flush=True)
+                failed += 1
+                if failed == 5:
+                    break
+                continue
             with open(path, "wb") as file:
                 writer = Writer(file)
                 for ident, body in rows:
@@ -359,6 +388,8 @@ def archive(root, minutes, only=None):
             saved += 1
             print(f"{key}: {index[key]['bytes'] / 1e6:.1f} MB", flush=True)
     print(f"Archivo: {saved} períodos nuevos, {len(pending) - saved} pendientes, {len(index)} en total, {sum(item['bytes'] for item in index.values()) / 1e9:.2f} GB")
+    if failed:
+        raise SystemExit(f"{failed} períodos no se pudieron guardar")
 
 
 def main():

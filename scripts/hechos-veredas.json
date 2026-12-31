@@ -5,7 +5,7 @@
     "question": "¿Tu padrón está en el Plan Veredas?",
     "hypothesis": "La lista oficial incluye padrones que no dan a las calles anunciadas.",
     "purpose": "Quien es propietario puede saber si está en la lista antes de que llegue el aviso, y con quién confirmarlo.",
-    "note": "La Intendencia publica solo los números de padrón. Atlas los ubica con el catastro. Estar en la lista no dice cuántos metros hay que reparar ni cuánto cuesta."
+    "note": "La Intendencia publica los números de padrón y los metros por reparar. Atlas los ubica con el catastro. Algunos padrones de la lista no tienen metros por reparar. El importe de cada unidad está en la lista oficial."
   },
   {
     "id": "accesibilidad",

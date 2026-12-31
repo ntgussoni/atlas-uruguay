@@ -51,9 +51,9 @@ Review diagnostics, observed dates, schema changes and any unmatched geography b
 
 ### Satellite images
 
-`scripts/build-satellite.py` reads the dates that NASA GIBS offers, asks for a small picture of each one, measures how much of Uruguay it covers and writes `satelite.json` with the dates to show. It takes about ten minutes the first time. Later runs keep the periods that ended more than 20 days ago and check only the recent ones. If NASA does not answer, or a layer loses periods, the published list stays and the weekly run ends in error.
+`scripts/build-satellite.py` reads the dates that NASA GIBS offers, asks for a small picture of each one, measures how much of Uruguay it covers and writes `satelite.json` with the dates to show. It takes about ten minutes the first time. Later runs keep the periods that ended more than 20 days ago and check only the recent ones. NASA publishes some dates with an empty image: in the maps of a single day, a date up to five days away takes its place. If NASA does not answer, or a layer loses periods, the published list stays and the weekly run ends in error.
 
-`--archive` keeps our own copy in the bucket, because NASA can replace or remove an image. The weekly run does it after publishing, for up to 60 minutes, and what is left waits for the next one. Each finished period is a PMTiles file with the dates already joined, up to zoom 12. Radar rounds go first. Photos start one year back. Radar and photos are saved as lossy pictures, which are good to look at and not to measure. The site does not read the copy: it keeps asking NASA.
+`--archive` keeps our own copy in the bucket, because NASA can replace or remove an image. The weekly run does it after publishing, for up to 60 minutes, and what is left waits for the next one. Each finished period is a PMTiles file with the dates already joined, up to zoom 12. Radar rounds go first. Photos start one year back. A period that cannot be saved does not stop the others: the run saves the rest, ends in error and tries it again the next time. Radar and photos are saved as lossy pictures, which are good to look at and not to measure. The site does not read the copy: it keeps asking NASA.
 
 ```sh
 python scripts/build-satellite.py

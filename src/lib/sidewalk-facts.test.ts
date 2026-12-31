@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { expect, it } from "vitest";
 import { createAtlasMcp } from "./atlas-mcp";
-import { findPlanParcel, sidewalkQuestions, type SidewalkFacts, type SidewalkPlan } from "./sidewalk-facts";
+import { findPlanParcel, repairText, sidewalkQuestions, type SidewalkFacts, type SidewalkPlan } from "./sidewalk-facts";
 
 const plan: SidewalkPlan = JSON.parse(readFileSync("public/data/plan-veredas.geojson", "utf8"));
 const facts: SidewalkFacts = JSON.parse(readFileSync("public/data/hechos-veredas.json", "utf8"));
@@ -15,6 +15,15 @@ it("finds listed parcels however the number is written", () => {
     expect(findPlanParcel(plan, query)?.feature?.properties.padron).toBe(long);
   expect(findPlanParcel(plan, "999999999")).toEqual({ padron: "999999999", feature: null });
   expect(findPlanParcel(plan, "Grecia 123")).toBeUndefined();
+});
+
+it("says what the list asks of each parcel", () => {
+  const parcel = { padron: "1", etapa: 1, calle: null, barrio: null };
+  expect(repairText(parcel)).toBeNull();
+  expect(repairText({ ...parcel, metros: 0, metrosPropietario: 0 })).toBe("La lista indica 0 m² de vereda por reparar.");
+  expect(repairText({ ...parcel, metros: 1.5, metrosPropietario: 1.5 })).toBe("La lista indica 1,5 m² de vereda por reparar, todos a cargo del propietario.");
+  expect(repairText({ ...parcel, metros: 33.2, metrosPropietario: 13.2 })).toBe("La lista indica 33,2 m² de vereda por reparar, 13,2 a cargo del propietario.");
+  expect(repairText({ ...parcel, metros: 1, metrosPropietario: 0 })).toBe("La lista indica 1 m² de vereda por reparar, a cargo de la Intendencia.");
 });
 
 it("has a card for every approved question", () => {
