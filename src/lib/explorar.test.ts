@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { around, busesUrl, contains, currentPlace, fromEarlier, layerTopic, parsePlace, placeUrl, topicGroups, topics } from "./explorar";
 import { heatKeys } from "./heatmaps";
+import { satelliteKeys } from "./satelite";
 import { hasSquares, withZones, type National, type NationalZones } from "./pais";
 
 const read = <T,>(path: string): T => JSON.parse(readFileSync("public/data/pais/" + path, "utf8"));
@@ -40,7 +41,7 @@ describe("explorer links", () => {
 it("lists every national indicator and every map of Montevideo once", () => {
   const ids = topics(data).map((topic) => topic.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + 3 - Number(hasSquares(data)));
+  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + satelliteKeys.length + 3 - Number(hasSquares(data)));
 });
 
 it("opens the links of the land value of Montevideo in the national subject, once it has squares", () => {

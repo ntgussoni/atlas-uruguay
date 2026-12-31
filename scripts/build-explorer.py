@@ -212,6 +212,28 @@ def national_sources(root):
     return sources, names, data["generatedAt"]
 
 
+SATELLITE_USE = "Datos abiertos de la NASA, de uso libre. Citá: NASA EOSDIS GIBS y ESDIS."
+SATELLITE = {
+    "sat-radar": ("Radar NISAR", "NASA · ISRO", "https://nisar-docs.asf.alaska.edu/worldview/", "Imágenes de radar de todo el país, que atraviesan las nubes, juntadas por vuelta de 12 días del satélite. Píxeles de 16 m."),
+    "sat-foto": ("Fotos satelitales por mes", "NASA · ESA (Copernicus)", "https://www.earthdata.nasa.gov/data/projects/hls", "Fotos de Sentinel-2 corregidas por la NASA. En cada mes van arriba los días con menos nubes. Píxeles de 30 m."),
+    "sat-agua": ("Agua en superficie e inundaciones", "NASA · JPL (OPERA)", "https://www.jpl.nasa.gov/go/opera/products/dswx-product-suite/", "Agua detectada con el radar de Sentinel-1, cada 12 días. Una crecida corta puede no verse."),
+    "sat-humedad": ("Humedad del suelo", "NASA (SMAP)", "https://nsidc.org/data/spl4smgp", "Agua en los primeros 5 cm del suelo, según el satélite SMAP y un modelo. Tres fechas por mes, en cuadros de unos 9 km."),
+    "sat-vegetacion": ("Vegetación por mes (NDVI)", "NASA · NOAA (VIIRS)", "https://www.earthdata.nasa.gov/topics/biosphere/ndvi", "Qué tan verde estuvo cada lugar, en promedio del mes. Cuadros de cerca de 1 km."),
+    "sat-temperatura": ("Temperatura del suelo de día", "NASA · NOAA (VIIRS)", "https://www.earthdata.nasa.gov/topics/land-surface/land-surface-temperature", "Promedio mensual de la temperatura de la superficie en días sin nubes. No es la del aire."),
+    "sat-cambios": ("Pérdida de vegetación por año", "NASA · JPL · Universidad de Maryland (OPERA)", "https://www.jpl.nasa.gov/go/opera/products/dist-product-suite/", "Lugares con una pérdida confirmada de vegetación en el año. No dice la causa. Píxeles de 30 m."),
+    "sat-luces": ("Luces de noche", "NASA · NOAA (Black Marble)", "https://www.earthdata.nasa.gov/data/projects/black-marble", "La luz de cada lugar de noche, sin el efecto de la Luna. Una fecha por mes."),
+}
+
+
+def satellite_sources(root):
+    """The images stay at NASA. The file lists the dates that cover the country."""
+    data = load(root, "satelite.json")
+    return [{"id": layer["id"], "title": title, "group": "Imágenes satelitales", "publisher": publisher, "url": url, "license": None, "reuseTerms": SATELLITE_USE,
+             "description": description, "file": "/data/satelite.json", "date": layer["periodos"][-1]["hasta"], "from": layer["periodos"][0]["desde"], "fetchedAt": data["revisado"],
+             "resourceUrl": data["fuente"], "mcp": f"consultar_satelite · capa {layer['id']} · filtro fecha y paginación"}
+            for layer in data["capas"] for title, publisher, url, description in [SATELLITE[layer["id"]]]]
+
+
 # The timetable shortens the names of places in many ways.
 SHORT_NAMES = [(r"\bp(?:l?za|la)\b\.?", "plaza"), (r"\bpque\b\.?", "parque"), (r"\bpta\b\.?", "punta"), (r"\bcno\b\.?", "camino"), (r"\bc\. ?vieja", "ciudad vieja"), (r"\bct?rio\b\.?", "cementerio"),
                (r"\bgta\b\.?(?: de)?", "gruta de"), (r"\bsta\b\.?", "santa"), (r"\bv\. ?(?=farre)", "villa "), (r"\bintercc?\b\.?|\binter\b\.", "intercambiador"), (r"\brbla\b\.?", "rambla"),
@@ -581,10 +603,16 @@ def main():
     national, national_names, national_date = national_sources(root)
     sources.extend(national)
     names = (*names, *national_names)
+    # The first editions had no satellite images.
+    satellite_date = ""
+    if (root / "satelite.json").exists():
+        sources.extend(satellite_sources(root))
+        names = (*names, "satelite.json")
+        satellite_date = json.loads((root / "satelite.json").read_text())["revisado"]
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
-    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, national_date, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
+    write(root, "catalog.json", {"version": 1, "generatedAt": max(generated, national_date, satellite_date, traffic["generatedAt"], sidewalks["generatedAt"], plan["generatedAt"], sidewalk_facts["generatedAt"], action["generatedAt"], lighting["generatedAt"], security["generatedAt"], urban["census"], urban["streets"]),
                                  "inputs": hashes(root, names), "sources": sources})
     if graph is not None:
         write(root, "graph.json", graph)

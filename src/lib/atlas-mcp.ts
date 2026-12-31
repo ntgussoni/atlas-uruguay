@@ -22,6 +22,7 @@ import type { ParcelManifest, ValuationManifest, ValuationShard } from "./parcel
 import { hasDatabase, limits as queryLimits, queryDatabase, QueryError } from "./database";
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes, type ProfileData } from "./profiles";
+import { periodAt, pictureUrl, satelliteCredit, satelliteInfo, satelliteKeys, satellitePath, tileTemplate, type Satellite } from "./satelite";
 import { reportOf } from "./report-types";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
@@ -51,9 +52,11 @@ function paginate<T>(rows: T[], offset: number, limit: number) {
   return { filas: rows.slice(offset, offset + limit), total: rows.length, siguiente: offset + limit < rows.length ? offset + limit : null };
 }
 
+const hex = (color: number[]) => `#${color.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios, zonas censales o cuadrados de 250 m usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios, zonas censales o cuadrados de 250 m usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Para imágenes satelitales por fecha usá consultar_satelite. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -280,6 +283,34 @@ export function createAtlasMcp() {
     const keys: string[] = allowed[mapa];
     if (Object.keys(filters).some(key => !keys.includes(key))) return failure("Filtro incompatible con el mapa.");
     return heatPage(mapa, filters, offset, limite, zona);
+  });
+
+  server.registerTool("consultar_satelite", {
+    description: "Imágenes satelitales de Uruguay por fecha: radar NISAR cada 12 días (sat-radar), fotos Sentinel-2 por mes (sat-foto), agua en superficie e inundaciones (sat-agua), humedad del suelo (sat-humedad), vegetación (sat-vegetacion), temperatura del suelo (sat-temperatura), pérdida de vegetación por año (sat-cambios) y luces de noche (sat-luces). Sin capa devuelve las capas, su significado, sus límites y sus fechas extremas. Con capa devuelve sus períodos, del más nuevo al más viejo, cada uno con las direcciones de las imágenes en la NASA: imagen es todo el país en un PNG y teselas es la plantilla para un mapa. Un período puede juntar varias fechas, que se dibujan en el orden dado, la última arriba. fecha deja el período que contiene ese día. mapa abre esa vista en Atlas. Son imágenes, no mediciones por lugar.",
+    annotations, inputSchema: { capa: z.enum(satelliteKeys).optional(), fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ...page },
+  }, async ({ capa, fecha, offset, limite }) => {
+    if (fecha && !capa) return failure("Elegí una capa para buscar una fecha.");
+    let data: Satellite;
+    try { data = await readPublicData<Satellite>(satellitePath); }
+    catch { return failure("La lista de imágenes satelitales todavía no está publicada."); }
+    const metadata = { archivo: satellitePath, revisado: data.revisado, credito: satelliteCredit, coordenadas: "Imágenes en EPSG:4326 y teselas en EPSG:3857", limites: data.limites };
+    const about = (layer: Satellite["capas"][number]) => {
+      const { etiqueta, que, limites, escala, colores, satelite, metros, organismo, url } = satelliteInfo[layer.id];
+      // The map changes some colors of NASA. Whoever opens the original image needs the ones it has.
+      const original = (color: string) => { const from = colores?.find(([, to]) => to && hex(to) === color); return from ? hex(from[0]) : color; };
+      const scale = escala && "clases" in escala ? { clases: escala.clases.map(([color, nombre]) => [original(color), nombre]) } : escala;
+      return { capa: layer.id, nombre: etiqueta, que, limitaciones: limites, escala: scale ?? null, satelite, metrosPorPixel: metros, organismo, fuente: url, producto: layer.capa,
+        desde: layer.periodos[0].desde, hasta: layer.periodos.at(-1)!.hasta, periodos: layer.periodos.length };
+    };
+    if (!capa) return result({ ...metadata, ...paginate(data.capas.map(about), offset, limite) });
+    const layer = data.capas.find(({ id }) => id === capa);
+    if (!layer) return failure("Esa capa no está en la edición publicada.");
+    if (fecha && (fecha < layer.periodos[0].desde || fecha > layer.periodos.at(-1)!.hasta)) return failure(`Fecha fuera de cobertura: ${layer.periodos[0].desde} a ${layer.periodos.at(-1)!.hasta}.`);
+    const rows = fecha ? [layer.periodos[periodAt(layer.periodos, fecha)]] : layer.periodos.toReversed();
+    const { filas, ...rest } = paginate(rows, offset, limite);
+    return result({ ...metadata, ...about(layer), ...rest, filas: filas.map(({ desde, hasta, cobertura, abierto, imagenes }) => ({ desde, hasta, coberturaPorcentaje: cobertura ?? null, enCurso: !!abierto,
+      mapa: absoluteUrl(`/?mapa=${capa}&fecha=${hasta}`),
+      imagenes: imagenes.map(([dia, limites]) => ({ fecha: dia, limites, imagen: pictureUrl(layer, dia, data.limites), teselas: tileTemplate(layer, dia) })) })) });
   });
 
   server.registerTool("consultar_pais", {
@@ -514,6 +545,7 @@ export function createAtlasMcp() {
     }
     if (fuente === "profiles") return result({ fuente: source, archivo: source.file, consulta: "consultar_fichas" });
     if (["crime", "sur"].includes(fuente)) return failure("Usá consultar_serie para extraer los conteos de estos conjuntos.");
+    if (source.file === satellitePath) return failure("Usá consultar_satelite para extraer las fechas y las imágenes de este conjunto.");
     if (fuente === "pais-padrones") return failure("Usá consultar_padron para buscar un padrón de todo el país.");
     if (fuente === "pais-horas") return result({ fuente: source, archivo: source.file, ...await readPublicData<object>(source.file) });
     if (fuente === "pais-omnibus") return failure("Usá consultar_omnibus para extraer servicios, horarios y líneas de este conjunto.");

@@ -31,6 +31,7 @@ import PlanTopic from "./plan-topic";
 import ParcelLayers, { parcelHits } from "./parcel-layers";
 import PlaceCard from "./place-card";
 import PlaceLayers from "./place-layers";
+import SatelliteTopic from "./satellite-topic";
 import PlaceSearch from "./place-search";
 import { groupIcons, TopicIcon } from "./topic-icons";
 import type { TourView } from "./tour";
@@ -402,7 +403,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
           <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
             {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
-            {topic.mvd !== "omnibus" && <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button>}</header>
+            {topic.mvd !== "omnibus" && !topic.satelite && <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button>}</header>
           {view && <><p>{view.unidad[0].toUpperCase() + view.unidad.slice(1)}</p><Legend view={view} />
             <div className={styles.filters}>
               {options.length > 1 && <label>Dividir por<select value={division} onChange={(event) => filter({ division: event.target.value })}>
@@ -437,6 +438,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
                   : topic.mvd === "accion"
                   ? <ActionTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onSelected={setHeatSelected} />
                   : <HeatTopic key={`${topic.mvd}-${heatStart.key}`} mapa={topic.mvd} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onOpen={onOpen} onSelected={setHeatSelected} />)}
+                {topic.satelite && slots && <SatelliteTopic key={`${topic.satelite}-${heatStart.key}`} id={topic.satelite} initial={heatStart.filtros} slots={slots} onUrl={onUrl} />}
                 <MapEvents onClick={onClick} onMove={onMove} />
                 <MapControls className={styles.zoom} position="top-right" showZoom />
               </BaseMap>}

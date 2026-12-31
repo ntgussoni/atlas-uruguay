@@ -153,6 +153,13 @@ def add_site_tables(db, root, notes=()):
                                               **{name: a.get(name) for name in ("seccional", "barrio", "localidad", "zona")}} for a, value, built in zip(grid["areas"], price, year)],
             f"Mediana del valor catastral del terreno, en pesos por m², y del año de construcción en cuadrados de {grid['lado']} m con al menos {grid['minimo']} padrones urbanos. No incluye apartamentos ni terrenos rurales.")
 
+    # The first editions had no satellite images.
+    if (root / "satelite.json").exists():
+        rows = [{"capa": layer["id"], "producto": layer["capa"], "desde": period["desde"], "hasta": period["hasta"], "cobertura": period.get("cobertura"), "en_curso": bool(period.get("abierto")),
+                 "orden": order, "fecha": day, "oeste": box[0], "sur": box[1], "este": box[2], "norte": box[3]}
+                for layer in read("satelite.json")["capas"] for period in layer["periodos"] for order, (day, box) in enumerate(period["imagenes"], 1)]
+        add("sat-radar", "satelite_imagenes", rows, "Fechas de las imágenes satelitales del mapa por capa y período. Las de un mismo período se dibujan por orden, la última arriba. cobertura es el porcentaje del país con imagen.")
+
     for note in notes:
         db.execute("INSERT INTO source_files VALUES ('mapa', ?, ?, ?, ?, ?, ?)", [note[k] for k in ("file", "url", "sha256", "bytes", "downloaded_at", "original")])
     return made

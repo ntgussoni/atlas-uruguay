@@ -83,6 +83,15 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("padrones=failure\n")
+    if not args.offline:
+        try:
+            run("build-satellite.py")
+        except subprocess.CalledProcessError:
+            # The published list stays, and its images are still at NASA. The other sources still refresh.
+            print("::warning title=Imágenes satelitales::No se pudo revisar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("satelite=failure\n")
     run("build-action.py")
     run("build-heatmaps.py")
     run("build-security.py", *source_args)

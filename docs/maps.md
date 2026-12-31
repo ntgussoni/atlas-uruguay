@@ -21,6 +21,28 @@ The home page is one map of the whole country. You choose what to look at (repor
 - The cadastral land value and the year of construction also come in squares of 250 m, in EPSG:32721 like the Montevideo grid. `pais/cuadros.json` has the medians of each square with at least three parcels that have a land value, and `pais/cuadros-<department>.geojson` the outlines. The map shows them by itself from zoom 10, between the census zones and the parcels. Units of shared buildings and rural parcels are left out, so most of the countryside has no squares. The pipeline builds them with the rest of the national map, and `consultar_pais` returns them with `division: cuadro`. They replace the land value map of Montevideo in the list of topics. Its links open the squares, and `consultar_calor` still answers `suelo`.
 - The MCP serves the same values with `consultar_pais`, buses with `consultar_omnibus`, `/accion` with `consultar_accion_pais`, any parcel with `consultar_padron`, and the places with `extraer_dataset` and `fuente: pais-<layer>`.
 
+## Satellite images
+
+**Satélite**, in the list of subjects, shows eight maps with a date slider. **Comparar antes y después** puts two dates side by side with a curtain, and both dates stay in the URL (`fecha` and `antes`).
+
+| Map | Source | One date is | Since | Pixel |
+| --- | --- | --- | --- | --- |
+| `sat-radar` | NISAR radar (NASA, ISRO) | A 12-day round of the satellite | June 2026 | 16 m |
+| `sat-foto` | Sentinel-2 photos (NASA HLS) | A month, with the clearest days on top | 2019 | 30 m |
+| `sat-agua` | Water on the surface (OPERA, Sentinel-1) | 12 days | August 2024 | 30 m |
+| `sat-humedad` | Soil moisture (SMAP and a model) | Days 1, 11 and 21 | April 2015 | 9 km |
+| `sat-vegetacion` | NDVI (VIIRS) | A month | 2018 | 1 km |
+| `sat-temperatura` | Surface temperature by day (VIIRS) | A month | 2018 | 1 km |
+| `sat-cambios` | Confirmed loss of vegetation (OPERA) | A year | 2023 | 30 m |
+| `sat-luces` | Night lights (Black Marble) | The first day of a month | February 2018 | 500 m |
+
+- The browser asks NASA's public [GIBS](https://nasa-gibs.github.io/gibs-api-docs/) service for the images. They do not go through our server, and need no key.
+- One satellite pass covers a part of the country. `satelite.json` lists, for each period, the dates that together cover it and the area of each one, and the map joins them in the browser. Periods with less than 60% of the country are left out, and a period with gaps says how much it covers.
+- The radar sees through clouds and at night. It shows texture and moisture, not colors. Its images before June 2026 were tests and cover only pieces of Uruguay.
+- Water, soil moisture and vegetation loss are estimates of NASA. Water is not a flood warning: a short flood can fall between two passes. Vegetation loss does not say the cause, and includes harvests and planned logging. Two dark grays of that layer are not in NASA's legend, so the map leaves them out.
+- NISAR also has soil moisture in pixels of 200 m. It is not in GIBS: its files are downloaded one by one and need a NASA Earthdata account, so the map uses SMAP.
+- MCP `consultar_satelite` lists the maps, the dates and the address of each image.
+
 ## Neighborhood profiles and comparison
 
 [Barrios](https://atlas-uruguay.vercel.app/barrios) gives each of the 62 statistical neighborhoods a shareable profile. [Comparar](https://atlas-uruguay.vercel.app/comparar) compares up to three neighborhoods with the total of the same 62 neighborhoods. Each series shows its covered months and uses those exact months for the previous-year and city comparisons. Rates use the census population for the selected year. The city rate divides the sum of records by the sum of residents. The [method page](https://atlas-uruguay.vercel.app/barrios/metodo) has the formula, source files and their SHA-256 hashes. The UI offers CSV for series and inventories.

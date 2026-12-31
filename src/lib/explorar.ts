@@ -1,9 +1,10 @@
 import { heatKeys, heatLabels, type HeatKey } from "./heatmaps";
+import { satelliteLabel, isSatellite, type SatelliteKey } from "./satelite";
 import { areaOf, detailOf, divisions, hasSquares, type AreaRef, type Division, type National, type NationalIndicator } from "./pais";
 
 /** One entry of the list of topics. `mvd` topics use data that only Montevideo publishes. */
 export type Topic = { id: string; grupo: string; seccion: string; etiqueta: string; detalle: string } &
-  ({ indicador: NationalIndicator; mvd?: never } | { mvd: CityTopic; indicador?: never });
+  ({ indicador: NationalIndicator; mvd?: never; satelite?: never } | { mvd: CityTopic; indicador?: never; satelite?: never } | { satelite: SatelliteKey; indicador?: never; mvd?: never });
 export type CityTopic = HeatKey | "accion" | "omnibus" | "plan-veredas";
 
 export const mvdId = (key: string) => `mvd-${key}`;
@@ -37,6 +38,10 @@ export const topicGroups: { nombre: string; corto: string; comparaciones?: strin
     ["Quiénes viven", ["menores-15", "mayores-65", "nacidos-exterior"]],
     ["Estudio y trabajo", ["universidad", "desocupacion"]],
   ] },
+  { nombre: "Desde el satélite", corto: "Satélite", secciones: [
+    ["Imágenes", ["sat-radar", "sat-foto", "sat-luces"]],
+    ["Agua y campo", ["sat-agua", "sat-humedad", "sat-vegetacion", "sat-temperatura", "sat-cambios"]],
+  ] },
 ];
 export const actionLabel = "Reclamos que se repiten";
 /** Names that say what is different from the national subject beside them. */
@@ -57,6 +62,7 @@ export function topics(data: National): Topic[] {
       // The squares of the whole country include the ones of Montevideo.
       return mvd === "suelo" && hasSquares(data) ? [] : [{ id, grupo, seccion, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd }];
     }
+    if (isSatellite(id)) return [{ id, grupo, seccion, etiqueta: satelliteLabel(id), detalle: "imágenes de satélite", satelite: id }];
     const indicador = indicators.get(id);
     return indicador ? [national(indicador, grupo, seccion)] : [];
   })));
