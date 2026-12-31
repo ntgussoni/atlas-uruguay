@@ -111,7 +111,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>
-                <li><code>extraer_dataset</code> Con <code>fuente: plan-veredas</code>, los padrones del Plan Veredas. Con <code>padron</code>, si uno está en la lista. Con <code>fuente: hechos-veredas</code>, los datos de esa sección.</li>
+                <li><code>extraer_dataset</code> Con <code>fuente: plan-veredas</code>, los padrones del Plan Veredas. Con <code>padron</code>, si uno está en la lista y cuántos metros de vereda hay que reparar. Con <code>fuente: hechos-veredas</code>, los datos de esa sección.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-live</code>, buses recientes por línea; con <code>fuente: stm-gtfs</code>, recorridos, paradas o líneas programadas.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: ute-live</code>, qué cargadores de autos eléctricos están libres ahora, por <code>estado</code>, <code>conector</code>, <code>red</code>, <code>potencia_minima</code> y <code>cable</code>.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: stm-horarios</code>, <code>parada</code> y <code>dia</code>, la hora prevista de cada ómnibus en esa parada.</li>

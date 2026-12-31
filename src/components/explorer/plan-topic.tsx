@@ -9,7 +9,7 @@ import type { Slots } from "@/app/calor/heat-explorer";
 import heat from "@/app/calor/heat.module.css";
 import { useMap } from "@/components/ui/map";
 import { boundsOf } from "@/lib/explorar";
-import { findPlanParcel, sidewalkPlanPath, type SidewalkPlan } from "@/lib/sidewalk-facts";
+import { findPlanParcel, repairText, sidewalkPlanPath, type SidewalkPlan } from "@/lib/sidewalk-facts";
 import { whole } from "./format";
 import Info from "./info";
 import styles from "./explorer.module.css";
@@ -78,13 +78,16 @@ export default function PlanTopic({ initial, slots, padding, onUrl, onSelected, 
   const dates = plan?.listas.flatMap(({ publicado }) => publicado ?? []).sort() ?? [];
   const published = dates.length ? ` publicada el ${day(dates.at(-1)!)}` : "";
   const parcel = found?.properties;
+  const repair = parcel && repairText(parcel);
+  const measured = plan?.features.some(({ properties }) => properties.metros != null);
+  const toRepair = plan?.features.filter(({ properties }) => properties.metros).length ?? 0;
   return <>
     {createPortal(<div className={styles.plan}>
       {failed && <p role="alert">No se pudo cargar la lista. Probá de nuevo más tarde.</p>}
       {plan && <>
-        <p>{whole.format(plan.features.length)} padrones con la vereda por reparar, en {list(plan.calles)} y cerca. <Info label="Qué es el Plan Veredas">
+        <p>{whole.format(plan.features.length)} padrones en la lista{measured && `, ${whole.format(toRepair)} con metros de vereda por reparar`}, en {list(plan.calles)} y cerca. <Info label="Qué es el Plan Veredas">
           <p>Es el plan de la Intendencia para mejorar las veredas. Publica una lista{published} con los números de padrón. Atlas los ubica con el catastro.</p>
-          <p>Estar en la lista no dice cuántos metros hay que reparar ni cuánto cuesta. El plan sigue y puede sumar otros padrones.</p>
+          <p>{measured ? "Buscá tu padrón para ver cuántos metros hay que reparar. El importe de cada unidad está en la lista oficial." : "Estar en la lista no dice cuántos metros hay que reparar ni cuánto cuesta."} El plan sigue y puede sumar otros padrones.</p>
           <p className={styles.links}><a href={planPage} target="_blank" rel="noreferrer">Página del plan</a><a href={sidewalkPlanPath} download>Descargar datos</a></p></Info></p>
         <form onSubmit={search}>
           <label htmlFor="padron-del-plan">¿Tu padrón está en la lista?</label>
@@ -105,6 +108,7 @@ export default function PlanTopic({ initial, slots, padding, onUrl, onSelected, 
       <h2>El padrón {answer.padron} {parcel ? "está" : "no está"} en el Plan Veredas</h2>
       {parcel ? <>
         <p>{parcel.barrio ? `Queda en ${parcel.barrio}${parcel.calle ? `, sobre ${parcel.calle}` : ""}.` : "No figura en el catastro, así que no lo mostramos en el mapa."}{parcel.etapa && ` Etapa ${parcel.etapa}.`}</p>
+        {repair && <p>{repair} El importe de cada unidad está en la <a href={parcel.lista} target="_blank" rel="noreferrer">lista oficial (PDF)</a>.</p>}
         <p>El arreglo lo paga el propietario. Si la rotura es por raíces de árboles públicos, paradas de ómnibus o redes como OSE o UTE, esa parte la paga la Intendencia. Confirmalo al 1950 3000. La Intendencia avisó que no cobra en persona.</p>
       </> : <p>Buscamos en la lista{published}. El plan sigue y puede sumar otros.</p>}
       <a className={heat.series} href={planPage} target="_blank" rel="noreferrer">Ver la página del plan</a>
