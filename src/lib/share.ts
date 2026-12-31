@@ -1,6 +1,7 @@
 import { ranked, signed, whole, type Value } from "../components/explorer/format";
 import { around, currentPlace, parsePlace, topics, type Topic } from "./explorar";
 import { profile } from "./lugares";
+import { forestLead } from "./montes";
 import { satelliteInfo } from "./satelite";
 import { areaOf, countryReading, periodName, reading, type AreaRef, type National, type NationalArea, type Reading } from "./pais";
 
@@ -18,7 +19,7 @@ const censusYear = (data: National) => data.indicadores.find(({ id }) => id === 
 export const residents = (data: National, area: NationalArea) => `${whole.format(area.poblacion)} habitantes en ${censusYear(data)}`;
 
 const groupNames: Record<string, string> = { Seguridad: "seguridad", "Cerca de casa": "servicios cerca de casa", "Vivienda y terrenos": "vivienda",
-  Población: "población", "Calles y reclamos": "reclamos de agua", "Transporte y tránsito": "transporte" };
+  Población: "población", "Calles y reclamos": "reclamos de agua", "Transporte y tránsito": "transporte", Campo: "campo" };
 const listed = new Intl.ListFormat("es", { type: "conjunction" });
 /** Only names the subjects that the place has data of its own for: most towns have no crime reports, for example. */
 export function placeDescription(data: National, ref: AreaRef) {
@@ -56,6 +57,7 @@ export function sharedView(data: National, params: Record<string, string>) {
   const title = `${where}: ${lower(topic.etiqueta)}`;
   if (topic.mvd) return { ...base, title, description: `${topic.etiqueta} en el mapa de Montevideo, con datos oficiales y descargas.` };
   if (topic.satelite) return { ...base, title, description: `${satelliteInfo[topic.satelite].lema}. Imágenes de la NASA por fecha, para comparar antes y después.` };
+  if (topic.montes) return { ...base, title, description: `${forestLead}. Especie, edad y hectáreas, según el mapa oficial de ${data.montes!.anio}.` };
   const filters = { periodo: params.periodo, medida: params.medida === "total" ? "total" as const : params.medida === "tasa" ? "tasa" as const : undefined };
   const item = ref ? reading(data, topic.id, refs, filters) : countryReading(data, topic.id, filters);
   if (!item || item.valor === null) return { ...base, title, description: `${topic.etiqueta} en el mapa de Uruguay, por departamento, con datos oficiales y descargas.` };

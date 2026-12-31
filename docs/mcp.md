@@ -15,7 +15,7 @@ The address is `https://atlas-uruguay.vercel.app/mcp`. It is public, read-only a
 | `listar_fuentes` | The whole catalog: publisher, period, license and files |
 | `explorar_base` | The tables of the DuckDB database, with their source and row count |
 | `consultar_base` | One read-only SQL query on that database ([limits](data.md#sql-on-the-whole-database)) |
-| `consultar_pais` | Any measure of the national map, by department, precinct, locality, neighborhood, census zone or square |
+| `consultar_pais` | Any measure of the national map, by department, precinct, locality, neighborhood, census zone, square or area of the agricultural census |
 | `consultar_accion_pais` | People who live far from a service, and towns where water pipes keep breaking |
 | `consultar_omnibus` | Direct buses from a department, town or neighborhood |
 | `consultar_padron` | A parcel anywhere in the country |

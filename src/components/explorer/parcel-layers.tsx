@@ -9,6 +9,12 @@ import type { ParcelRef } from "@/lib/explorar";
 import { rampColor } from "@/lib/map-colors";
 
 let protocol: Protocol | undefined;
+/** Lets the map read archives of tiles. One reader for the whole site, because a map keeps only the last one. */
+export function readTiles(mapLib: { addProtocol: (name: string, load: Protocol["tile"]) => void }) {
+  if (protocol) return;
+  protocol = new Protocol();
+  mapLib.addProtocol("pmtiles", protocol.tile);
+}
 const kinds: ParcelKind[] = ["rural", "urbano"];
 export const parcelHits = ["padron-urbano-hit", "padron-rural-hit"];
 
@@ -28,10 +34,7 @@ export default function ParcelLayers({ manifest, lugar, scale, selected, pending
 
   useEffect(() => {
     if (!map || !mapLib || !isLoaded || !files) return;
-    if (!protocol) {
-      protocol = new Protocol();
-      mapLib.addProtocol("pmtiles", protocol.tile);
-    }
+    readTiles(mapLib);
     const base = parcelsBase.startsWith("/") ? window.location.origin + parcelsBase : parcelsBase;
     const before = map.getLayer("place-areas") ? "place-areas" : undefined;
     for (const kind of kinds) {

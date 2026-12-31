@@ -1,5 +1,6 @@
 """Find the current files of a source, download the ones that changed and keep every original."""
 import hashlib
+import html
 import http.client
 import importlib
 import json
@@ -308,6 +309,34 @@ def arcgis_file(rule, base):
     return {"type": "FeatureCollection", "name": meta.get("name"), "features": rows}
 
 
+def page_files(fetch):
+    """Files linked from an official page. Their names carry a date, so each one is found by a pattern."""
+    pages, files = {}, []
+    for rule in fetch["files"]:
+        if rule["page"] not in pages:
+            try:
+                with gate(rule["page"]), request(rule["page"]) as response:
+                    pages[rule["page"]] = response.read().decode("utf-8", "replace")
+            except BROKEN as error:
+                raise SourceError(f"Incomplete answer from {rule['page']}: {error}") from error
+        links = {urllib.parse.urljoin(rule["page"], html.unescape(link)) for link in re.findall(r"""href=["']([^"']+)""", pages[rule["page"]])}
+        found = sorted(link for link in links if re.search(rule["link"], urllib.parse.unquote(urllib.parse.urlparse(link).path), re.I))
+        # Some pages keep the earlier editions, whose names only differ in the year.
+        if rule.get("newest"):
+            found = found[-1:]
+        if len(found) != 1:
+            raise SourceError(f"{rule['page']}: {len(found)} links match {rule['key']}, expected one")
+        files.append(File(rule["key"], urllib.parse.unquote(found[0].rsplit("/", 1)[-1]), found[0], extension({"url": found[0]}), version=mark(found[0])))
+    return files
+
+
+def mark(url):
+    """Changes when the server replaces a file under the same name. Nothing when it does not say."""
+    with gate(url), request(url, {"Range": "bytes=0-0"}) as probe:
+        tag = probe.headers.get("ETag") or probe.headers.get("Last-Modified")
+    return f"{url}|{tag}" if tag else ""
+
+
 def wfs_file(rule, base):
     query = urllib.parse.urlencode({"service": "WFS", "version": "1.0.0", "request": "GetFeature", "typeName": rule["layer"],
                                     "outputFormat": rule.get("output", "application/json"), "srsName": "EPSG:4326"})
@@ -389,6 +418,8 @@ def update(store, source, previous, offline=False):
         return result
     if kind == "ckan":
         files = ckan_files(fetch)
+    elif kind == "page":
+        files = page_files(fetch)
     else:
         files = [File(r["key"], r.get("name", r["key"]), r["url"], r.get("ext") or extension({"url": r["url"]})) for r in fetch["files"]]
     rules = {rule["key"]: rule for rule in fetch.get("resources") or fetch["files"]}

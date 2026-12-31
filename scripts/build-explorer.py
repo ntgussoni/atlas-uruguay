@@ -151,6 +151,19 @@ def national_sources(root):
         names.append(f"pais/{ident}.geojson")
         checked = official[source]["revisado"][:10]
         add(ident, title, "Todo el país", source, description, f"/data/pais/{ident}.geojson", checked, checked, f"extraer_dataset · fuente pais-{ident}")
+    # The first editions had no agricultural census.
+    if data["areas"].get("agro"):
+        names.append("pais/areas-agro.geojson")
+        checked = official["agricultural-census"]["revisado"][:10]
+        add("areas-agro", "Áreas del Censo Agropecuario", "Todo el país", "agricultural-census",
+            "El contorno simplificado de cada área que usó el Ministerio de Ganadería para el censo de las explotaciones agropecuarias.", "/data/pais/areas-agro.geojson", checked, checked,
+            "extraer_dataset · fuente pais-areas-agro · consultar_pais · division agro")
+    if data.get("montes"):
+        names.append("pais/montes.json")
+        year = data["montes"]["anio"]
+        add("montes", "Montes plantados, uno por uno", "Todo el país", "planted-forests",
+            f"Cartografía Forestal Nacional {year}: hectáreas por departamento, tipo de monte y especie. El contorno de cada monte está en /data/pais/montes.pmtiles, en teselas de vectores. Muestra los árboles que vio el satélite y no lo que declararon las explotaciones al censo.",
+            "/data/pais/montes.json", year, year, "extraer_dataset · fuente pais-montes · consultar_base · tabla planted_forests_stands")
     checked = official["census-areas"]["revisado"][:10]
     names.append("pais/zonas.json")
     add("zonas", "Zonas censales de todo el país", "Todo el país", "census-areas",
@@ -189,6 +202,7 @@ def national_sources(root):
         "water-requests": ("reclamos-agua", "Reclamos de agua a OSE", "Reclamos por falta de agua, pérdidas y calidad del agua, por departamento, por año y en los últimos 12 meses."),
         "road-deaths": ("muertes-transito", "Muertes en el tránsito", "Personas muertas en siniestros de tránsito por departamento y seccional, por año."),
         "intercity-buses": ("omnibus-semana", "Ómnibus interdepartamentales por semana", "Cuántos ómnibus de larga distancia paran en cada departamento y localidad en una semana."),
+        "agricultural-census": ("campo", "Uso del suelo rural, ganado y tamaño de las explotaciones", "Censo General Agropecuario por departamento y por área rural. Cada explotación cuenta entera donde tiene su casco."),
         "census-people": ("censo", "Personas y hogares por departamento y localidad", "Porcentajes del censo sobre edad, estudios, trabajo, vivienda y servicios del hogar."),
     }
     # Walking times join the streets, the addresses and each kind of place, so they are one source.

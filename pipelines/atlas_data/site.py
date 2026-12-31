@@ -13,6 +13,7 @@ import pandas
 import shapely
 from pyproj import Transformer
 
+from . import stands
 from .buses import network
 from .fetch import SourceError
 from .geo import DEPARTMENTS
@@ -23,12 +24,16 @@ from .walking import LONGEST, METRES_PER_MINUTE, Streets, middle, project
 
 OUT = ROOT / "public/data/pais"
 AREAS = {"departamento": "department", "seccional": "police_precinct", "barrio": "neighborhood", "localidad": "census_locality", "zona": "census_segment"}
+# The areas of the agricultural census only have the values of that census, so they stay out of the rest.
+FARMING = "agricultural_area"
 # Census segments are many, so their values and outlines have their own files and load with each department.
 MAIN = ("departamento", "seccional", "barrio", "localidad")
 # Precincts share the simplified edge, about 150 m. The joined departments carry noise on their shared edges
 # that blocks that method, so each one is simplified by itself, to about 80 m.
 SIMPLIFY = {"departamento": (shapely.simplify, 0.0008), "seccional": (shapely.coverage_simplify, 0.0015),
-            "barrio": (shapely.coverage_simplify, 0.0001), "localidad": (shapely.simplify, 0.0003), "zona": (shapely.coverage_simplify, 0.0004)}
+            "barrio": (shapely.coverage_simplify, 0.0001), "localidad": (shapely.simplify, 0.0003), "zona": (shapely.coverage_simplify, 0.0004),
+            # The official outlines do not match each other exactly, so each one is simplified by itself.
+            "agro": (shapely.simplify, 0.0012)}
 CITY = 0.0002
 # Square degrees, about 10 hectares.
 SPECK = 1e-5
@@ -37,7 +42,7 @@ MAX_DROP = 0.35
 FAR = 0.2
 
 THEMES = {"seguridad": "Seguridad", "poblacion": "Población", "hogares": "Hogares y agua", "cercania": "Cerca de casa", "catastro": "Catastro",
-          "transporte": "Transporte y tránsito", "lugares": "Lugares"}
+          "transporte": "Transporte y tránsito", "campo": "Campo", "lugares": "Lugares"}
 PER = {1000: "cada 1.000 habitantes", 10000: "cada 10.000 habitantes", 100000: "cada 100.000 habitantes"}
 
 # id, theme, source, indicator in the release, label, unit, rate base, areas, what it measures
@@ -168,7 +173,7 @@ def rounded(value, digits=2):
 def write(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n", encoding="utf-8")
+    temporary.write_bytes(data if isinstance(data, bytes) else (json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode())
     return temporary
 
 
@@ -207,7 +212,9 @@ def outlines(areas, method, tolerance, digits=4):
             simple[city] = shapely.coverage_simplify([areas[i]["shape"] for i in city], CITY)
     features = []
     for area, shape in zip(areas, simple):
-        parts = [p for p in shapely.get_parts(shapely.make_valid(shape)) if p.geom_type == "Polygon"] or [p for p in shapely.get_parts(area["shape"]) if p.geom_type == "Polygon"]
+        # A repaired outline can be a collection with several polygons inside one of its parts.
+        parts, whole = ([p for p in shapely.get_parts(shapely.get_parts(found)) if p.geom_type == "Polygon"] for found in (shapely.make_valid(shape), area["shape"]))
+        parts = parts or whole
         # Joining precincts leaves slivers and pinholes. The largest part always stays.
         largest = max(parts, key=lambda p: p.area)
         kept = [shapely.Polygon(p.exterior, [hole for hole in p.interiors if shapely.Polygon(hole).area > SPECK])
@@ -458,6 +465,66 @@ def land(db, areas, tables, order, grid):
            "La mitad de los padrones urbanos tiene su primera construcción declarada antes de este año y la otra mitad, después. No incluye apartamentos ni terrenos rurales.")
 
 
+# Farms from this size on are the two largest classes that every department has.
+LARGE = 2500
+# People need a town that they know to place an area of the countryside.
+KNOWN_TOWN = 2000
+WHOLE_FARM = ("Censo General Agropecuario. Cada explotación cuenta entera donde tiene su casco, aunque tenga campos en otra zona o en otro departamento. "
+              "Por eso el dato describe a las explotaciones de la zona y no a cada hectárea que se ve en el mapa.")
+RESERVED = " Sin dato quiere decir que en la zona no hay ninguna o que son tres o menos. En ese caso el ministerio no publica el valor."
+# id, label, unit, what is added up, what divides it, factor, note
+FARM_SERIES = [
+    ("bosque-plantado", "Bosques plantados", "% de la superficie de las explotaciones", ("planted-forest",), "farm-area", 100, "Eucaliptos, pinos y otros árboles plantados."),
+    ("monte-nativo", "Monte nativo", "% de la superficie de las explotaciones", ("native-forest",), "farm-area", 100, "Bosques naturales dentro de las explotaciones."),
+    ("campo-natural", "Campo natural", "% de la superficie de las explotaciones", ("natural-grassland", "oversown-grassland", "fertilized-grassland"), "farm-area", 100,
+     "Pasturas naturales donde pastorea el ganado. Incluye las fertilizadas y las sembradas en cobertura."),
+    ("cultivos", "Cultivos de granos e industriales", "% de la superficie de las explotaciones", ("field-crops",), "farm-area", 100, "Soja, trigo, arroz, maíz, cebada, colza y otros."),
+    ("praderas", "Praderas y forrajes sembrados", "% de la superficie de las explotaciones", ("sown-pasture", "annual-forage"), "farm-area", 100, "Pasturas sembradas y cultivos para alimentar al ganado."),
+    ("vacunos", "Vacunos", "animales cada 100 hectáreas", ("cattle",), "farm-area", 100, "Vacunos de carne y de leche, sobre toda la superficie de las explotaciones."),
+    ("ovinos", "Ovinos", "animales cada 100 hectáreas", ("sheep",), "farm-area", 100, "Ovejas y corderos, sobre toda la superficie de las explotaciones."),
+    ("ganaderas", "Viven sobre todo de la ganadería de carne", "% de las explotaciones", ("beef-farms",), "farms", 100, "Explotaciones que tienen a los vacunos de carne como principal fuente de ingreso."),
+    ("tamano-campo", "Tamaño medio de las explotaciones", "hectáreas", ("farm-area",), "farms", 1, "Superficie total dividida entre la cantidad de explotaciones. Unas pocas muy grandes suben el promedio."),
+]
+
+
+def farming(db, areas, people, outlined):
+    """Land use, livestock and size of the farms, by department and by area of the agricultural census. `outlined` gets the areas."""
+    rows = db.execute("SELECT place_id, department, geometry FROM places WHERE place_type = ? AND geometry IS NOT NULL ORDER BY place_id", [FARMING]).fetchall()
+    if not rows:
+        return
+    to_metres = Transformer.from_crs(4326, 32721, always_xy=True).transform
+    values, years = {}, set()
+    for indicator, kind, place, year, value in db.execute("SELECT indicator, place_type, place_id, period, value FROM observations WHERE source = 'agricultural-census'").fetchall():
+        values.setdefault((indicator, kind), {})[place] = value
+        years.add(year)
+    if len(years) != 1:
+        raise SourceError(f"The agricultural census has the years {sorted(years)}")
+    towns = [a for a in areas["localidad"] if a["department"] != "MO" and people["localidad"].get(a["id"], 0) >= KNOWN_TOWN] + [a for a in areas["departamento"] if a["id"] == "MO"]
+    tree = shapely.STRtree([a["shape"] for a in towns])
+    shapes = shapely.make_valid(shapely.from_wkb([bytes(r[2]) for r in rows]))
+    for (ident, department, _), shape in zip(rows, shapes):
+        town, code = towns[tree.nearest(shape.representative_point())], ident.split("-")[1]
+        code = f"{code[:2]}-{code[2:4]}-{code[4:]}"
+        outlined.append({"id": ident, "department": department, "shape": shape, "km2": shapely.transform(shape, to_metres, interleaved=False).area / 1e6,
+                         "name": f"Montevideo rural (área {code})" if department == "MO" else f"Cerca de {town['name']} (área {code})",
+                         "farms": rounded(values[("farms", FARMING)][ident]), "hectares": rounded(values[("farm-area", FARMING)][ident], 0)})
+    order = {"departamento": ("department", [a["id"] for a in areas["departamento"]]), "agro": (FARMING, [a["id"] for a in outlined])}
+    period = [{"id": year, "desde": year, "hasta": year} for year in years]
+
+    def share(parts, base, factor, kind, place):
+        known = [values[(part, kind)][place] for part in parts if place in values.get((part, kind), {})]
+        whole = values[(base, kind)].get(place)
+        return None if not known or not whole else rounded(factor * sum(known) / whole, 1)
+
+    for ident, label, unit, parts, base, factor, note in FARM_SERIES:
+        found = {name: {period[0]["id"]: [share(parts, base, factor, kind, place) for place in places]} for name, (kind, places) in order.items()}
+        yield (ident, "campo", "agricultural-census", label, unit, None, period, found, f"{note} {WHOLE_FARM}{RESERVED if any(v is None for v in found['agro'][period[0]['id']]) else ''}")
+    large = dict(db.execute("SELECT department, 100 * sum(hectares) FILTER (from_hectares >= ?) / sum(hectares) FROM agricultural_census_sizes GROUP BY department", [LARGE]).fetchall())
+    yield ("campos-grandes", "campo", "agricultural-census", "Superficie en explotaciones muy grandes", "% de la superficie de las explotaciones", None, period,
+           {"departamento": {period[0]["id"]: [rounded(large.get(place) or 0, 1) for place in order["departamento"][1]]}},
+           f"Qué parte de la tierra está en explotaciones de {LARGE:,} hectáreas o más. {WHOLE_FARM}".replace(",", ".", 1))
+
+
 def cards(db):
     """What only some places have: crimes by hour of the day, by department."""
     last = db.execute("SELECT max(period) FROM observations WHERE source = 'crime-reports'").fetchone()[0]
@@ -491,6 +558,10 @@ def repairs(db):
     months = dict(db.execute("""SELECT place_id, count(DISTINCT period) FROM observations WHERE source = 'water-main-breaks' AND place_type = ? AND value > 0
         AND period BETWEEN ? AND ? GROUP BY 1""", [AREAS["localidad"], period["desde"], period["hasta"]]).fetchall())
     return {"desde": period["desde"], "hasta": period["hasta"], "localidades": {place: [int(count), months.get(place, 0)] for place, count in sorted(values[period["id"]].items()) if count}}
+
+
+def farmland_rows(farmland):
+    return [{"id": a["id"], "nombre": a["name"], "departamento": a["department"], "km2": rounded(a["km2"], 1), "explotaciones": a["farms"], "hectareas": a["hectares"]} for a in farmland]
 
 
 def build(database, release, out=OUT, tables=None):
@@ -573,6 +644,13 @@ def build(database, release, out=OUT, tables=None):
             indicators[-1]["cuadros"] = True
         files["cuadros.json"] = grid["values"]
         files.update({f"cuadros-{department.lower()}.geojson": shapes for department, shapes in grid["shapes"].items()})
+    farmland = []
+    for item in farming(db, areas, people, farmland):
+        add(*item)
+    forests = stands.build(db)
+    files.update(forests)
+    if forests:
+        used.add(stands.SOURCE)
     buses = network(db, areas["localidad"], areas["barrio"])
     trips = buses["interdepartamental"]
     used.update(("intercity-buses", "suburban-buses"))
@@ -591,9 +669,9 @@ def build(database, release, out=OUT, tables=None):
         "version": 1, "generatedAt": release["built_at"], "release": release["version"], "temas": THEMES, "por": {str(k): v for k, v in PER.items()},
         "areas": {name: [{"id": a["id"], "nombre": a["name"], "departamento": a["department"], "km2": rounded(a["km2"], 1), "poblacion": rounded(people[name].get(a["id"], 0)),
                           **({"centro": center(a["shape"])} if name in ("barrio", "localidad") else {})}
-                         for a in areas[name]] for name in MAIN},
+                         for a in areas[name]] for name in MAIN} | ({"agro": farmland_rows(farmland)} if farmland else {}),
         "calidad": {"denunciasSinSeccional": rounded(100 * unplaced, 1), "poblacionRepartida": quality["repartida"], "poblacionSinSeccional": quality["sinSeccional"]},
-        "indicadores": indicators, "lugares": places, "fuentes": sources}
+        "indicadores": indicators, "lugares": places, "fuentes": sources, **({"montes": {"anio": forests["montes.json"]["anio"]}} if forests else {})}
     files["zonas.json"] = {
         "areas": [{"id": a["id"], "nombre": a["name"], "departamento": a["department"], "km2": rounded(a["km2"], 3), "poblacion": rounded(people["zona"].get(a["id"], 0)),
                    **{name: place for name, place in inner[a["id"]].items() if place}} for a in areas["zona"]],
@@ -604,6 +682,8 @@ def build(database, release, out=OUT, tables=None):
                             "roturas": repairs(db)}
     for name, file in (("departamento", "departamentos"), ("seccional", "seccionales"), ("barrio", "barrios"), ("localidad", "localidades")):
         files[f"{file}.geojson"] = outlines(areas[name], *SIMPLIFY[name])
+    if farmland:
+        files["areas-agro.geojson"] = outlines(farmland, *SIMPLIFY["agro"])
     for department in DEPARTMENTS:
         files[f"zonas-{department.lower()}.geojson"] = outlines([a for a in areas["zona"] if a["department"] == department], *SIMPLIFY["zona"], 5 if department == "MO" else 4)
     db.close()
@@ -627,6 +707,8 @@ def review(files, out):
         layers, series = {p["id"]: p for p in new["lugares"]}, {i["id"]: i for i in new["indicadores"]}
         if len(new["areas"]["seccional"]) < 0.95 * len(old["areas"]["seccional"]):
             problems.append("fewer precincts")
+        if old["areas"].get("agro") and len(new["areas"].get("agro", [])) < 0.95 * len(old["areas"]["agro"]):
+            problems.append("fewer areas of the agricultural census")
         before = Path(out) / "cuadros.json"
         if before.exists() and "cuadros.json" in files:
             old_squares, new_squares = len(json.loads(before.read_text(encoding="utf-8"))["areas"]), len(files["cuadros.json"]["areas"])

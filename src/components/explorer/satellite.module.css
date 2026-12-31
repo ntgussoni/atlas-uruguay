@@ -29,3 +29,10 @@
   .compare { margin-top: 5px; min-height: 36px; }
   .line span { bottom: 40px; padding: 3px 7px; font-size: 11px; }
 }
+.kinds { display: grid; gap: 3px; margin-top: 8px; }
+.kinds li { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.kinds i { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid #10234a59; }
+.kinds b { margin-left: auto; padding-left: 8px; font-weight: 650; white-space: nowrap; }
+.option { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-top: 4px; font-size: 13px; cursor: pointer; }
+.option input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand); }
+@media (max-width: 820px) { .kinds { gap: 1px; margin-top: 4px; } .kinds li { font-size: 12px; } }

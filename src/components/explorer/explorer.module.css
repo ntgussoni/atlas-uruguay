@@ -75,6 +75,8 @@
 .filters:empty { display: none; }
 .filters label { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; color: var(--muted); }
 .filters select { min-width: 0; height: 34px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font-weight: 550; text-overflow: ellipsis; }
+.filters input[type=range] { min-width: 0; accent-color: var(--brand); }
+.filters small { color: var(--muted); }
 .boxActions { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
 .boxActions button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; color: var(--brand); font-weight: 650; }
 .heatControls:not(:empty) { display: flex; flex-direction: column; align-items: flex-start; margin-top: 10px; }

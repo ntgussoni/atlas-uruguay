@@ -55,7 +55,8 @@ export default function PlaceCard(props: CardProps) {
         <small>{kind}</small><h2 aria-live="polite">{title}</h2>
         {(place.area || place.padron) && <button aria-label="Cerrar este lugar" onClick={props.onClear}><X size={17} /></button>}
         {!place.padron && area?.padrones !== undefined && <p>{whole.format(area.padrones)} padrones con valor</p>}
-        {!place.padron && area?.padrones === undefined && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
+        {!place.padron && area?.explotaciones !== undefined && <p>{whole.format(area.explotaciones)} explotaciones con {whole.format(area.hectareas!)} ha · la zona mide {whole.format(area.km2)} km²</p>}
+        {!place.padron && area?.padrones === undefined && area?.explotaciones === undefined && <p>{chain[0]?.division === "seccional" && "≈ "}{whole.format(people.poblacion)} habitantes · {people.km2 < 10 ? people.km2.toLocaleString("es-UY", { maximumFractionDigits: 2 }) : whole.format(people.km2)} km²</p>}
         {!place.padron && chain.length > 1 && <p className={styles.parents}>{chain.slice(1).map((ref) => {
           const parent = areaOf(data, ref);
           return parent && <button key={ref.division} onClick={() => ref.division === "departamento" ? props.onDepartment(ref.id) : props.onArea(ref)}>{parent.nombre}</button>;

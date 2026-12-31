@@ -8,6 +8,7 @@ export const profile: { grupo: string; ids: string[] }[] = [
   { grupo: "Vivienda y terrenos", ids: ["valor-terreno", "anio-construccion", "alquiler", "saneamiento", "internet", "inundadas"] },
   { grupo: "Calles y reclamos", ids: ["roturas-agua", "falta-agua"] },
   { grupo: "Población", ids: ["cambio-poblacion", "menores-15", "mayores-65", "universidad", "desocupacion"] },
+  { grupo: "Campo", ids: ["bosque-plantado", "campo-natural", "cultivos", "vacunos", "ovinos", "tamano-campo"] },
   { grupo: "Transporte y tránsito", ids: ["muertes-transito", "omnibus-semana"] },
 ];
 

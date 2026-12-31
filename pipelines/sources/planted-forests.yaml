@@ -1,0 +1,19 @@
+title: Planted forests, stand by stand
+publisher: Ministerio de Ganadería, Agricultura y Pesca (Dirección General Forestal)
+theme: environment
+description: Outline, species and age of every planted stand, from the national forest map that the ministry draws with Sentinel-2 images.
+url: https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/cartografia-bosque-plantado
+license: Not stated
+coverage: Whole country
+place: department
+cadence: A new map about every three years.
+limits: It shows the trees on the date of its images, not today's. Stands under three years old have no species. Shelter belts keep the outline of the 2018 map. The outlines are simplified by up to 8 meters.
+fetch:
+  type: page
+  files:
+    - {key: stands, page: "https://www.gub.uy/ministerio-ganaderia-agricultura-pesca/cartografia-bosque-plantado", link: '/Datos_Finales_20\d\d_Consolidados\.zip$', newest: true, reduce: 'forests:shrink@1'}
+transform: forests:stands
+checks:
+  stands: {min_rows: 100000, unique: [stand], not_null: [kind, category, department, hectares, year, geometry], description: 'Every planted stand of the official forest map, with its category, age and outline (WKB, longitude and latitude).'}
+  observations: {min_rows: 80, unique: [indicator, place_type, place_id, period], not_null: [value]}
+  indicators: {min_rows: 5, unique: [indicator]}

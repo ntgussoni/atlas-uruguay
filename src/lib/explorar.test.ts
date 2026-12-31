@@ -41,7 +41,7 @@ describe("explorer links", () => {
 it("lists every national indicator and every map of Montevideo once", () => {
   const ids = topics(data).map((topic) => topic.id);
   expect(new Set(ids).size).toBe(ids.length);
-  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + satelliteKeys.length + 3 - Number(hasSquares(data)));
+  expect(ids).toHaveLength(data.indicadores.length + heatKeys.length + satelliteKeys.length + 3 - Number(hasSquares(data)) + Number(!!data.montes));
 });
 
 it("opens the links of the land value of Montevideo in the national subject, once it has squares", () => {
@@ -56,7 +56,8 @@ it("opens the links of the land value of Montevideo in the national subject, onc
 it("puts every subject in a group, and leaves only the counts of places without a button", () => {
   const list = topics(data);
   expect(list.filter(({ grupo, indicador }) => grupo === "Lugares" && indicador?.tema !== "lugares").map(({ id }) => id)).toEqual([]);
-  for (const { nombre } of topicGroups) expect(list.some(({ grupo }) => grupo === nombre), nombre).toBe(true);
+  // The first editions had no agricultural census, so nothing to look at in the countryside.
+  for (const { nombre } of topicGroups) if (nombre !== "Campo" || data.areas.agro) expect(list.some(({ grupo }) => grupo === nombre), nombre).toBe(true);
   const names = list.filter(({ grupo }) => grupo !== "Lugares").map(({ grupo, seccion, etiqueta }) => [grupo, seccion, etiqueta].join());
   expect(new Set(names).size).toBe(names.length);
 });

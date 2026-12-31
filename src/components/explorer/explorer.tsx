@@ -15,7 +15,7 @@ import McpGuide from "@/components/mcp-guide";
 import Modal from "@/components/modal";
 import { findParcels, parcelsBase, type Parcel, type ParcelHit, type ParcelsManifest } from "@/lib/catastro";
 import { normalizeName } from "@/lib/data";
-import { areaOf, divisionFor, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, squaresPath, withSquares, withZones, zonesPath,
+import { areaOf, countryDivision, divisionFor, divisionNames, divisionsAt, measures, nationalPath, nationalView, periodName, shapesPath, squaresPath, withSquares, withZones, zonesPath,
   type AreaRef, type Division, type National, type NationalPlaces, type NationalShapes, type NationalSquares, type NationalView, type NationalZones } from "@/lib/pais";
 import { boundsOf, contains, currentPlace, mvdId, parsePlace, placeUrl, topicGroups, topics, type ParcelRef, type Place, type Tab } from "@/lib/explorar";
 import { siteDescription, siteName } from "@/lib/site";
@@ -24,6 +24,7 @@ import ActionTopic from "./action-topic";
 import BusTopic from "./bus-topic";
 import type { MapLinks } from "./connections";
 import { formatter, whole } from "./format";
+import ForestTopic from "./forest-topic";
 import Info from "./info";
 import { About, Legend } from "./legend";
 import { CountryLayers, NationalLayers, type Hover, type Link as MapLink, type VisiblePlaces } from "./national-layers";
@@ -31,7 +32,7 @@ import PlanTopic from "./plan-topic";
 import ParcelLayers, { parcelHits } from "./parcel-layers";
 import PlaceCard from "./place-card";
 import PlaceLayers from "./place-layers";
-import SatelliteTopic from "./satellite-topic";
+import SatelliteTopic, { SatelliteBackground } from "./satellite-topic";
 import PlaceSearch from "./place-search";
 import { groupIcons, TopicIcon } from "./topic-icons";
 import type { TourView } from "./tour";
@@ -147,7 +148,11 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
   // In Montevideo a department has nothing finer for some topics. Then the map compares departments.
   const options = useMemo(() => indicator ? divisionsAt(indicator, place.lugar) : [], [indicator, place.lugar]);
   const wanted = place.filtros.division as Division | undefined;
-  const division: Division = wanted && options.includes(wanted) ? wanted : place.lugar ? divisionFor(options, zoom) : "departamento";
+  const division: Division = wanted && options.includes(wanted) ? wanted : place.lugar ? divisionFor(options, zoom) : countryDivision(options);
+  /** The subjects of the countryside open over a satellite photo. */
+  const photo = indicator?.tema === "campo" && place.filtros.fondo !== "mapa";
+  const [strength, setStrength] = useState(60);
+  const [photoDate, setPhotoDate] = useState<string | null>(null);
   const needsSquares = division === "cuadro" || place.area?.division === "cuadro";
   // A square takes from its census zone what the cadastre does not say.
   const needsZones = division === "zona" || place.area?.division === "zona" || place.area?.division === "cuadro";
@@ -232,8 +237,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
     setHeatSelected(false); setGroup(null); setList(false);
     setHeatStart((state) => ({ key: state.key + 1, filtros: {} }));
     // The same year stays selected when the new series has it.
-    const { division, medida, periodo } = place.filtros;
-    const keep = !next.indicador ? {} : { ...(division && { division }), ...(medida && { medida }), ...(periodo && next.indicador.periodos.some((item) => item.id === periodo) && { periodo }) };
+    const { division, medida, periodo, fondo } = place.filtros;
+    const keep = !next.indicador ? {} : { ...(division && { division }), ...(medida && { medida }), ...(fondo && next.indicador.tema === "campo" && { fondo }), ...(periodo && next.indicador.periodos.some((item) => item.id === periodo) && { periodo }) };
     setPlace((state) => ({ ...state, mapa: id, filtros: keep, ...(next.mvd && state.lugar !== "MO" && { ...clear, lugar: "MO" }) }));
     if (next.mvd && place.lugar !== "MO" && move) fit([-56.32, -34.94, -56.02, -34.76]);
   };
@@ -388,7 +393,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
       </nav>
     </header>
     <main className={styles.workspace} data-stop={!!stop}>
-      <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.map(({ nombre: name, corto }) => {
+      <nav className={styles.rail} aria-label="Qué mirar" data-tour="temas">{topicGroups.filter(({ nombre }) => all.some(({ grupo }) => grupo === nombre)).map(({ nombre: name, corto }) => {
         const Icon = groupIcons[name];
         return <button key={name} aria-label={name} aria-expanded={group === name} aria-current={topic.grupo === name || undefined} onClick={() => setGroup(group === name ? null : name)}><Icon size={21} aria-hidden="true" /><span>{corto}</span></button>;
       })}
@@ -403,7 +408,7 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
         <section className={styles.box} data-tour="colores" data-filters={filters} aria-label="Colores y filtros">
           <header><TopicIcon id={topic.id} grupo={topic.grupo} size={20} /><h1>{topic.etiqueta}</h1>
             {view && <Info label={`Qué muestra ${topic.etiqueta}`}><About data={data} view={view} /></Info>}
-            {topic.mvd !== "omnibus" && !topic.satelite && <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button>}</header>
+            {topic.mvd !== "omnibus" && !topic.satelite && !topic.montes && <button className={styles.filterToggle} aria-expanded={filters} onClick={() => setFilters(!filters)}><SlidersHorizontal size={15} />Filtros<ChevronDown size={14} /></button>}</header>
           {view && <><p>{view.unidad[0].toUpperCase() + view.unidad.slice(1)}</p><Legend view={view} />
             <div className={styles.filters}>
               {options.length > 1 && <label>Dividir por<select value={division} onChange={(event) => filter({ division: event.target.value })}>
@@ -412,6 +417,10 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
                 <option value="tasa">Cada {whole.format(view.indicador.por)} habitantes</option><option value="total">Total</option></select></label>}
               {view.indicador.periodos.length > 1 && <label>Período<select value={view.periodo.id} onChange={(event) => filter({ periodo: event.target.value })}>
                 {view.indicador.periodos.map((item) => <option key={item.id} value={item.id}>{item.id === "12m" ? "Últimos 12 meses" : periodName(item)}</option>)}</select></label>}
+              {indicator?.tema === "campo" && <label>Fondo<select value={photo ? "satelite" : "mapa"} onChange={(event) => filter({ fondo: event.target.value })}>
+                <option value="satelite">Foto satelital</option><option value="mapa">Mapa</option></select></label>}
+              {photo && <label>Color<input type="range" min={0} max={100} step={5} value={strength} aria-valuetext={`${strength} % de color sobre la foto`} onChange={(event) => setStrength(Number(event.target.value))} /></label>}
+              {photo && photoDate && <small>{photoDate}</small>}
             </div></>}
           <div ref={slot.panel} className={styles.heatPanel} />
           <div ref={slot.controls} className={styles.heatControls} />
@@ -424,7 +433,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
               <BaseMap ref={map} theme="light" blank={!base} styles={base ? { light: base } : undefined}
                 bounds={departmentBounds(place.lugar)} fitBoundsOptions={{ padding: padding() }} minZoom={4.5} maxZoom={19} dragRotate={false} pitchWithRotate={false} touchPitch={false}>
                 <CountryLayers departments={departments} lugar={place.lugar} outline={outline} places={places} links={mapLinks} onHover={setHover} />
-                {view && loaded.data && <NationalLayers shapes={loaded.data} departments={departments} view={view} lugar={place.lugar} faded={!!scale && parcels} onHover={setHover} format={format} />}
+                {view && loaded.data && <NationalLayers shapes={loaded.data} departments={departments} view={view} lugar={place.lugar} faded={!!scale && parcels} photo={photo ? strength / 100 : undefined} onHover={setHover} format={format} />}
+                {photo && <SatelliteBackground onDate={setPhotoDate} />}
                 {parcels && <ParcelLayers key={place.lugar} manifest={manifest!} lugar={place.lugar!} scale={scale} selected={place.padron} pending={pending}
                   onFound={(datos) => {
                     if (pending) { setParcel({ ref: pending.ref, datos }); update({ area: map.current && areaAt(map.current, map.current.project(pending.punto)) }); }
@@ -439,6 +449,8 @@ function Workspace({ initial, first, national, departments }: { initial: Record<
                   ? <ActionTopic key={heatStart.key} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onSelected={setHeatSelected} />
                   : <HeatTopic key={`${topic.mvd}-${heatStart.key}`} mapa={topic.mvd} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onOpen={onOpen} onSelected={setHeatSelected} />)}
                 {topic.satelite && slots && <SatelliteTopic key={`${topic.satelite}-${heatStart.key}`} id={topic.satelite} initial={heatStart.filtros} slots={slots} onUrl={onUrl} />}
+                {topic.montes && slots && <ForestTopic key={`montes-${heatStart.key}`} national={national} lugar={place.lugar} initial={heatStart.filtros} slots={slots} onUrl={onUrl} onHover={setHover}
+                  onCensus={all.some(({ id }) => id === "bosque-plantado") ? () => choose("bosque-plantado") : undefined} />}
                 <MapEvents onClick={onClick} onMove={onMove} />
                 <MapControls className={styles.zoom} position="top-right" showZoom />
               </BaseMap>}
