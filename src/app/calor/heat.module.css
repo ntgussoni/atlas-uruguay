@@ -24,6 +24,7 @@
 .info strong { display: inline-block; font: 700 26px var(--display-font); margin: 7px 4px 5px 0; }
 .info > button { position: absolute; right: -6px; top: -4px; padding: 5px; }
 .info p, .info small { display: block; color: var(--muted); margin-top: 4px; }
+.info p a { color: var(--brand); text-decoration: underline; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 600; }
 .controls select, .records input { padding: 9px; border-radius: 7px; background: var(--paper); border: 1px solid var(--line-strong); min-width: 0; max-width: 100%; }
 .controls select { max-width: min(290px, 100%); }

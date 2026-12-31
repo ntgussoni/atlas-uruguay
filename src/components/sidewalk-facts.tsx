@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { ChevronDown, Download, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatCount, MONTHS } from "@/lib/data";
 import {
-  findPlanParcel, sidewalkFactsPath, sidewalkPlanPath,
+  findPlanParcel, repairText, sidewalkFactsPath, sidewalkPlanPath,
   type SidewalkFacts, type SidewalkPlan, type SidewalkQuestion,
 } from "@/lib/sidewalk-facts";
 
@@ -130,13 +130,14 @@ function PlanCard({ data, question }: { data: SidewalkFacts; question: SidewalkQ
   }, []);
   const dates = plan.listas.flatMap(({ publicado }) => publicado ?? []).sort();
   const published = dates.length ? `publicada el ${day(dates.at(-1)!)}` : "oficial";
-  const stages = plan.listas.flatMap(({ etapa }) => etapa ?? []);
+  const stages = [...new Set(plan.listas.flatMap(({ etapa }) => etapa ?? []))];
   const stage = stages.length ? `Etapa${stages.length > 1 ? "s" : ""} ${list(stages.map(String))} · ` : "";
   function search(event: FormEvent) {
     event.preventDefault();
     if (parcels) setAnswer(findPlanParcel(parcels, query));
   }
   const found = answer?.feature?.properties;
+  const repair = found && repairText(found);
   return (
     <Card question={question} score={[formatCount(plan.padrones), "padrones en la lista"]}
       period={`${stage}Lista ${published}`}
@@ -170,7 +171,7 @@ function PlanCard({ data, question }: { data: SidewalkFacts; question: SidewalkQ
           </table>
         </div>
         <Links items={[["Plan Veredas", officialPage],
-          ...plan.listas.map(({ etapa, url }) => [`Lista oficial${etapa ? ` de la etapa ${etapa}` : ""} (PDF)`, url])]}
+          ...plan.listas.map(({ etapa, nombre, url }) => [`Lista oficial${nombre ? ` de ${nombre}` : etapa ? ` de la etapa ${etapa}` : ""} (PDF)`, url])]}
           map={["Plan Veredas en el mapa", "/?mapa=mvd-plan-veredas&lugar=MO"]} />
       </>}>
       <div className="sidewalk-plan" ref={box}>
@@ -186,7 +187,8 @@ function PlanCard({ data, question }: { data: SidewalkFacts; question: SidewalkQ
             : answer === undefined ? "Escribí solo el número. Está en la factura de la contribución inmobiliaria."
             : answer && (found
               ? <><strong>El padrón {answer.padron} está en la lista.</strong> {found.barrio
-                ? `Queda en ${found.barrio}${found.calle ? `, sobre ${found.calle}` : ""}.` : "No figura en el catastro, así que no lo mostramos en el mapa."}</>
+                ? `Queda en ${found.barrio}${found.calle ? `, sobre ${found.calle}` : ""}.` : "No figura en el catastro, así que no lo mostramos en el mapa."}
+                {repair && <> {repair} El importe de cada unidad está en la <a href={found.lista} target="_blank" rel="noreferrer">lista oficial (PDF)</a>.</>}</>
               : <><strong>El padrón {answer.padron} no está en la lista {published}.</strong> El plan sigue y puede sumar otros.</>)}
         </p>
         <div className="facts-topics" role="group" aria-label="Barrio en el mapa">

@@ -726,7 +726,7 @@ select {
 }
 .sidewalk-plan .fact-note { color: var(--muted); font-size: 12px; line-height: 1.55; }
 .sidewalk-map .fact-note { padding: 12px; }
-.sidewalk-plan > .fact-note a { color: var(--brand); text-decoration: underline; }
+.sidewalk-plan > .fact-note a, .sidewalk-answer a { color: var(--brand); text-decoration: underline; }
 .sidewalk-bars ol {
   display: grid;
   gap: 7px;

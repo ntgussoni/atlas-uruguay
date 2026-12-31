@@ -1,6 +1,7 @@
 """Locate the parcels that the Intendencia lists in its Plan Veredas.
 
-The list is a PDF with parcel numbers only. Their outlines come from the official cadastre.
+Each list is a PDF with parcel numbers and, when the Intendencia has measured them, the square
+metres to repair. Their outlines come from the official cadastre.
 With --refresh it reads the plan page again and rebuilds only when the page or a list changed.
 """
 import argparse
@@ -14,7 +15,7 @@ import unicodedata
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import unquote, urljoin
+from urllib.parse import urljoin
 
 import originals
 
@@ -26,6 +27,10 @@ CURL = ["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--max-time", "18
 FRONT_METRES = 20
 # Words that the plan page and the street layer write differently.
 STREET_WORDS = {"av", "avda", "bv", "bvar", "cno", "camino", "gral", "general"}
+STAGES = ("primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "séptima", "octava", "novena", "décima")
+AMOUNT = r"(\d[\d.]*(?:,\d+)?)"
+# Parcel, unit if any, square metres (total, paid by the Intendencia, paid by the owner), price, instalments and price of each one.
+MEASURED = re.compile(rf"(\d+)(?: [^\s,]+)? {AMOUNT} {AMOUNT} {AMOUNT} {AMOUNT} \d+ {AMOUNT}")
 
 
 def fetch(url, *options):
@@ -36,32 +41,56 @@ def plain(markup):
     return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
 
 
-def list_after(page, phrase):
-    """Items of the first list that follows a phrase of the page."""
-    match = re.search(re.escape(phrase) + r".*?<ul[^>]*>(.*?)</ul>", page, re.DOTALL)
-    items = [plain(item) for item in re.findall(r"<li[^>]*>(.*?)</li>", match[1], re.DOTALL)] if match else []
-    names = [re.sub(r"\s*\(.*?\)", "", name).strip(" .") for item in items for name in item.split(",")]
-    if not any(names):
+def lists_after(page, phrase):
+    """Each list of the page that follows a phrase: the word before the phrase and the markup of its items."""
+    found = re.findall(r"(\w+)\s+" + phrase + r".*?<ul[^>]*>(.*?)</ul>", page, re.DOTALL)
+    lists = [(word.lower(), re.findall(r"<li[^>]*>(.*?)</li>", items, re.DOTALL)) for word, items in found]
+    if not any(names(item) for _, items in lists for item in items):
         raise ValueError(f"La página del Plan Veredas ya no tiene la lista «{phrase}»")
-    return [name for name in names if name]
+    return lists
+
+
+def names(item):
+    cleaned = [re.sub(r"\s*\(.*?\)", "", name).strip(" .") for name in plain(item).split(",")]
+    return [name for name in cleaned if name]
 
 
 def read_page(page):
-    links = sorted({urljoin(PAGE, html.unescape(link)) for link in re.findall(r'href="([^"]+\.pdf)"', page) if "PADRON" in unquote(link).upper()})
-    if not links:
+    page = html.unescape(page)
+    # The page links the list of each street from its name.
+    streets = [(STAGES.index(word) + 1 if word in STAGES else None, item)
+               for word, items in lists_after(page, r"etapa\b[^<]*? abarca estas calles") for item in items]
+    lists = {urljoin(PAGE, link): (stage, " y ".join(names(item)))
+             for stage, item in streets for link in re.findall(r'href="([^"]+\.pdf)"', item, re.IGNORECASE)}
+    if not lists:
         raise ValueError("La página del Plan Veredas ya no enlaza una lista de padrones")
-    stages = [int(match[1]) if (match := re.search(r"ETAPA[ _-]*(\d+)", unquote(link), re.IGNORECASE)) else None for link in links]
-    return {"listas": list(zip(stages, links)), "calles": list_after(page, "abarca estas calles"),
-            "avenidas": list_after(page, "las siguientes avenidas")}
+    return {"listas": [(stage, name, link) for link, (stage, name) in lists.items()],
+            "calles": list(dict.fromkeys(name for _, item in streets for name in names(item))),
+            "avenidas": [name for _, items in lists_after(page, "siguientes avenidas") for item in items for name in names(item)]}
 
 
-def parcel_numbers(text):
-    """Unique parcel numbers in a list. Any other content means that the format changed."""
-    # The header can come out after the numbers of its page.
-    words = [word for word in text.split() if word.lower() not in ("padron", "padrón", "padrones")]
-    if not words or not all(word.isdigit() for word in words):
+def read_list(text):
+    """Square metres to repair by parcel, in total and paid by the owner, or None in a list of numbers only.
+
+    Any other content means that the format changed.
+    """
+    lines = [" ".join(line.split()) for line in text.splitlines()]
+    rows = [line for line in lines if re.match(r"\d", line)]
+    # The header can come out after the rows of its page.
+    header = " ".join(line for line in lines if line not in rows)
+    measured = [MEASURED.fullmatch(row) for row in rows]
+    parcels = {}
+    if rows and all(measured) and "Total de m2 a reparar" in header:
+        for match in measured:
+            total, city, owner = (float(value.replace(".", "").replace(",", ".")) for value in match.groups()[1:4])
+            # Every unit repeats the metres of its parcel.
+            if abs(total - city - owner) > 0.02 or parcels.setdefault(int(match[1]), (total, owner)) != (total, owner):
+                raise ValueError("Los metros de la lista de padrones no coinciden")
+    elif rows and all(row.replace(" ", "").isdigit() for row in rows) and set(header.lower().split()) <= {"padron", "padrón", "padrones"}:
+        parcels = {int(number): None for row in rows for number in row.split()}
+    else:
         raise ValueError("Cambió el formato de la lista de padrones")
-    return sorted(set(map(int, words)))
+    return parcels
 
 
 def street_key(name):
@@ -70,7 +99,7 @@ def street_key(name):
     return tuple(word for word in re.findall(r"[a-z0-9]+", ascii_name) if word not in STREET_WORDS)
 
 
-def build(root, plan, stages, parcels):
+def build(root, plan, listed, parcels):
     import shapely
     from pyproj import Transformer
     from shapely.geometry import shape
@@ -95,8 +124,8 @@ def build(root, plan, stages, parcels):
     for feature in parcels:
         outlines.setdefault(int(feature["properties"]["padron"]), []).append(shape(feature["geometry"]))
     rows = []
-    for padron in sorted(stages):
-        properties = {"padron": str(padron), "etapa": stages[padron], "calle": None, "barrio": None}
+    for padron, details in sorted(listed.items()):
+        properties = {"padron": str(padron), **details, "calle": None, "barrio": None}
         geometry = None
         if padron in outlines:
             outline = shapely.union_all(outlines[padron])
@@ -121,7 +150,7 @@ def main():
     target = args.data / "plan-veredas.geojson"
     previous = json.loads(target.read_bytes()) if target.exists() else None
     plan = read_page(fetch(PAGE).decode())
-    files = [(stage, url, fetch(url)) for stage, url in plan["listas"]]
+    files = [(stage, name, url, fetch(url)) for stage, name, url in plan["listas"]]
     digest = hashlib.sha256(json.dumps([plan, [hashlib.sha256(body).hexdigest() for *_, body in files]], ensure_ascii=False).encode()).hexdigest()
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if args.refresh and previous and previous["sha256"] == digest:
@@ -130,24 +159,25 @@ def main():
     else:
         from pypdf import PdfReader
 
-        stages, lists = {}, []
-        for stage, url, body in files:
+        listed, lists = {}, []
+        for stage, name, url, body in files:
             originals.keep_bytes(url, "plan-veredas.pdf", body)
-            numbers = parcel_numbers("\n".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages))
+            found = read_list("\n".join(page.extract_text() for page in PdfReader(io.BytesIO(body)).pages))
             modified = re.findall(r"(?im)^last-modified:\s*(.+?)\s*$", fetch(url, "--head").decode())
-            lists.append({"etapa": stage, "url": url, "padrones": len(numbers),
+            lists.append({"etapa": stage, "nombre": name, "url": url, "padrones": len(found),
                           "publicado": parsedate_to_datetime(modified[-1]).date().isoformat() if modified else None})
-            for number in numbers:
-                stages.setdefault(number, stage)
-        if previous and len(stages) < len(previous["features"]) * 0.5:
+            for number, metres in found.items():
+                total, owner = metres or (None, None)
+                listed.setdefault(number, {"etapa": stage, "lista": url, "metros": total, "metrosPropietario": owner})
+        if previous and len(listed) < len(previous["features"]) * 0.5:
             raise ValueError("Caída inesperada en la cantidad de padrones del Plan Veredas")
         query = json.loads(fetch(WFS, "--data-urlencode", "service=WFS", "--data-urlencode", "version=2.0.0", "--data-urlencode", "request=GetFeature",
                                  "--data-urlencode", "typeNames=" + PARCELS, "--data-urlencode", "outputFormat=application/json",
                                  "--data-urlencode", "srsName=EPSG:4326",
-                                 "--data-urlencode", "cql_filter=padron IN (" + ",".join(map(str, sorted(stages))) + ")"))
+                                 "--data-urlencode", "cql_filter=padron IN (" + ",".join(map(str, sorted(listed))) + ")"))
         if len(query["features"]) != query["numberMatched"]:
             raise ValueError("El catastro devolvió una respuesta incompleta")
-        data = {**build(args.data, plan, stages, query["features"]), "generatedAt": now, "checkedAt": now,
+        data = {**build(args.data, plan, listed, query["features"]), "generatedAt": now, "checkedAt": now,
                 "resourceUrl": PAGE, "sha256": digest, "listas": lists}
         print(json.dumps({"padrones": len(data["features"]), "listas": lists}, ensure_ascii=False))
     temporary = target.with_suffix(".tmp")

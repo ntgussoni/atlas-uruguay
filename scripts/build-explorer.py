@@ -486,7 +486,7 @@ def main():
     sources.append({"id": "plan-veredas", "title": "Padrones del Plan Veredas", "group": "Servicios urbanos",
                     "publisher": "Intendencia de Montevideo", "license": None, "reuseTerms": "Consultar a la Intendencia de Montevideo",
                     "url": plan["resourceUrl"], "file": "/data/plan-veredas.geojson",
-                    "description": "Padrones que la Intendencia incluyó en el plan de reparación de veredas. La lista oficial trae solo los números. "
+                    "description": "Padrones que la Intendencia incluyó en el plan de reparación de veredas. La lista oficial trae los números y los metros de vereda por reparar. "
                                    "Atlas agrega el dibujo de cada padrón según el catastro, el barrio y si da a una de las calles anunciadas.",
                     "date": max(published, default=None), "from": None, "mcp": "extraer_dataset · fuente plan-veredas, con padron opcional",
                     "parents": ["parcels", "urban-streets", "boundaries"],
