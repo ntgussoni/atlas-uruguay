@@ -5,6 +5,7 @@ From far away a stand is smaller than a pixel. There, the stands of one kind tha
 import gzip
 import io
 import math
+from concurrent.futures import ProcessPoolExecutor
 
 import mapbox_vector_tile
 import numpy
@@ -21,7 +22,7 @@ SOURCE = "planted-forests"
 KINDS = {"eucalyptus": "eucalipto", "pine": "pino", "other": "otras", "young": "joven", "shelter": "abrigo"}
 FILE = "montes.pmtiles"
 # Every stand has its own outline and data at the last zoom. The browser enlarges it when it goes closer.
-JOINED, DETAIL = range(5, 11), 11
+FIRST, DETAIL = 5, 11
 MAX_LOST = 0.001
 
 
@@ -38,65 +39,84 @@ def polygons(shapes):
     return parts[good], index[inner][good]
 
 
-def cut(shapes, zoom):
-    """(x, y) -> (positions, pieces) of the shapes, cut to each tile."""
+def tiles_of(shapes, zoom, columns, margin):
+    """(x, y) -> positions of the shapes that touch each tile, in some columns of the map."""
     span, found = 2 * WORLD / 2 ** zoom, {}
-    boxes = shapely.bounds(shapes)
-    first = numpy.floor((boxes[:, [0, 3]] * [1, -1] + WORLD) / span - 8 / EXTENT).astype(int)
-    last = numpy.floor((boxes[:, [2, 1]] * [1, -1] + WORLD) / span + 8 / EXTENT).astype(int)
-    for i, ((x0, y0), (x1, y1)) in enumerate(zip(first, last)):
-        for x in range(x0, x1 + 1):
+    # A stand thinner than a pixel can lose its outline. It stays in the totals.
+    solid = numpy.flatnonzero(~shapely.is_empty(shapes))
+    boxes = shapely.bounds(shapes[solid])
+    first = numpy.floor((boxes[:, [0, 3]] * [1, -1] + WORLD - margin) / span).astype(int)
+    last = numpy.floor((boxes[:, [2, 1]] * [1, -1] + WORLD + margin) / span).astype(int)
+    for i, (x0, y0), (x1, y1) in zip(solid, first, last):
+        for x in range(max(x0, columns[0]), min(x1 + 1, columns[1])):
             for y in range(y0, y1 + 1):
                 found.setdefault((x, y), []).append(i)
-    margin = span / EXTENT * 8
-    for (x, y), index in found.items():
-        bounds = (-WORLD + x * span, WORLD - (y + 1) * span, -WORLD + (x + 1) * span, WORLD - y * span)
-        yield (x, y), bounds, numpy.array(index), shapely.clip_by_rect(shapes[index], bounds[0] - margin, bounds[1] - margin, bounds[2] + margin, bounds[3] + margin)
+    return found
 
 
 def joined(shapes, pixel):
-    """Stands of one kind seen from far away: gaps under half a pixel close, and specks under half a square pixel go."""
-    parts, _ = polygons(numpy.array([shapely.union_all(shapely.buffer(shapes, pixel / 4, quad_segs=1, join_style="mitre"))]))
-    whole = shapely.simplify(shapely.buffer(parts, -pixel / 4, quad_segs=1, join_style="mitre"), pixel / 4)
-    parts, _ = polygons(whole)
+    """Stands of one kind seen from far away: gaps under a quarter of a pixel close, and specks under half a square pixel go."""
+    shapes = shapely.simplify(shapes[shapely.area(shapes) > pixel ** 2 / 200], pixel / 8)
+    parts, _ = polygons(numpy.array([shapely.union_all(shapely.buffer(shapes, pixel / 8, quad_segs=1, join_style="mitre"))]))
+    parts, _ = polygons(shapely.simplify(shapely.buffer(parts, -pixel / 8, quad_segs=1, join_style="mitre"), pixel / 4))
     return parts[shapely.area(parts) > pixel ** 2 / 2]
 
 
-def archive(rows):
-    """The tiles of the stands: rows of (kind, category, age, hectares, wkb). Returns the bytes of the file."""
-    kinds = numpy.array([KINDS[r[0]] for r in rows])
-    shapes = shapely.make_valid(shapely.transform(shapely.from_wkb([bytes(r[4]) for r in rows]), mercator))
-    records = [{"tipo": kind, "ha": round(float(r[3]), 1), "especie": r[1], **({"edad": r[2]} if r[2] else {})} for kind, r in zip(kinds, rows)]
-    tiles, shown = {}, numpy.zeros(len(rows), bool)
-
-    def put(zoom, place, bounds, features):
+def strip(shapes, records, zoom, columns):
+    """The tiles of one zoom in some columns of the map, and the positions of the stands drawn one by one."""
+    span, tiles, shown = 2 * WORLD / 2 ** zoom, {}, set()
+    margin, pixel = span / EXTENT * 8, span / 512
+    kinds = numpy.array([record["tipo"] for record in records])
+    for (x, y), index in tiles_of(shapes, zoom, columns, margin if zoom == DETAIL else pixel).items():
+        index = numpy.array(index)
+        bounds = (-WORLD + x * span, WORLD - (y + 1) * span, -WORLD + (x + 1) * span, WORLD - y * span)
+        if zoom == DETAIL:
+            groups = [(shapes[index], [records[i] for i in index])]
+        else:
+            there = kinds[index]
+            groups = [(numpy.array([shapely.MultiPolygon(list(joined(shapes[index[there == name]], pixel)))]), [{"tipo": name}]) for name in KINDS.values() if (there == name).any()]
+        features = []
+        for found, properties in groups:
+            parts, owner = polygons(shapely.clip_by_rect(found, bounds[0] - margin, bounds[1] - margin, bounds[2] + margin, bounds[3] + margin))
+            for i in numpy.unique(owner):
+                features.append({"geometry": shapely.MultiPolygon(list(parts[numpy.searchsorted(owner, i):numpy.searchsorted(owner, i, "right")])), "properties": properties[i]})
+            if zoom == DETAIL:
+                shown.update(index[numpy.unique(owner)].tolist())
         if features:
             body = mapbox_vector_tile.encode({"name": "montes", "features": features}, default_options={"quantize_bounds": bounds, "extents": EXTENT})
-            tiles[zxy_to_tileid(zoom, *place)] = gzip.compress(body, mtime=0)
+            tiles[zxy_to_tileid(zoom, x, y)] = gzip.compress(body, mtime=0)
+    return tiles, shown
 
-    for place, bounds, index, pieces in cut(shapes, DETAIL):
-        features = []
-        parts, owner = polygons(pieces)
-        for i in numpy.unique(owner):
-            features.append({"geometry": shapely.MultiPolygon(list(parts[owner == i])), "properties": records[index[i]]})
-            shown[index[i]] = True
-        put(DETAIL, place, bounds, features)
-    if (~shown).sum() > MAX_LOST * len(rows):
-        raise SourceError(f"{(~shown).sum()} stands were lost while cutting the tiles")
-    for zoom in JOINED:
-        pixel = 2 * WORLD / 2 ** zoom / 512
-        far = {name: joined(shapes[kinds == name], pixel) for name in KINDS.values() if (kinds == name).any()}
-        names = numpy.concatenate([[name] * len(parts) for name, parts in far.items()])
-        for place, bounds, index, pieces in cut(numpy.concatenate(list(far.values())), zoom):
-            parts, owner = polygons(pieces)
-            there = names[index][owner]
-            put(zoom, place, bounds, [{"geometry": shapely.MultiPolygon(list(parts[there == name])), "properties": {"tipo": name}} for name in KINDS.values() if (there == name).any()])
-    west, south, east, north = shapely.total_bounds(shapely.from_wkb([bytes(r[4]) for r in rows]))
+
+def archive(rows, workers=4):
+    """The tiles of the stands: rows of (kind, category, age, hectares, wkb). Returns the bytes of the file."""
+    lonlat = shapely.from_wkb([bytes(r[4]) for r in rows])
+    shapes = shapely.make_valid(shapely.transform(lonlat, mercator))
+    records = numpy.array([{"tipo": KINDS[r[0]], "ha": round(float(r[3]), 1), "especie": r[1], **({"edad": r[2]} if r[2] else {})} for r in rows], dtype=object)
+    boxes, tiles, shown = shapely.bounds(shapes), {}, set()
+    with ProcessPoolExecutor(workers) as pool:
+        jobs = []
+        # The closest zoom first, because it has the most tiles.
+        for zoom in range(DETAIL, FIRST - 1, -1):
+            span = 2 * WORLD / 2 ** zoom
+            west, count = (boxes[:, 0] + WORLD) / span, max(1, 2 ** (zoom - 8))
+            # Strips of the map with the same number of stands, so every process has the same work.
+            edges = sorted({0, 2 ** zoom, *(int(v) for v in numpy.nanquantile(west, numpy.linspace(0, 1, count + 1)[1:-1]))})
+            for start, end in zip(edges, edges[1:]):
+                inside = numpy.flatnonzero((boxes[:, 2] + WORLD >= (start - 1) * span) & (boxes[:, 0] + WORLD <= (end + 1) * span))
+                jobs.append((inside, pool.submit(strip, shapes[inside], records[inside], zoom, (start, end))))
+        for inside, job in jobs:
+            found, seen = job.result()
+            tiles.update(found)
+            shown.update(inside[list(seen)].tolist())
+    if len(rows) - len(shown) > MAX_LOST * len(rows):
+        raise SourceError(f"{len(rows) - len(shown)} stands were lost while cutting the tiles")
+    west, south, east, north = shapely.total_bounds(lonlat)
     out = io.BytesIO()
     writer = Writer(out)
     for ident in sorted(tiles):
         writer.write_tile(ident, tiles[ident])
-    writer.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_zoom": JOINED[0], "max_zoom": DETAIL,
+    writer.finalize({"tile_type": TileType.MVT, "tile_compression": Compression.GZIP, "min_zoom": FIRST, "max_zoom": DETAIL,
                      "min_lon_e7": round(west * 1e7), "min_lat_e7": round(south * 1e7), "max_lon_e7": round(east * 1e7), "max_lat_e7": round(north * 1e7)},
                     {"name": "Montes plantados", "attribution": "Ministerio de Ganadería, Agricultura y Pesca",
                      "vector_layers": [{"id": "montes", "fields": {"tipo": "String", "especie": "String", "edad": "String", "ha": "Number"}}]})

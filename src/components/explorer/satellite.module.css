@@ -35,4 +35,10 @@
 .kinds b { margin-left: auto; padding-left: 8px; font-weight: 650; white-space: nowrap; }
 .option { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-top: 4px; font-size: 13px; cursor: pointer; }
 .option input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand); }
-@media (max-width: 820px) { .kinds { gap: 1px; margin-top: 4px; } .kinds li { font-size: 12px; } }
+/* On a phone the map needs the room more than the finer controls. */
+@media (max-width: 820px) {
+  .kinds { gap: 1px; margin-top: 4px; }
+  .kinds li { font-size: 12px; }
+  .option { margin-top: 2px; font-size: 12px; }
+  .option:has(input[type="range"]) { display: none; }
+}

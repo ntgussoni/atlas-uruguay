@@ -70,7 +70,7 @@ export function topics(data: National): Topic[] {
       return mvd === "suelo" && hasSquares(data) ? [] : [{ id, grupo, seccion, etiqueta: mvdLabel(mvd), detalle: "solo Montevideo", mvd }];
     }
     if (isSatellite(id)) return [{ id, grupo, seccion, etiqueta: satelliteLabel(id), detalle: "imágenes de satélite", satelite: id }];
-    if (id === forestTopic) return data.montes ? [{ id, grupo, seccion, etiqueta: "Montes plantados, uno por uno", detalle: "contorno de cada monte", montes: true }] : [];
+    if (id === forestTopic) return data.montes ? [{ id, grupo, seccion, etiqueta: "Montes plantados", detalle: "contorno de cada monte", montes: true }] : [];
     const indicador = indicators.get(id);
     return indicador ? [national(indicador, grupo, seccion)] : [];
   })));
