@@ -2,7 +2,7 @@ import Link from "next/link";
 import AtlasBrand from "./atlas-brand";
 
 export default function ExplorerNav({ active, map = "/" }: {
-  active: "fuentes" | "lugares" | "accion";
+  active?: "fuentes" | "lugares" | "accion";
   map?: string;
 }) {
   return (

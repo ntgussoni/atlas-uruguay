@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, ChevronsLeftRight, Columns2, X } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ChevronLeft, ChevronRight, ChevronsLeftRight, Columns2, X } from "lucide-react";
 import type { Map as MapLibreMap, RasterSourceSpecification, StyleSpecification } from "maplibre-gl";
 import type { Slots } from "@/app/calor/heat-explorer";
 import { useMap } from "@/components/ui/map";
@@ -170,6 +171,7 @@ export default function SatelliteTopic({ id, initial, slots, onUrl }: { id: Sate
       </Info></div>
       {scale && ("clases" in scale ? <ol className={styles.legend}>{scale.clases.map(([color, text]) => <li key={text}><i style={{ background: color }} />{text}</li>)}</ol>
         : <div className={own.ramp}><i style={{ background: `linear-gradient(90deg, ${scale.rampa.join(", ")})` }} /><span>{scale.desde}</span><span>{scale.hasta}</span></div>)}
+      {id === "sat-humedad" && <Link className={own.compare} href="/humedad">Comparar los departamentos con otros años <ArrowRight size={16} /></Link>}
       {(failed || data && !layer) && <p role="alert">Todavía no tenemos la lista de imágenes. Probá de nuevo más tarde.</p>}
       {periods && period && <>
         {other && <Dates label="Antes" periods={periods} index={periods.indexOf(other)} onChange={(next) => setAgainst(periods[next].hasta)} />}

@@ -32,3 +32,23 @@ La sección [Veredas](../scripts/hechos-veredas.json) describe cada fuente por s
 | Pasar a una tabla dentro de `plan` | Avenidas priorizadas | Edición propuso retirarla como ficha y gestión, sumarla a la primera o retirarla. La tabla muestra cuántas veredas se relevaron, no ordena las avenidas y aclara que las obras son por sectores. |
 | Conservar y acotar | `accesibilidad` | Las cifras se refieren solo a las veredas completas relevadas. La ficha informa cuántas quedan fuera y define las cuatro condiciones. |
 | Conservar con desacuerdo | `reclamos` | Gestión propuso retirarla o dejar una nota. Se conserva porque Nicolas la pidió y porque la Intendencia paga las roturas por raíces. Las dos categorías van separadas, con su nombre, en períodos de 12 meses completos. |
+
+## Revisión del 31 de diciembre de 2026: humedad del suelo por departamento
+
+Tres subagentes de Claude, no de Luna, revisaron la propuesta sin ver resultados y antes de calcularlos: uno por método, otro por utilidad y otro por edición. Los tres pidieron revisarla y conservarla.
+
+**Pregunta:** ¿el suelo de mi departamento está más seco que lo habitual para esta época, cuánto, y va a peor? **Para quién:** intendencias, periodistas, productores y técnicos. **Para qué:** saber dónde mirar con más detalle y qué organismo consultar. **Hipótesis descriptiva:** la situación no es la misma en todo el país. Es casi siempre cierta, así que la página no la presenta como un hallazgo.
+
+| Decisión | Tema | Motivo |
+| --- | --- | --- |
+| Cambiar | Nombre | Se llamaba «Sequía por departamento». Se citaría como una declaración oficial. La página pregunta qué tan seco está el suelo y aclara al principio que no es una declaración de sequía. |
+| Cambiar | Tabla del 1 al 19 | Muchos departamentos empatan y el primer puesto invita a titulares falsos. Van agrupados por clase y, adentro, por orden alfabético. Primero va la lectura del país. |
+| Cambiar | Empates | Dos años a menos de un paso de color (0,003 m³/m³) cuentan como similares y se informan aparte. |
+| Cambiar | «Va a peor» | El cambio en cuatro semanas incluía el de la estación. Se compara la diferencia con lo habitual, ahora y entonces. |
+| Cambiar | «18 % menos agua» | Se leería como agua disponible. Se muestran milímetros en el primer metro de suelo, junto con el conteo de años. |
+| Precisar | Clases | Tienen límites fijos, iguales para el lado seco y el húmedo, definidos antes de calcular. |
+| Agregar | Dentro del departamento | Cada ficha dice qué parte del departamento está más seca que lo habitual y enlaza al mapa. |
+| Verificar | Cambio de versión de la NASA | Era condición para publicar. El control está en [la documentación de los datos](data.md#soil-moisture-by-department). |
+| Postergar | Explorar semanas anteriores | Utilidad lo consideró prescindible. La serie diaria está en la descarga y en el MCP. |
+
+**Límites:** es un modelo en cuadros de 9 km, con pocos años de historia. No mide ríos ni embalses, no dice cuánta agua aprovechan las plantas y no permite hablar de probabilidades ni de cada cuánto se repite.

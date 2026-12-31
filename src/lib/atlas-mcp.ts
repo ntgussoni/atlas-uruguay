@@ -23,6 +23,7 @@ import { hasDatabase, limits as queryLimits, queryDatabase, QueryError } from ".
 import { loadCatalog, loadGraph, loadProfiles, readPublicData } from "./public-data";
 import { availableProfileTopics, cityLabel, profileArea, profileDataPath, profilePopulation, profileSeries, profileTopics, profileYear, profileYears, snapshotForArea, topicIncludes, type ProfileData } from "./profiles";
 import { periodAt, pictureUrl, satelliteCredit, satelliteInfo, satelliteKeys, satellitePath, tileTemplate, type Satellite } from "./satelite";
+import { moistureDailyPath, moistureInfo, moistureLimits, moisturePath, countText, isDry, type Moisture, type MoistureDaily } from "./humedad";
 import { reportOf } from "./report-types";
 import { localizeDataset } from "./spanish";
 import { loadLiveBuses } from "./transit-api";
@@ -56,7 +57,7 @@ const hex = (color: number[]) => `#${color.map((value) => value.toString(16).pad
 
 export function createAtlasMcp() {
   const server = new McpServer({ name: "atlas-uruguay", version: "1.0.0" }, {
-    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios, zonas censales o cuadrados de 250 m usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Para imágenes satelitales por fecha usá consultar_satelite. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
+    instructions: "Datos abiertos de Uruguay, con detalle por barrio en Montevideo. Para comparar departamentos, seccionales, localidades, barrios, zonas censales o cuadrados de 250 m usá consultar_pais. Para un padrón de cualquier departamento usá consultar_padron. Para saber qué ómnibus unen dos lugares usá consultar_omnibus. Para saber dónde falta algo usá consultar_accion_pais. Para imágenes satelitales por fecha usá consultar_satelite. Para saber qué tan seco está el suelo de cada departamento usá consultar_humedad. Usá listar_fuentes y listar_indicadores para identificar los datos. Si ninguna herramienta responde la pregunta, la base completa se consulta con SQL: mirá sus tablas con explorar_base y usá consultar_base. Citá la fuente y el período de cada cifra. Las conexiones del grafo describen inventarios y registros públicos por barrio.",
   });
 
   server.registerTool("listar_fuentes", {
@@ -311,6 +312,31 @@ export function createAtlasMcp() {
     return result({ ...metadata, ...about(layer), ...rest, filas: filas.map(({ desde, hasta, cobertura, abierto, imagenes }) => ({ desde, hasta, coberturaPorcentaje: cobertura ?? null, enCurso: !!abierto,
       mapa: absoluteUrl(`/?mapa=${capa}&fecha=${hasta}`),
       imagenes: imagenes.map(([dia, limites]) => ({ fecha: dia, limites, imagen: pictureUrl(layer, dia, data.limites), teselas: tileTemplate(layer, dia) })) })) });
+  });
+
+  server.registerTool("consultar_humedad", {
+    description: "Humedad del primer metro de suelo por departamento (NASA SMAP L4). Sin desde ni hasta compara la última semana con las mismas fechas de los otros años: clase, en cuántos años el suelo estuvo más húmedo, similar o más seco, diferencia con la mediana en milímetros de agua, cambio en cuatro semanas, valor de cada año y parte del departamento más seca que lo habitual. Con departamento agrega la curva de las últimas 53 semanas. Con desde o hasta, y un departamento, devuelve los valores por día en m³/m³. Es la estimación de un modelo y no una declaración de sequía. Con tan pocos años no permite hablar de probabilidades ni de cada cuánto ocurre.",
+    annotations, inputSchema: { departamento: text.optional(), desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), ...page },
+  }, async ({ departamento, desde, hasta, offset, limite }) => {
+    const byDay = !!desde || !!hasta;
+    if (byDay && !departamento) return failure("Elegí un departamento para ver los valores por día.");
+    let data: Moisture, daily: MoistureDaily | undefined;
+    try {
+      data = await readPublicData<Moisture>(moisturePath);
+      if (byDay) daily = await readPublicData<MoistureDaily>(moistureDailyPath);
+    } catch { return failure("La humedad del suelo todavía no está publicada."); }
+    const rows = departamento ? data.departamentos.filter(({ id, nombre }) => id === departamento.toUpperCase() || normalizeName(nombre) === normalizeName(departamento)) : data.departamentos;
+    if (!rows.length) return failure("Departamento desconocido.");
+    const { departamentos, version, colores, ...about } = data;
+    const metadata = { archivo: byDay ? moistureDailyPath : moisturePath, ...about, tablaDeColores: colores, limitaciones: moistureLimits };
+    if (daily) {
+      const filas = daily.fechas.flatMap((fecha, i) => (!desde || fecha >= desde) && (!hasta || fecha <= hasta) ? [{ fecha, valor: daily.valores[rows[0].id][i] }] : []);
+      if (!filas.length) return failure(`Fechas fuera de cobertura: ${daily.fechas[0]} a ${daily.fechas.at(-1)}.`);
+      return result({ ...metadata, departamento: rows[0].nombre, unidad: daily.unidad, ...paginate(filas, offset, limite) });
+    }
+    return result({ ...metadata, clases: Object.fromEntries(Object.entries(moistureInfo).map(([id, { nombre }]) => [id, nombre])), masSecosQueLoHabitual: departamentos.filter((row) => isDry(row.clase)).length,
+      columnasCurva: ["semana que termina", "valor", "mínimo", "mediana", "máximo de los otros años"],
+      ...paginate(rows.map(({ curva, ...row }) => ({ ...row, comparacion: countText(row), mapa: absoluteUrl(`/humedad?lugar=${row.id}`), ...(departamento && { curva }) })), offset, limite) });
   });
 
   server.registerTool("consultar_pais", {

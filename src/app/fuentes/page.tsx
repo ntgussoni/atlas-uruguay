@@ -36,8 +36,8 @@ export default async function SourcesPage() {
       sameAs: absoluteUrl(source.url),
       isBasedOn: absoluteUrl(source.url),
       creator: { "@type": "Organization", name: source.publisher },
-      keywords: [source.group, ...(/^(pais|sat)-/.test(source.id) ? [] : ["Montevideo"]), "Uruguay", "datos abiertos"],
-      spatialCoverage: { "@type": "Place", name: /^(pais|sat)-/.test(source.id) ? "Uruguay" : "Montevideo, Uruguay" },
+      keywords: [source.group, ...(/^(pais|sat|humedad)-/.test(source.id) ? [] : ["Montevideo"]), "Uruguay", "datos abiertos"],
+      spatialCoverage: { "@type": "Place", name: /^(pais|sat|humedad)-/.test(source.id) ? "Uruguay" : "Montevideo, Uruguay" },
       ...(source.from || source.date ? { temporalCoverage: source.from ? `${source.from}/${source.date ?? ".."}` : source.date } : {}),
       ...(source.reuseTerms ?? source.license ? { license: source.reuseTerms ?? source.license } : {}),
       ...(source.file ? { distribution: { "@type": "DataDownload", contentUrl: absoluteUrl(source.file), encodingFormat: source.file.endsWith(".geojson") ? "application/geo+json" : "application/json" } } : {}),
@@ -107,6 +107,7 @@ export default async function SourcesPage() {
                 <li><code>consultar_omnibus</code> Qué ómnibus salen directo de un departamento, una localidad o un barrio, a dónde llegan, con qué empresa y a qué hora.</li>
                 <li><code>consultar_accion_pais</code> Cuántas personas viven lejos de cada servicio y qué localidades tienen roturas de agua que se repiten.</li>
                 <li><code>consultar_satelite</code> Imágenes satelitales por fecha: radar, fotos, agua, humedad del suelo, vegetación, temperatura, cambios y luces de noche.</li>
+                <li><code>consultar_humedad</code> Qué tan seco está el suelo de cada departamento frente a las mismas fechas de otros años, y la serie por día.</li>
                 <li><code>consultar_fichas</code> Las series, tasas, inventarios y límites usados por las fichas y el comparador.</li>
                 <li><code>extraer_dataset</code> Capas, censos, comparaciones y búsquedas por padrón.</li>
                 <li><code>extraer_dataset</code> Con <code>fuente: hechos-transito</code> y <code>tabla</code>, multas y siniestros por zona, barrio, esquina u hora.</li>
