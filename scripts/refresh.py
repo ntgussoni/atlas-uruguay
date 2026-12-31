@@ -92,6 +92,14 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("satelite=failure\n")
+        try:
+            run("build-moisture.py")
+        except subprocess.CalledProcessError:
+            # The published comparison stays, with its week on screen. The other sources still refresh.
+            print("::warning title=Humedad del suelo::No se pudo revisar. Se conserva la edición publicada.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("humedad=failure\n")
     run("build-action.py")
     run("build-heatmaps.py")
     run("build-security.py", *source_args)

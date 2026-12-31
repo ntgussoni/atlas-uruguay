@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, BusFront, Map as MapIcon } from "lucide-react";
+import { ArrowRight, BusFront, Map as MapIcon, Sprout } from "lucide-react";
 import ExplorerNav from "@/components/explorer-nav";
 import { ranked, signed, unit, whole } from "@/components/explorer/format";
 import { groupIcons } from "@/components/explorer/topic-icons";
@@ -73,6 +73,7 @@ export default async function PlacePage({ params, searchParams }: Props) {
         <div className={styles.actions}>
           <Link className={styles.primary} href={mapHref}><MapIcon size={17} /> Ver en el mapa</Link>
           <Link className={styles.secondary} href={`${mapHref}&ver=conexiones`}><BusFront size={17} /> Ver los ómnibus</Link>
+          {isDepartment && <Link className={styles.secondary} href={`/humedad?lugar=${ref.id}#${ref.id}`}><Sprout size={17} /> Humedad del suelo</Link>}
           {ref.division === "barrio" && <Link className={styles.secondary} href={`/barrios/${ref.id}`}>Series mes a mes <ArrowRight size={16} /></Link>}
         </div>
       </header>

@@ -152,6 +152,7 @@ jobs:
           PLAN_VEREDAS: ${{ steps.mapa.outputs.plan_veredas }}
           PAIS: ${{ steps.mapa.outputs.pais }}
           SATELITE: ${{ steps.mapa.outputs.satelite }}
+          HUMEDAD: ${{ steps.mapa.outputs.humedad }}
           ARCHIVO: ${{ steps.archivo.outcome }}
           PADRONES: ${{ steps.mapa.outputs.padrones }}
           AVISO: ${{ steps.aviso.outcome }}
@@ -168,6 +169,7 @@ jobs:
           [[ "$PAIS" != "failure" ]] || report "Mapa del país" "No se pudo actualizar y se conserva la edición anterior."
           [[ "$PADRONES" != "failure" ]] || report "Padrones del país" "No se pudieron actualizar y se conserva la edición anterior."
           [[ "$SATELITE" != "failure" ]] || report "Imágenes satelitales" "No se pudo revisar la lista de la NASA y se conserva la edición anterior."
+          [[ "$HUMEDAD" != "failure" ]] || report "Humedad del suelo" "No se pudo revisar la serie de la NASA y se conserva la edición anterior."
           [[ "$ARCHIVO" != "failure" ]] || report "Copia de las imágenes satelitales" "No se pudieron guardar todas. Se vuelve a intentar en la próxima ejecución."
           [[ "$AVISO" != "failure" ]] || report "Aviso al sitio" "La edición se publicó, pero el sitio puede tardar un día en mostrarla."
           exit "$status"

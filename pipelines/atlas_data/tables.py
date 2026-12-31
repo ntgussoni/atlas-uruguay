@@ -46,7 +46,7 @@ def add_site_tables(db, root, notes=()):
             db.execute("""INSERT INTO sources (id, title, publisher, theme, description, url, license, coverage, status, checked_at, latest_period)
                 VALUES (?, ?, ?, 'mapa', ?, ?, ?, ?, 'ok', ?, ?)""",
                        [ident, entry["title"], entry.get("publisher"), entry.get("description"), entry.get("url"), entry.get("license"),
-                        "Whole country" if source.startswith("pais-") else "Montevideo", entry.get("fetchedAt"), entry.get("date")])
+                        "Whole country" if source.startswith(("pais-", "sat-", "humedad-")) else "Montevideo", entry.get("fetchedAt"), entry.get("date")])
         db.execute("INSERT INTO source_tables VALUES (?, ?, ?, ?, ?, NULL, ?)", [ident, name, f"mapa_{name}", description, len(frame), json.dumps(columns)])
         made[f"mapa_{name}"] = len(frame)
 
@@ -159,6 +159,16 @@ def add_site_tables(db, root, notes=()):
                  "orden": order, "fecha": day, "oeste": box[0], "sur": box[1], "este": box[2], "norte": box[3]}
                 for layer in read("satelite.json")["capas"] for period in layer["periodos"] for order, (day, box) in enumerate(period["imagenes"], 1)]
         add("sat-radar", "satelite_imagenes", rows, "Fechas de las imágenes satelitales del mapa por capa y período. Las de un mismo período se dibujan por orden, la última arriba. cobertura es el porcentaje del país con imagen.")
+
+    if (root / "humedad-diaria.json").exists():
+        daily, weekly = read("humedad-diaria.json"), read("humedad.json")
+        add("humedad-suelo", "humedad_diaria", pandas.DataFrame([(area, day, value) for area, values in daily["valores"].items() for day, value in zip(daily["fechas"], values) if value is not None],
+                                                                columns=["departamento", "fecha", "m3_m3"]),
+            "Humedad media del primer metro de suelo de cada departamento por día, en m³ de agua por m³ de suelo. Estimación de la NASA (SMAP L4), leída de sus imágenes en pasos de 0,003.")
+        add("humedad-suelo", "humedad_semana", [{"departamento": row["id"], "nombre": row["nombre"], "desde": weekly["semana"]["desde"], "hasta": weekly["semana"]["hasta"], "m3_m3": row["humedad"], "habitual_m3_m3": row["habitual"],
+                                                 "diferencia_mm": row["diferenciaMm"], "clase": row["clase"], "anios_mas_humedos": row["masHumedos"], "anios_similares": row["similares"], "anios_mas_secos": row["masSecos"],
+                                                 "cambio_4_semanas_mm": row["cambioMm"], "superficie_seca_porcentaje": row["superficieSecaPorcentaje"]} for row in weekly["departamentos"]],
+            "La última semana de cada departamento comparada con las mismas fechas de los otros años de la serie. habitual es la mediana de esos años. No es una declaración de sequía.")
 
     for note in notes:
         db.execute("INSERT INTO source_files VALUES ('mapa', ?, ?, ?, ?, ?, ?)", [note[k] for k in ("file", "url", "sha256", "bytes", "downloaded_at", "original")])

@@ -93,7 +93,7 @@ GROUP BY 1 ORDER BY 2 DESC LIMIT 3;
 -- Montevideo 54095 · Canelones 11442 · Maldonado 6844
 ```
 
-[All 16 tools →](docs/mcp.md)
+[All 17 tools →](docs/mcp.md)
 
 ## Run it locally
 
@@ -124,7 +124,7 @@ flowchart LR
   C -->|pass| D[("Edition in R2<br/>map files + DuckDB")]
   C -->|fail| E["Last good version stays"]
   D --> F["Map<br/>Next.js + MapLibre"]
-  D --> G["MCP server<br/>16 tools + SQL"]
+  D --> G["MCP server<br/>17 tools + SQL"]
 ```
 
 The original files are kept, so any number can be traced back to its source. The database and the map files are published together, so the map and the AI read the same data.

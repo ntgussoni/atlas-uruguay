@@ -43,6 +43,20 @@ The home page is one map of the whole country. You choose what to look at (repor
 - NISAR also has soil moisture in pixels of 200 m. It is not in GIBS: its files are downloaded one by one and need a NASA Earthdata account, so the map uses SMAP.
 - MCP `consultar_satelite` lists the maps, the dates and the address of each image.
 
+## Soil moisture by department
+
+`/humedad` compares the water in the first meter of soil of each department with the same dates of the other years. A new week comes out with each weekly run.
+
+- **Source:** NASA SMAP L4 root zone moisture, daily since March 31, 2015, in cells of 9 km. It is a model that uses satellite data, not a measurement in the field.
+- **Week:** the mean of the seven days that end on the last image. It needs at least four days.
+- **Usual value:** the median of the same dates in every other year with data. It needs at least eight years.
+- **Ties:** two years closer than 0.003 m³/m³ (3 mm of water in the first meter), one step of NASA's color table, count as similar.
+- **Classes:** *Más seco que lo habitual* means that at least 60% of the other years were clearly wetter, and *Entre los más secos* at least 80%. The wet side uses the same limits. *El más seco* needs all of them.
+- **Order:** by class, then by name. There is no first place inside a class.
+- **Change in four weeks:** how much the difference from the usual value moved, so the normal change of the season does not count. Less than 10 mm is *casi igual*.
+- **Not a drought declaration.** The ministry decides that. The record is too short for probabilities. The page says both.
+- MCP `consultar_humedad` returns the same comparison and the daily values, and the database has `mapa_humedad_diaria` and `mapa_humedad_semana`.
+
 ## Neighborhood profiles and comparison
 
 [Barrios](https://atlas-uruguay.vercel.app/barrios) gives each of the 62 statistical neighborhoods a shareable profile. [Comparar](https://atlas-uruguay.vercel.app/comparar) compares up to three neighborhoods with the total of the same 62 neighborhoods. Each series shows its covered months and uses those exact months for the previous-year and city comparisons. Rates use the census population for the selected year. The city rate divides the sum of records by the sum of residents. The [method page](https://atlas-uruguay.vercel.app/barrios/metodo) has the formula, source files and their SHA-256 hashes. The UI offers CSV for series and inventories.

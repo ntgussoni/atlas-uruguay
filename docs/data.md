@@ -60,6 +60,19 @@ python scripts/build-satellite.py
 ATLAS_STORE=/tmp/copy python scripts/build-satellite.py --archive --minutes 5 --only sat-humedad
 ```
 
+### Soil moisture by department
+
+`scripts/build-moisture.py` reads the daily images of `SMAP_L4_Analyzed_Root_Zone_Soil_Moisture` in NASA GIBS and turns each color back into a value with NASA's own color table. The numeric files need an Earthdata account and the images do not. The price is precision: values come in steps of about 0.003 m³/m³.
+
+`humedad-diaria.json` keeps one mean per department and day, and `humedad.json` the comparison of the last week. The first run reads every day since 2015 and takes about three minutes. Later runs ask only for the last 20 days and the week to compare. `--full` reads everything again. An unknown color, a missing layer or a shorter series keeps the published files and ends the weekly run in error.
+
+What was checked on December 31, 2026:
+
+- **February 2023 drought:** in the week that ended on February 20, 2023, all 19 departments were among the driest, and 12 were the driest of all the years with data.
+- **Official declaration of December 2026:** two weeks before it, Cerro Largo and Treinta y Tres were the driest of their record, and Rocha, Maldonado and Lavalleja were among the driest. Those five were declared in full. Other departments, such as Rivera and Canelones, were also among the driest and were declared in part or not at all, so the page is not a substitute for the ministry's criteria.
+- **One version:** NASA reprocessed the whole series when it moved to version 8, and GIBS lists only that version for this layer. The images have a gap from October 10 to December 11, 2025. Compared with ERA5, another model, the change across that gap is within the one of other years, so there is no sign of a step.
+- **Known disagreement:** SMAP and ERA5 follow each other (correlation 0.87), but in some seasons they differ by 20 to 40 mm. SMAP was drier than ERA5 in 2023 to 2025. A close order between two years can change with the model.
+
 ### Context overlays
 
 The map also offers dated context markers, independent of the historical period and weighted index:

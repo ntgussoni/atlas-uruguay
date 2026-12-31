@@ -7,6 +7,8 @@ export type CardMap = {
   division: "departamento" | "barrio";
   /** Colors by value. Without it, every area is pale and the selected one stands out. */
   view?: NationalView;
+  /** Color of each area, for the maps with classes of their own. */
+  colors?: Record<string, string>;
   selected?: string;
   /** A town, too small to have a visible outline. */
   point?: [number, number];
@@ -17,7 +19,7 @@ export const mapSize = box;
 type Drawing = { areas: { id: string; d: string }[]; project: (point: number[]) => [number, number] };
 /** Kept for as long as the outlines come from the same edition. */
 const drawings = new WeakMap<NationalShapes, Drawing>();
-async function drawing(division: CardMap["division"]): Promise<Drawing> {
+export async function drawing(division: CardMap["division"]): Promise<Drawing> {
   const outlines = await readPublicData<NationalShapes>(shapesPath(division));
   const known = drawings.get(outlines);
   if (known) return known;
@@ -47,10 +49,11 @@ async function drawing(division: CardMap["division"]): Promise<Drawing> {
 }
 
 /** The map as an SVG image, for a share card. */
-export async function mapImage({ division, view, selected, point }: CardMap) {
+export async function mapImage({ division, view, colors, selected, point }: CardMap) {
   const { areas, project } = await drawing(division);
   const values = view && new Map(view.filas.map(({ id, valor }) => [id, valor]));
   const fill = (id: string) => {
+    if (colors) return colors[id] ?? neighborhoodNoData;
     if (!view) return id === selected ? point ? ramp[2] : ramp[3] : "#d3e2f8";
     const value = values!.get(id) ?? null;
     return value === null ? neighborhoodNoData : rampOf(view, classOf(view, value));

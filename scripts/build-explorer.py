@@ -234,6 +234,14 @@ def satellite_sources(root):
             for layer in data["capas"] for title, publisher, url, description in [SATELLITE[layer["id"]]]]
 
 
+def moisture_source(root):
+    data = load(root, "humedad.json")
+    return {"id": "humedad-suelo", "title": "Humedad del suelo por departamento", "group": "Imágenes satelitales", "publisher": "NASA (SMAP)", "url": "https://nsidc.org/data/spl4smgp", "license": None, "reuseTerms": SATELLITE_USE,
+            "description": "Agua en el primer metro de suelo, por día y departamento, y comparación de la última semana con las mismas fechas de otros años. Es la estimación de un modelo con datos de satélite en cuadros de unos 9 km. Atlas lee los valores de los colores de las imágenes oficiales.",
+            "file": "/data/humedad-diaria.json", "date": data["semana"]["hasta"], "from": data["serie"]["desde"], "fetchedAt": data["revisado"], "resourceUrl": data["fuente"],
+            "mcp": "consultar_humedad · filtros departamento, desde y hasta"}
+
+
 # The timetable shortens the names of places in many ways.
 SHORT_NAMES = [(r"\bp(?:l?za|la)\b\.?", "plaza"), (r"\bpque\b\.?", "parque"), (r"\bpta\b\.?", "punta"), (r"\bcno\b\.?", "camino"), (r"\bc\. ?vieja", "ciudad vieja"), (r"\bct?rio\b\.?", "cementerio"),
                (r"\bgta\b\.?(?: de)?", "gruta de"), (r"\bsta\b\.?", "santa"), (r"\bv\. ?(?=farre)", "villa "), (r"\bintercc?\b\.?|\binter\b\.", "intercambiador"), (r"\brbla\b\.?", "rambla"),
@@ -609,6 +617,10 @@ def main():
         sources.extend(satellite_sources(root))
         names = (*names, "satelite.json")
         satellite_date = json.loads((root / "satelite.json").read_text())["revisado"]
+    if (root / "humedad.json").exists():
+        sources.append(moisture_source(root))
+        names = (*names, "humedad.json", "humedad-diaria.json")
+        satellite_date = max(satellite_date, sources[-1]["fetchedAt"])
     generated = max(atlas["generatedAt"], *(overlay["fetchedAt"] for overlay in atlas["overlays"]))
     if graph is not None:
         graph["generatedAt"] = generated
