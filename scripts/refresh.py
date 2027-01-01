@@ -2,15 +2,45 @@
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+PUBLIC = ROOT.parent / "public/data"
 
 
 def run(script, *args):
     subprocess.run([sys.executable, str(ROOT / script), *args], check=True)
+
+
+def montevideo(source_args, offline=False, gtfs=False):
+    """Download the reports, places and stops of Montevideo. They feed each other, so they change together or not at all."""
+    with tempfile.TemporaryDirectory() as folder:
+        kept = Path(folder) / "data"
+        # A first run has nothing published to go back to.
+        published = PUBLIC.exists()
+        if published:
+            shutil.copytree(PUBLIC, kept)
+        try:
+            for script in ("ingest.py", "ingest-context.py", "ingest-transit.py", "ingest-amenities.py", "ingest-services.py"):
+                run(script, *source_args)
+            if gtfs:
+                run("ingest-gtfs.py", *(source_args if offline else ["--refresh"]))
+            return True
+        except subprocess.CalledProcessError:
+            if offline or not published:
+                raise
+            # A script can fail after another one wrote its files. All of them go back to the published edition.
+            shutil.rmtree(PUBLIC)
+            shutil.copytree(kept, PUBLIC)
+            print("::warning title=Datos de Montevideo::No se pudieron actualizar. Se conserva la edición publicada y sigue el resto del país.", flush=True)
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("montevideo=failure\n")
+            return False
 
 
 def main():
@@ -22,23 +52,18 @@ def main():
     if args.offline and args.padrones:
         parser.error("Rebuild cached cadastral files separately with ingest-padrones.py --cache")
     source_args = ["--offline"] if args.offline else []
-    run("ingest.py", *source_args)
-    run("ingest-context.py", *source_args)
-    run("ingest-transit.py", *source_args)
-    run("ingest-amenities.py", *source_args)
-    run("ingest-services.py", *source_args)
-    if args.gtfs:
-        run("ingest-gtfs.py", *(source_args if args.offline else ["--refresh"]))
-    try:
-        run("ingest-stop-times.py", *source_args)
-    except subprocess.CalledProcessError:
-        # The published timetable stays, with its date on screen. The other sources still refresh.
-        print("::warning title=Horarios por parada::No se pudieron actualizar. Se conserva la edición publicada.", flush=True)
-        # Lets the workflow end in error after publishing the rest.
-        if output := os.environ.get("GITHUB_OUTPUT"):
-            with open(output, "a", encoding="utf-8") as file:
-                file.write("paradas=failure\n")
-    if not args.offline:
+    city = montevideo(source_args, args.offline, args.gtfs)
+    if city:
+        try:
+            run("ingest-stop-times.py", *source_args)
+        except subprocess.CalledProcessError:
+            # The published timetable stays, with its date on screen. The other sources still refresh.
+            print("::warning title=Horarios por parada::No se pudieron actualizar. Se conserva la edición publicada.", flush=True)
+            # Lets the workflow end in error after publishing the rest.
+            if output := os.environ.get("GITHUB_OUTPUT"):
+                with open(output, "a", encoding="utf-8") as file:
+                    file.write("paradas=failure\n")
+    if city and not args.offline:
         try:
             run("build-traffic.py", "--refresh")
         except subprocess.CalledProcessError:
@@ -63,6 +88,7 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("plan_veredas=failure\n")
+    if not args.offline:
         try:
             # The weekly database run checks the official sources. This reads its last published release.
             subprocess.run([sys.executable, "-m", "atlas_data", "site"], cwd=ROOT.parent / "pipelines", check=True)
@@ -73,8 +99,9 @@ def main():
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("pais=failure\n")
     if args.padrones:
-        run("ingest-padrones.py", "--refresh", "--replace-snapshot")
-        run("ingest-valuations.py")
+        if city:
+            run("ingest-padrones.py", "--refresh", "--replace-snapshot")
+            run("ingest-valuations.py")
         try:
             # Cuts the parcels of the whole country and leaves them in the bucket that the site reads. It ends at once when nothing changed.
             subprocess.run([sys.executable, "-m", "atlas_data", "parcels"], cwd=ROOT.parent / "pipelines", check=True)
@@ -100,6 +127,11 @@ def main():
             if output := os.environ.get("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as file:
                     file.write("humedad=failure\n")
+    if not city:
+        # The results about Montevideo already match its published data. Only the list of sources has news.
+        run("build-explorer.py", "--catalog-only")
+        run("build-profiles.py")
+        return
     run("build-action.py")
     run("build-heatmaps.py")
     run("build-security.py", *source_args)
