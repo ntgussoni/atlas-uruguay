@@ -33,6 +33,8 @@ python3 -m venv .venv-data
 .venv-data/bin/python scripts/refresh.py
 ```
 
+If the servers of the Intendencia de Montevideo do not answer, the files of Montevideo stay as they were published, the rest of the country updates, and the run ends in error. Those files feed each other, so they change together or not at all.
+
 Raw downloads are cached in `.data-cache/`, which is ignored by Git. To fetch a new snapshot, remove the relevant cached files and rerun. Use `--offline` to rebuild from cached source files. `npm run data:refresh` is also available when the active Python environment contains the requirements.
 
 The importer:
